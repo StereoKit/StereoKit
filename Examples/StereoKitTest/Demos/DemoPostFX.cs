@@ -30,14 +30,50 @@ class DemoPostFX : ITest
 		/// :CodeSample: Renderer.SetPostProcess
 		/// ### Setting a post-process chain
 		/// A post-process effect is just a Material! Its shader reads the
-		/// scene through an input attachment named 'color', and its
-		/// parameters can be changed live, like any other Material. The
-		/// chain renders in argument order.
+		/// scene through an input attachment named 'color', and draws as a
+		/// fullscreen triangle with no vertex inputs. This keeps the effect
+		/// in tile memory on mobile GPUs, which is why it can't sample
+		/// neighboring pixels. Its parameters can be changed live, like any
+		/// other Material, and a chain of them renders in argument order.
+		///
+		/// Here's `postfx_vignette.hlsl`, which goes in your Assets folder:
+		/// ```hlsl
+		/// //--name = app/postfx_vignette
+		/// float strength = 0.4;
+		///
+		/// [[vk::input_attachment_index(0)]] SubpassInput<float4> color;
+		///
+		/// struct psIn {
+		/// 	float4 pos : SV_POSITION;
+		/// 	float2 uv  : TEXCOORD0;
+		/// };
+		///
+		/// psIn vs(uint id : SV_VertexID) {
+		/// 	psIn o;
+		/// 	float2 uv = float2(id & 2, (id << 1) & 2);
+		/// 	o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+		/// 	o.uv  = uv;
+		/// 	return o;
+		/// }
+		///
+		/// float4 ps(psIn input) : SV_TARGET {
+		/// 	float4 c = color.SubpassLoad();
+		/// 	float2 p = input.uv - 0.5;
+		/// 	float  v = saturate(1 - dot(p, p) * strength * 4);
+		/// 	return float4(c.rgb * v, c.a);
+		/// }
+		/// ```
+		///
+		/// And then using it is just a Material and one call:
 		Material vignette = new Material("postfx_vignette.hlsl");
 		vignette["strength"] = 0.4f;
 		Renderer.SetPostProcess(vignette);
-		///
-		/// And when you're done with it:
+		/// :End:
+
+		/// :CodeSample: Renderer.SetPostProcess
+		/// ### Clearing the post-process chain
+		/// When you're done with your effects, calling `SetPostProcess` with
+		/// no Materials turns post-processing back off.
 		Renderer.SetPostProcess();
 		/// :End:
 		vignetteMat = vignette;
@@ -51,12 +87,14 @@ class DemoPostFX : ITest
 
 		/// :CodeSample: RenderSettings Renderer.RenderTo
 		/// ### Rendering a viewpoint with post-processing
-		/// RenderSettings works with Renderer.RenderTo and RenderList.DrawNow,
-		/// and can carry a post-process chain that applies to just that pass!
+		/// `RenderSettings` works with `Renderer.RenderTo` and
+		/// `RenderList.DrawNow`, and can carry a post-process chain that
+		/// applies to just that pass! This uses the `postfx_vignette.hlsl`
+		/// shader from the `Renderer.SetPostProcess` sample.
 		Tex target = Tex.RenderTarget(512, 512);
 		Renderer.RenderTo(target, Matrix.T(0, 0, 1), Matrix.Perspective(90, 1, 0.1f, 50),
 			new RenderSettings { clearColor  = Color.Black,
-			                     postProcess = new Material[] { vignette } });
+			                     postProcess = new Material[] { new Material("postfx_vignette.hlsl") } });
 		/// :End:
 
 		model = Model.FromFile("DamagedHelmet.gltf");

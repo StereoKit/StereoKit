@@ -111,11 +111,19 @@ class DemoShadows : ITest
 			shadowMapPixelSize = 1.0f / ShadowMapResolution
 		});
 
-		// Render the shadow map, and bind it globally so it can be used from
-		// any shader.
+		/// :CodeSample: Renderer.SetGlobalTexture Renderer.RenderTo
+		/// ### Rendering a shadow map, and binding it globally
+		/// A global texture is visible to every shader that declares a
+		/// texture with the same name, so one shadow map can feed all your
+		/// Materials. You can't render into a texture while it's bound as a
+		/// global, so unbind it first, render, and then bind it again. This
+		/// is from the shadow mapping demo, where `view` and `proj` come from
+		/// the light's direction, and `ShadowMapVariant` picks the depth-only
+		/// variant of each Material.
 		Renderer.SetGlobalTexture("shadow_map", null); // Can't draw to it if it's bound
 		Renderer.RenderTo(shadowMap, view, proj, RenderLayer.All &~ RenderLayer.Vfx, ShadowMapVariant);
 		Renderer.SetGlobalTexture("shadow_map", shadowMap);
+		/// :End:
 	}
 
 	static Model GenerateModel(Material floorMat, Material material)

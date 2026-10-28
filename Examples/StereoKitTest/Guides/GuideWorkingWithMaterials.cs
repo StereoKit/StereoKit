@@ -97,21 +97,26 @@ class GuideWorkingWithMaterials : ITest
 	/// For example, Material.Default uses [this Shader](https://github.com/StereoKit/StereoKit/blob/master/StereoKitC/shaders_builtin/shader_builtin_default.hlsl),
 	/// and you can see the parameters listed at the top:
 	/// ```csharp
-	/// //--color:color = 1,1,1,1
-	/// //--tex_scale   = 1
-	/// //--diffuse     = white
-	/// 
-	/// float4    color;
-	/// float     tex_scale;
-	/// Texture2D diffuse : register(t0);
+	/// float4 color     = float4(1,1,1,1);
+	/// float4 tex_trans = float4(0,0,1,1);
+	///
+	/// //--diffuse = white
+	/// Texture2D    diffuse   : register(t0);
+	/// SamplerState diffuse_s : register(s0);
 	/// ```
-	/// Shaders use data embedded in comments to assign default values to
-	/// material properties, the `//--` indicates this. So in this case,
-	/// `color` is a float4 (Vec4 or Color in C#), with a default value of
-	/// `1,1,1,1`, white. This maps to [`MatParamName.ColorTint`]({{site.url}}/Pages/StereoKit/MatParamName.html),
+	/// Shader globals become Material parameters, and their HLSL initializers
+	/// become the Material's default values. So in this case, `color` is a
+	/// float4 (Vec4 or Color in C#), with a default value of `1,1,1,1`,
+	/// white. This maps to [`MatParamName.ColorTint`]({{site.url}}/Pages/StereoKit/MatParamName.html),
 	/// but you could also use the name directly:
-	/// `newMaterial["color"] = Color.HSV(0.3f, 0.2f, 1.0f);`.
-	/// 
+	/// `newMaterial["color"] = Color.HSV(0.3f, 0.2f, 1.0f);`. `tex_trans` is
+	/// an offset (xy) and scale (zw) for the texture coordinates, which maps to
+	/// `MatParamName.TexTransform`.
+	///
+	/// Textures can't have an initializer, so their defaults go in a comment
+	/// instead, the `//--` indicates this. Here, `diffuse` falls back to a
+	/// plain white texture until you assign one.
+	///
 	/// Materials also have a few properties that aren't part of the Shader,
 	/// things like [depth testing]({{site.url}}/Pages/StereoKit/Material/DepthTest.html)/[writing]({{site.url}}/Pages/StereoKit/Material/DepthWrite.html),
 	/// [transparency]({{site.url}}/Pages/StereoKit/Material/Transparency.html),
@@ -122,9 +127,12 @@ class GuideWorkingWithMaterials : ITest
 	/// 
 	/// You can also create a completely new Material directly from a Shader!
 	/// StereoKit does keep the default Shaders around in the [`Shader`]({{site.url}}/Pages/StereoKit/Shader.html)
-	/// class for this purpose, but you can also use Shader.FromFile to load a
-	/// pre-compiled shader file, and use that instead. More on that in the
-	/// [Shader guide (coming soon)]().
+	/// class for this purpose, but you can also write your own! Any `.hlsl` or
+	/// `.svsl` file in your project's Assets folder is compiled to a `.sks`
+	/// file when you build, and [`Shader.FromFile`]({{site.url}}/Pages/StereoKit/Shader/FromFile.html)
+	/// loads it by its original name, like `Shader.FromFile("my_shader.hlsl")`.
+	/// StereoKit's [built-in shaders](https://github.com/StereoKit/StereoKit/tree/master/StereoKitC/shaders_builtin)
+	/// are a good place to start when writing one.
 	Material shaderMaterial;
 
 	void InitShaderMaterial()

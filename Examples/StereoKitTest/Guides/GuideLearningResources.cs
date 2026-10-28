@@ -32,7 +32,8 @@
 /// This is an interactive release notes demo project that showcases the
 /// features released in StereoKit v0.3.1! Not every release has a demo like
 /// this, but it can be pretty enlightening to browse through a code-base
-/// such as this one for reference.
+/// such as this one for reference. It's from an older version though, so
+/// expect some of the API to have changed since.
 /// 
 /// ### [Light Baking and Scene Management](https://github.com/maluoi/SKLightBake)
 /// 
@@ -49,24 +50,13 @@
 /// 
 /// ## Community Projects
 /// 
-/// ### [Nakamir - Azure Active Directory Auth](https://github.com/Nakamir-Code/AzureStereoKitUWPSamples)
-/// 
-/// This repo contains a StereoKit sample application (for Microsoft HoloLens 
-/// 2) that demonstrates user authentication using Microsoft Azure Active
-/// Directory.
-/// 
-/// ### [brunoshine - Azure Spatial Anchors](https://github.com/brunoshine/StereoKit.Samples.AzureSpatialAnchors)
-/// 
-/// This is a demo application on how to use Azure Spatial Anchors with
-/// StereoKit to persist world anchors between sessions and devices.
-/// 
-/// ### [Marc Plogas - Azure Spatial Anchors](https://github.com/mplogas/stereokit.azure.spatialanchors)
-/// 
-/// Another ASA demo from Microsoft Cloud Advocate, Mark Plogas.
-/// 
-/// ### [Nakamir](https://github.com/Nakamir-Code/SKRiggedHandVisualizer) and [ClonedPuppy](https://github.com/ClonedPuppy/SKHands) - Rigged Hands
+/// ### [Nakamir - Rigged Hands](https://github.com/Nakamir-Code/SKRiggedHandVisualizer)
 /// 
 /// Attaching a skinned mesh/model to StereoKit's hand joint data.
+/// 
+/// ### [StereoKit-rust](https://github.com/mvvvv/StereoKit-rust)
+/// 
+/// A community driven set of Rust bindings for StereoKit's C API.
 /// 
 /// ## Sites and Places
 /// 

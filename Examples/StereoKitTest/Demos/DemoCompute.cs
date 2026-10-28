@@ -31,13 +31,20 @@ class DemoCompute : ITest
 
 	public void Initialize()
 	{
+		/// :CodeSample: Compute ComputeBuffer Compute.SetStorage Compute.SetTexture Compute.Dispatch Shader.FromFile
+		/// ### Running a compute shader
+		/// A `Compute` is like a Material for compute shaders, it holds the
+		/// shader and everything bound to it. This simulation ping-pongs
+		/// between two `ComputeBuffer`s, so there's one `Compute` for each
+		/// direction, and both write into a texture for display. Compute
+		/// shaders load with `Shader.FromFile`, just like any other shader.
 		Shader computeShader = Shader.FromFile("Shaders/compute_reaction.hlsl");
 		computePing = new Compute(computeShader);
 		computePong = new Compute(computeShader);
 
 		bufferA = new ComputeBuffer<Cell>(ComputeBufferType.ReadWrite, SimSize * SimSize);
 		bufferB = new ComputeBuffer<Cell>(ComputeBufferType.ReadWrite, SimSize * SimSize);
-		ResetSim();
+		ResetSim(); // Fills both buffers with ComputeBuffer.SetData
 
 		output = new Tex(TexType.ImageNomips | TexType.Compute, TexFormat.Rgba32Linear);
 		output.SetSize(SimSize, SimSize);
@@ -52,22 +59,28 @@ class DemoCompute : ITest
 		computePong.SetStorage("output",  bufferA);
 		computePong.SetTexture("out_tex", output);
 
-		UpdateSimParams();
+		UpdateSimParams(); // Sets shader parameters, like computePing["feed"] = 0.02f
 
 		quadMat = new Material(Shader.Unlit);
 		quadMat[MatParamName.DiffuseTex] = output;
+		/// :End:
 
 		windowPose = (Demo.contentPose * Matrix.T(0.16f, 0.15f, 0)).Pose;
 	}
 
 	public void Step()
 	{
+		/// :CodeSample: Compute ComputeBuffer Compute.SetStorage Compute.SetTexture Compute.Dispatch Shader.FromFile
+		/// Then each frame, dispatch enough thread groups to cover the
+		/// simulation. The shader's groups are 8x8 threads, so that's
+		/// `SimSize / 8` groups on each axis.
 		for (int i = 0; i < stepsPerFrame; i++)
 		{
 			Compute current = (iteration % 2 == 0) ? computePing : computePong;
 			current.Dispatch((uint)Groups, (uint)Groups, 1);
 			iteration++;
 		}
+		/// :End:
 
 		Vec3 at = Demo.contentPose.Transform(V.XYZ(0.16f, 0, 0));
 		Mesh.Quad.Draw(quadMat, Matrix.TRS(at, Quat.FromAngles(0, 180, 0), 0.3f));

@@ -6,6 +6,11 @@
 	/// stack, render child objects relative to that parent transform and 
 	/// then pop it off the stack.
 	/// 
+	/// There's one global stack, so use it from the main thread only. Every
+	/// Push needs a matching Pop within the same frame, since StereoKit
+	/// clears the stack (with an error in the log) each frame if they don't
+	/// match.
+	/// 
 	/// Performance note: if any matrices are on the hierarchy stack, any 
 	/// render will cause a matrix multiplication to occur! So if you have a
 	/// collection of objects with their transforms baked and cached into 

@@ -34,11 +34,13 @@ namespace StereoKit
 		/// collision issues.</summary>
 		public static bool ShowVolumes { set { NativeAPI.ui_show_volumes(value); } }
 
-		/// <summary>Enables or disables the far ray grab interaction for
-		/// Handle elements like the Windows. It can be enabled and disabled
-		/// for individual UI elements, and if this remains disabled at the
-		/// start of the next frame, then the hand ray indicators will not be
-		/// visible. This is enabled by default. </summary>
+		/// <summary>Enables or disables far interaction, like hand rays, for
+		/// StereoKit's default interactors. Controllers, the mouse, and eye
+		/// gaze _only_ interact from afar, so turning this off leaves them
+		/// unable to use the UI at all. Hands can still poke and pinch up
+		/// close. This is read at the start of each frame, so it applies to all
+		/// UI rather than individual elements. This is enabled by
+		/// default.</summary>
 		public static bool EnableFarInteract { get => NativeAPI.ui_far_interact_enabled(); set { NativeAPI.ui_enable_far_interact(value); } }
 
 		/// <summary>This is the UIMove that is provided to UI windows that
@@ -67,8 +69,10 @@ namespace StereoKit
 		/// <summary>How much space is available on the current layout! This is
 		/// based on the current layout position, so X will give you the amount
 		/// remaining on the current line, and Y will give you distance to the
-		/// bottom of the layout, including the current line. These values will
-		/// be 0 if you're using 0 for the layout size on that axis.</summary>
+		/// bottom of the layout, including the current line. On an axis where
+		/// the layout auto-sizes, this measures against the parent layout, or
+		/// for a Window, the size it had last frame. With nothing explicit to
+		/// measure against, it's often 0.</summary>
 		public static Vec2 LayoutRemaining => NativeAPI.ui_layout_remaining();
 
 		/// <summary>The hierarchy local position of the current UI layout
@@ -200,8 +204,8 @@ namespace StereoKit
 		public static BtnState LastElementFocused => NativeAPI.ui_last_element_focused();
 		/// <summary>Tells if an interactor from the given source was involved in
 		/// the active state of the most recently called UI element using an id.
-		/// Active state is frequently a single frame in the case of Buttons, but
-		/// could be many in the case of Sliders or Handles. Sources can be
+		/// Active state lasts while the element is held, like a Button partway
+		/// through a press, or a Slider or Handle being dragged. Sources can be
 		/// combined as a bit-flag to ask about several at once.</summary>
 		/// <param name="source">The source, or combination of sources, to check.
 		/// </param>
@@ -321,6 +325,9 @@ namespace StereoKit
 		/// the current Hierarchy in local meters.</param>
 		/// <param name="dimensions">The size of the layout area from the top
 		/// left, in local meters.</param>
+		/// <param name="addMargin">Shrinks the layout area by
+		/// UI.Settings.margin on each side, so content doesn't touch the edges.
+		/// Unlike LayoutPush, this is on by default.</param>
 		public static void LayoutArea(Vec3 start, Vec2 dimensions, bool addMargin = true)
 			=> NativeAPI.ui_layout_area(start, dimensions, addMargin);
 
@@ -332,7 +339,7 @@ namespace StereoKit
 
 		/// <summary>This will advance the layout to the next line. If there's
 		/// nothing on the current line, it'll advance to the start of the next
-		/// on. But this won't have any affect on an empty line, try UI.Space
+		/// one. But this won't have any effect on an empty line, try UI.VSpace
 		/// for that.</summary>
 		public static void NextLine()
 			=> NativeAPI.ui_nextline();
@@ -361,6 +368,14 @@ namespace StereoKit
 			=> NativeAPI.ui_block_at(bounds);
 
 		/// <inheritdoc cref="VolumeAt(string, Bounds, UIConfirm)"/>
+		/// <param name="id">An id for tracking element state. MUST be unique
+		/// within current hierarchy.</param>
+		/// <param name="bounds">Size and position of the volume, in Hierarchy
+		/// local meters.</param>
+		/// <param name="interactType">UIConfirm.Pinch will activate when the
+		/// interactor performs a 'pinch' gesture inside the volume.
+		/// UIConfirm.Push will activate when the interactor enters the volume,
+		/// and behave the same as the element's focusState.</param>
 		/// <param name="interactor">The `Interactor` that is interacting with
 		/// the volume. If nothing is interacting, this will be
 		/// `Interactor.None`.</param>
@@ -370,6 +385,14 @@ namespace StereoKit
 			=> NativeAPI.ui_volume_at_16(id, bounds, interactType, out interactor, out focusState);
 
 		/// <inheritdoc cref="VolumeAt(string, Bounds, UIConfirm)"/>
+		/// <param name="id">An id for tracking element state. MUST be unique
+		/// within current hierarchy.</param>
+		/// <param name="bounds">Size and position of the volume, in Hierarchy
+		/// local meters.</param>
+		/// <param name="interactType">UIConfirm.Pinch will activate when the
+		/// interactor performs a 'pinch' gesture inside the volume.
+		/// UIConfirm.Push will activate when the interactor enters the volume,
+		/// and behave the same as the element's focusState.</param>
 		/// <param name="interactor">The `Interactor` that is interacting with
 		/// the volume. If nothing is interacting, this will be
 		/// `Interactor.None`.</param>
@@ -381,8 +404,8 @@ namespace StereoKit
 		/// defined by the interactType.</summary>
 		/// <param name="id">An id for tracking element state. MUST be unique
 		/// within current hierarchy.</param>
-		/// <param name="bounds">Size and position of the volume, relative to
-		/// the current Hierarchy.</param>
+		/// <param name="bounds">Size and position of the volume, in Hierarchy
+		/// local meters.</param>
 		/// <param name="interactType">UIConfirm.Pinch will activate when the
 		/// interactor performs a 'pinch' gesture inside the volume.
 		/// UIConfirm.Push will activate when the interactor enters the volume,
@@ -414,10 +437,10 @@ namespace StereoKit
 		/// UI.Push/PopTextStyle. Can contain newlines!</summary>
 		/// <param name="text">Label text to display. Can contain newlines!
 		/// Doesn't use text as id, so it can be non-unique.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="usePadding">Should padding be included for
 		/// positioning this text? Sometimes you just want un-padded text!
 		/// </param>
@@ -453,10 +476,9 @@ namespace StereoKit
 		/// <param name="fit">Describe how the text should behave when one of
 		/// its size dimensions conflicts with the provided 'size' parameter.
 		/// `UI.Text` uses `TextFit.Wrap` by default.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters. A
+		/// zero X fills the rest of the current line, and a zero Y uses the
+		/// height of the text at that width.</param>
 		public static void Text(string text, Align textAlign, TextFit fit, Vec2 size)
 			=> NativeAPI.ui_text_16(text, IntPtr.Zero, UIScroll.None, size, textAlign, fit);
 
@@ -473,10 +495,11 @@ namespace StereoKit
 		/// <param name="fit">Describe how the text should behave when one of
 		/// its size dimensions conflicts with the provided 'size' parameter.
 		/// `UI.Text` uses `TextFit.Wrap` by default.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		public static void TextAt(string text, Align textAlign, TextFit fit, Vec3 topLeftCorner, Vec2 size)
 			=> NativeAPI.ui_text_at_16(text, IntPtr.Zero, UIScroll.None, textAlign, fit, topLeftCorner, size);
 
@@ -492,8 +515,9 @@ namespace StereoKit
 		/// in meters, _not_ percent.</param>
 		/// <param name="scrollDirection">What scroll bars are allowed to show
 		/// on this text? Vertical, horizontal, both?</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters. A
+		/// zero X fills the rest of the current line, and a zero Y uses the
+		/// height of the text at that width.</param>
 		/// <param name="textAlign">Where should the text position itself
 		/// within its bounds? Align.TopLeft is how most English text is
 		/// aligned.</param>
@@ -534,10 +558,25 @@ namespace StereoKit
 			=> NativeAPI.ui_text_16(text, ref scroll, scrollDirection, new Vec2(0, height), textAlign, fit);
 
 		/// <inheritdoc cref="Text(string, ref Vec2, UIScroll, Vec2, Align, TextFit)"/>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="text">The text you wish to display, there's no
+		/// additional parsing done to this text, so put it in as you want to
+		/// see it!</param>
+		/// <param name="scroll">This is the current scroll value of the text,
+		/// in meters, _not_ percent.</param>
+		/// <param name="scrollDirection">What scroll bars are allowed to show
+		/// on this text? Vertical, horizontal, both?</param>
+		/// <param name="textAlign">Where should the text position itself within
+		/// its bounds? Align.TopLeft is how most English text is
+		/// aligned.</param>
+		/// <param name="fit">Describe how the text should behave when one of
+		/// its size dimensions conflicts with the provided 'size' parameter.
+		/// This will add `TextFit.Clip` internally whenever a scroll bar is
+		/// showing.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		public static bool TextAt(string text, ref Vec2 scroll, UIScroll scrollDirection, Align textAlign, TextFit fit, Vec3 topLeftCorner, Vec2 size)
 			=> NativeAPI.ui_text_at_16(text, ref scroll, scrollDirection, textAlign, fit, topLeftCorner, size);
 
@@ -551,21 +590,24 @@ namespace StereoKit
 
 		/// <summary>A pressable button! A button will expand to fit the text
 		/// provided to it, vertically and horizontally. Text is re-used as the
-		/// id. Will return true only on the first frame it is pressed!
+		/// id. Returns true when the button is released after a press!
 		/// </summary>
 		/// <param name="text">Text to display on the button and id for
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool Button (string text)
 			=> NativeAPI.ui_button_16(text, Vec2.Zero, Align.None);
 
 		/// <inheritdoc cref="Button(string)"/>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="text">Text to display on the button and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -577,12 +619,14 @@ namespace StereoKit
 		/// <param name="text">Text to display on the button and id for
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -591,8 +635,8 @@ namespace StereoKit
 
 		/// <summary>A pressable button accompanied by an image! The button
 		/// will expand to fit the text provided to it, horizontally. Text is
-		/// re-used as the id. Will return true only on the first frame it is
-		/// pressed! </summary>
+		/// re-used as the id. Returns true when the button is released after
+		/// a press!</summary>
 		/// <param name="text">Text to display on the button and id for
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
@@ -601,15 +645,16 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool ButtonImg(string text, Sprite image, UIBtnLayout imageLayout = UIBtnLayout.Left)
 			=> NativeAPI.ui_button_img_16(text, image?._inst ?? IntPtr.Zero, imageLayout, Vec2.Zero, new Color(1,1,1,1), Align.None);
 
 		/// <summary>A pressable button accompanied by an image! The button
 		/// will expand to fit the text provided to it, horizontally. Text is
-		/// re-used as the id. Will return true only on the first frame it is
-		/// pressed! Image can be tinted by passing a custom color</summary>
+		/// re-used as the id. Returns true when the button is released after
+		/// a press! Image can be tinted by passing a custom color.</summary>
 		/// <param name="text">Text to display on the button and id for
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
@@ -620,16 +665,24 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool ButtonImg(string text, Sprite image, Color imageTint, UIBtnLayout imageLayout = UIBtnLayout.Left)
 			=> NativeAPI.ui_button_img_16(text, image?._inst ?? IntPtr.Zero, imageLayout, Vec2.Zero, imageTint, Align.None);
 
 		/// <inheritdoc cref="ButtonImg(string,Sprite,UIBtnLayout)"/>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="text">Text to display on the button and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="image">This is the image that will be drawn along with
+		/// the text. See imageLayout for where the image gets drawn!</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -637,10 +690,19 @@ namespace StereoKit
 			=> NativeAPI.ui_button_img_16(text, image?._inst ?? IntPtr.Zero, imageLayout, size, new Color(1,1,1,1), textAlign);
 
 		/// <inheritdoc cref="ButtonImg(string,Sprite,Color,UIBtnLayout)"/>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="text">Text to display on the button and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="image">This is the image that will be drawn along with
+		/// the text. See imageLayout for where the image gets drawn!</param>
+		/// <param name="imageTint">The Sprite's color will be multiplied by
+		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -657,12 +719,14 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -670,8 +734,20 @@ namespace StereoKit
 			=> NativeAPI.ui_button_img_at_16(text, image?._inst ?? IntPtr.Zero, imageLayout, topLeftCorner, size, new Color(1, 1, 1, 1), textAlign);
 
 		/// <inheritdoc cref="ButtonImgAt(string,Sprite,UIBtnLayout,Vec3,Vec2,Align)"/>
+		/// <param name="text">Text to display on the button and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="image">This is the image that will be drawn along with
+		/// the text. See imageLayout for where the image gets drawn!</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -687,8 +763,9 @@ namespace StereoKit
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
 		/// <param name="active">Does this button look like it's pressed?</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool Radio(string text, bool active)
 		{
 			// Android (only Android!) does something strange here in the most
@@ -704,10 +781,14 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="Radio(string, bool)"/>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="text">Text to display on the Radio and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="active">Does this button look like it's
+		/// pressed?</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -735,8 +816,9 @@ namespace StereoKit
 		/// image should be laid out on the radio. For example,
 		/// `UIBtnLayout.Left` will have the image on the left, and text on the
 		/// right.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool Radio(string text, bool active, Sprite imageOff, Sprite imageOn, UIBtnLayout imageLayout = UIBtnLayout.Left)
 		{
 			bool value = active;
@@ -744,8 +826,19 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="Radio(string, bool, Sprite, Sprite, UIBtnLayout)"/>
+		/// <param name="text">Text to display on the Radio and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="active">Does this button look like it's
+		/// pressed?</param>
+		/// <param name="imageOff">Image to use when the radio value is
+		/// false.</param>
+		/// <param name="imageOn">Image to use when the radio value is
+		/// true.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the radio. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
 		public static bool Radio(string text, bool active, Sprite imageOff, Sprite imageOn, Color imageTint, UIBtnLayout imageLayout = UIBtnLayout.Left)
 		{
 			bool value = active;
@@ -753,10 +846,21 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="Radio(string, bool, Sprite, Sprite, UIBtnLayout)"/>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="text">Text to display on the Radio and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="active">Does this button look like it's
+		/// pressed?</param>
+		/// <param name="imageOff">Image to use when the radio value is
+		/// false.</param>
+		/// <param name="imageOn">Image to use when the radio value is
+		/// true.</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the radio. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -767,8 +871,26 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="Radio(string, bool, Sprite, Sprite, UIBtnLayout, Vec2, Align)"/>
+		/// <param name="text">Text to display on the Radio and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="active">Does this button look like it's
+		/// pressed?</param>
+		/// <param name="imageOff">Image to use when the radio value is
+		/// false.</param>
+		/// <param name="imageOn">Image to use when the radio value is
+		/// true.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the radio. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
+		/// <param name="textAlign">Where the text aligns within its allotted
+		/// box. `Align.None` falls back to the element's natural alignment,
+		/// which is generally what you want.</param>
 		public static bool Radio(string text, bool active, Sprite imageOff, Sprite imageOn, Color imageTint, UIBtnLayout imageLayout, Vec2 size, Align textAlign = Align.None)
 		{
 			bool value = active;
@@ -776,10 +898,22 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="Radio(string, bool, Sprite, Sprite, UIBtnLayout)"/>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="text">Text to display on the Radio and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="active">Does this button look like it's
+		/// pressed?</param>
+		/// <param name="imageOff">Image to use when the radio value is
+		/// false.</param>
+		/// <param name="imageOn">Image to use when the radio value is
+		/// true.</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the radio. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -790,8 +924,27 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="RadioAt(string, bool, Sprite, Sprite, UIBtnLayout, Vec3, Vec2, Align)"/>
+		/// <param name="text">Text to display on the Radio and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="active">Does this button look like it's
+		/// pressed?</param>
+		/// <param name="imageOff">Image to use when the radio value is
+		/// false.</param>
+		/// <param name="imageOn">Image to use when the radio value is
+		/// true.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the radio. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <param name="textAlign">Where the text aligns within its allotted
+		/// box. `Align.None` falls back to the element's natural alignment,
+		/// which is generally what you want.</param>
 		public static bool RadioAt(string text, bool active, Sprite imageOff, Sprite imageOn, Color imageTint, UIBtnLayout imageLayout, Vec3 topLeftCorner, Vec2 size, Align textAlign = Align.None)
 		{
 			bool value = active;
@@ -799,16 +952,17 @@ namespace StereoKit
 		}
 
 		/// <summary>A pressable round button! This button has a square layout,
-		/// and only shows an image, no text. Will return true only on the
-		/// first frame it is pressed! </summary>
+		/// and only shows an image, no text. Returns true when the button is
+		/// released after a press!</summary>
 		/// <param name="id">An id for tracking element state. MUST be unique
 		/// within current hierarchy.</param>
 		/// <param name="image">An image to display as the face of the button.
 		/// </param>
 		/// <param name="diameter">The diameter of the button's visual. This
 		/// defaults to the line height.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool ButtonRound(string id, Sprite image, float diameter = 0)
 			=> NativeAPI.ui_button_round_16(id, image?._inst ?? IntPtr.Zero, diameter);
 
@@ -818,11 +972,13 @@ namespace StereoKit
 		/// within current hierarchy.</param>
 		/// <param name="image">An image to display as the face of the button.
 		/// </param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
 		/// <param name="diameter">The diameter of the button's visual.</param>
-		/// <returns>Will return true only on the first frame it is pressed!
-		/// </returns>
+		/// <returns>Returns true on the frame the button is released after a
+		/// press. Pulling a pinch or ray more than 15cm away from the button
+		/// cancels the press, so it won't fire.</returns>
 		public static bool ButtonRoundAt(string id, Sprite image, Vec3 topLeftCorner, float diameter)
 			=> NativeAPI.ui_button_round_at_16(id, image?._inst ?? IntPtr.Zero, topLeftCorner, diameter);
 
@@ -836,8 +992,9 @@ namespace StereoKit
 		/// </param>
 		/// <param name="value">The current state of the toggle button! True 
 		/// means it's toggled on, and false means it's toggled off.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		public static bool Toggle (string text, ref bool value)
 			=> NativeAPI.ui_toggle_16(text, ref value, Vec2.Zero, Align.None);
 
@@ -857,14 +1014,24 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		public static bool Toggle(string text, ref bool value, Sprite image, UIBtnLayout imageLayout = UIBtnLayout.Left)
 			=> Toggle(text, ref value, image, image, imageLayout);
 
 		/// <inheritdoc cref="Toggle(string, ref bool, Sprite, UIBtnLayout)"/>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="image">Image to use for the button, this will be used
+		/// regardless of the toggle value.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
 		public static bool Toggle(string text, ref bool value, Sprite image, Color imageTint, UIBtnLayout imageLayout = UIBtnLayout.Left)
 			=> Toggle(text, ref value, image, image, imageTint, imageLayout);
 
@@ -886,14 +1053,26 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		public static bool Toggle(string text, ref bool value, Sprite toggleOff, Sprite toggleOn, UIBtnLayout imageLayout = UIBtnLayout.Left)
 			=> NativeAPI.ui_toggle_img_16(text, ref value, toggleOff?._inst ?? IntPtr.Zero, toggleOn?._inst ?? IntPtr.Zero, imageLayout, Vec2.Zero, new Color(1,1,1,1), Align.None);
 
 		/// <inheritdoc cref="Toggle(string, ref bool, Sprite, Sprite, UIBtnLayout)"/>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="toggleOff">Image to use when the toggle value is
+		/// false.</param>
+		/// <param name="toggleOn">Image to use when the toggle value is
+		/// true.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
 		public static bool Toggle(string text, ref bool value, Sprite toggleOff, Sprite toggleOn, Color imageTint, UIBtnLayout imageLayout = UIBtnLayout.Left)
 			=> NativeAPI.ui_toggle_img_16(text, ref value, toggleOff?._inst ?? IntPtr.Zero, toggleOn?._inst ?? IntPtr.Zero, imageLayout, Vec2.Zero, imageTint, Align.None);
 
@@ -912,12 +1091,13 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -925,8 +1105,24 @@ namespace StereoKit
 			=> Toggle(text, ref value, image, image, imageLayout, size, textAlign);
 
 		/// <inheritdoc cref="Toggle(string, ref bool, Sprite, UIBtnLayout, Vec2, Align)"/>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="image">Image to use for the button, this will be used
+		/// regardless of the toggle value.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
+		/// <param name="textAlign">Where the text aligns within its allotted
+		/// box. `Align.None` falls back to the element's natural alignment,
+		/// which is generally what you want.</param>
 		public static bool Toggle(string text, ref bool value, Sprite image, Color imageTint, UIBtnLayout imageLayout, Vec2 size, Align textAlign = Align.None)
 			=> Toggle(text, ref value, image, image, imageTint, imageLayout, size, textAlign);
 
@@ -947,12 +1143,13 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -960,16 +1157,38 @@ namespace StereoKit
 			=> NativeAPI.ui_toggle_img_16(text, ref value, toggleOff?._inst ?? IntPtr.Zero, toggleOn?._inst ?? IntPtr.Zero, imageLayout, size, new Color(1,1,1,1), textAlign);
 
 		/// <inheritdoc cref="Toggle(string, ref bool, Sprite, Sprite, UIBtnLayout, Vec2, Align)"/>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="toggleOff">Image to use when the toggle value is
+		/// false.</param>
+		/// <param name="toggleOn">Image to use when the toggle value is
+		/// true.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
+		/// <param name="textAlign">Where the text aligns within its allotted
+		/// box. `Align.None` falls back to the element's natural alignment,
+		/// which is generally what you want.</param>
 		public static bool Toggle(string text, ref bool value, Sprite toggleOff, Sprite toggleOn, Color imageTint, UIBtnLayout imageLayout, Vec2 size, Align textAlign = Align.None)
 			=> NativeAPI.ui_toggle_img_16(text, ref value, toggleOff?._inst ?? IntPtr.Zero, toggleOn?._inst ?? IntPtr.Zero, imageLayout, size, imageTint, textAlign);
 
 		/// <inheritdoc cref="Toggle(string, ref bool)"/>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space. If an axis is left as zero, it will be auto-calculated. For
-		/// X this is the remaining width of the current layout, and for Y this
-		/// is UI.LineHeight.</param>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// Leave both axes at zero to fit the element to its content. If only
+		/// one axis is zero, X fills the rest of the current line, and Y uses
+		/// UI.LineHeight.</param>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -983,12 +1202,14 @@ namespace StereoKit
 		/// </param>
 		/// <param name="value">The current state of the toggle button! True 
 		/// means it's toggled on, and false means it's toggled off.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -1007,12 +1228,14 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -1020,8 +1243,25 @@ namespace StereoKit
 			=> ToggleAt(text, ref value, image, image, imageLayout, topLeftCorner, size, textAlign);
 
 		/// <inheritdoc cref="ToggleAt(string, ref bool, Sprite, UIBtnLayout, Vec3, Vec2, Align)"/>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="image">Image to use for the button, this will be used
+		/// regardless of the toggle value.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <param name="textAlign">Where the text aligns within its allotted
+		/// box. `Align.None` falls back to the element's natural alignment,
+		/// which is generally what you want.</param>
 		public static bool ToggleAt(string text, ref bool value, Sprite image, Color imageTint, UIBtnLayout imageLayout, Vec3 topLeftCorner, Vec2 size, Align textAlign = Align.None)
 			=> ToggleAt(text, ref value, image, image, imageTint, imageLayout, topLeftCorner, size, textAlign);
 
@@ -1039,12 +1279,14 @@ namespace StereoKit
 		/// <param name="imageLayout">This enum specifies how the text and
 		/// image should be laid out on the button. For example, `UIBtnLayout.Left`
 		/// will have the image on the left, and text on the right.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
-		/// <returns>Will return true any time the toggle value changes, NOT
-		/// the toggle value itself!</returns>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <returns>Returns true on the frame the toggle value changes, NOT the
+		/// toggle value itself! The value flips when the button is released
+		/// after a press.</returns>
 		/// <param name="textAlign">Where the text aligns within its allotted box.
 		/// `Align.None` falls back to the element's natural alignment, which is
 		/// generally what you want.</param>
@@ -1052,8 +1294,27 @@ namespace StereoKit
 		=> NativeAPI.ui_toggle_img_at_16(text, ref value, toggleOff?._inst ?? IntPtr.Zero, toggleOn?._inst ?? IntPtr.Zero, imageLayout, topLeftCorner, size, new Color(1,1,1,1), textAlign);
 
 		/// <inheritdoc cref="ToggleAt(string, ref bool, Sprite, Sprite, UIBtnLayout, Vec3, Vec2, Align)"/>
+		/// <param name="text">Text to display on the Toggle and id for tracking
+		/// element state. MUST be unique within current hierarchy.</param>
+		/// <param name="value">The current state of the toggle button! True
+		/// means it's toggled on, and false means it's toggled off.</param>
+		/// <param name="toggleOff">Image to use when the toggle value is
+		/// false.</param>
+		/// <param name="toggleOn">Image to use when the toggle value is
+		/// true.</param>
 		/// <param name="imageTint">The Sprite's color will be multiplied by
 		/// this tint. The default is White(1,1,1,1).</param>
+		/// <param name="imageLayout">This enum specifies how the text and image
+		/// should be laid out on the button. For example, `UIBtnLayout.Left`
+		/// will have the image on the left, and text on the right.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <param name="textAlign">Where the text aligns within its allotted
+		/// box. `Align.None` falls back to the element's natural alignment,
+		/// which is generally what you want.</param>
 		public static bool ToggleAt(string text, ref bool value, Sprite toggleOff, Sprite toggleOn, Color imageTint, UIBtnLayout imageLayout, Vec3 topLeftCorner, Vec2 size, Align textAlign = Align.None)
 		=> NativeAPI.ui_toggle_img_at_16(text, ref value, toggleOff?._inst ?? IntPtr.Zero, toggleOn?._inst ?? IntPtr.Zero, imageLayout, topLeftCorner, size, imageTint, textAlign);
 
@@ -1087,8 +1348,9 @@ namespace StereoKit
 		/// <param name="type">What category of text this Input represents.
 		/// This may affect what kind of soft keyboard will be displayed, if
 		/// one is shown to the user.</param>
-		/// <returns>Returns true every time the contents of 'value' change.
-		/// </returns>
+		/// <returns>Returns true every time the contents of 'value' change, and
+		/// also on the frame the user submits with Enter, even if nothing
+		/// changed.</returns>
 		public static bool Input(string id, ref string value, Vec2 size = new Vec2(), TextContext type = TextContext.Text) {
 			StringBuilder builder = value != null
 				? new StringBuilder(value, value.Length + 16)
@@ -1111,15 +1373,17 @@ namespace StereoKit
 		/// within current hierarchy.</param>
 		/// <param name="value">The string that will store the Input's
 		/// content in.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="type">What category of text this Input represents.
 		/// This may affect what kind of soft keyboard will be displayed, if
 		/// one is shown to the user.</param>
-		/// <returns>Returns true every time the contents of 'value' change.
-		/// </returns>
+		/// <returns>Returns true every time the contents of 'value' change, and
+		/// also on the frame the user submits with Enter, even if nothing
+		/// changed.</returns>
 		public static bool InputAt(string id, ref string value, Vec3 topLeftCorner, Vec2 size, TextContext type = TextContext.Text)
 		{
 			StringBuilder builder = value != null
@@ -1176,10 +1440,16 @@ namespace StereoKit
 		/// interactive element. Does not include any text or label.</summary>
 		/// <param name="percent">A value between 0 and 1 indicating progress
 		/// from 0% to 100%.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
+		/// <param name="barDirection">Does the bar run horizontally or
+		/// vertically?</param>
+		/// <param name="flipFillDirection">By default, a horizontal bar fills
+		/// from left to right, and a vertical bar fills from top to bottom.
+		/// This flips that direction.</param>
 		public static void ProgressBarAt(float percent, Vec3 topLeftCorner, Vec2 size, UIDir barDirection = UIDir.Horizontal, bool flipFillDirection = false)
 			=> NativeAPI.ui_progress_bar_at(percent, topLeftCorner, size, barDirection, flipFillDirection);
 
@@ -1249,10 +1519,11 @@ namespace StereoKit
 		/// <param name="step">Locks the value to increments of step. Starts
 		/// at min, and increments by step. 0 is valid, and means "don't lock
 		/// to increments".</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="confirmMethod">How should the slider be activated?
 		/// Push will be a push-button the user must press first, and pinch
 		/// will be a tab that the user must pinch and drag around.</param>
@@ -1275,10 +1546,11 @@ namespace StereoKit
 		/// <param name="step">Locks the value to increments of step. Starts
 		/// at min, and increments by step. 0 is valid, and means "don't lock
 		/// to increments".</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="confirmMethod">How should the slider be activated?
 		/// Push will be a push-button the user must press first, and pinch
 		/// will be a tab that the user must pinch and drag around.</param>
@@ -1306,7 +1578,7 @@ namespace StereoKit
 		/// <param name="step">Locks the value to increments of step. Starts
 		/// at min, and increments by step. 0 is valid, and means "don't lock
 		/// to increments".</param>
-		/// <param name="height">Physical width of the slider on the window. 0
+		/// <param name="height">Physical height of the slider on the window. 0
 		/// will fill the remaining amount of window space.</param>
 		/// <param name="confirmMethod">How should the slider be activated?
 		/// Push will be a push-button the user must press first, and pinch
@@ -1359,10 +1631,11 @@ namespace StereoKit
 		/// <param name="step">Locks the value to increments of step. Starts
 		/// at min, and increments by step. 0 is valid, and means "don't lock
 		/// to increments".</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="confirmMethod">How should the slider be activated?
 		/// Push will be a push-button the user must press first, and pinch
 		/// will be a tab that the user must pinch and drag around.</param>
@@ -1384,10 +1657,11 @@ namespace StereoKit
 		/// side of the slider.</param>
 		/// <param name="step">Locks the value to intervals of step. Starts
 		/// at min, and increments by step.</param>
-		/// <param name="topLeftCorner">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="topLeftCorner">The top left corner of the element in
+		/// Hierarchy local meters. On a UI surface +X is left and +Y is up, so
+		/// the element extends toward -X and -Y from here.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters.
+		/// This is used exactly, zero axes won't auto-size.</param>
 		/// <param name="confirmMethod">How should the slider be activated?
 		/// Push will be a push-button the user must press first, and pinch
 		/// will be a tab that the user must pinch and drag around.</param>
@@ -1446,13 +1720,13 @@ namespace StereoKit
 		/// to the current hierarchy stack.</param>
 		/// <param name="handle">Size and location of the handle, relative to
 		/// the pose. When a `scale` is provided, the handle multiplies these
-		/// Bounds by it - so pass your unscaled base size, and the grab volume
+		/// Bounds by it, so pass your unscaled base size, and the grab volume
 		/// and drawn handle grow and shrink to match your scaled content.</param>
 		/// <param name="scale">A uniform scale multiplier that gets accumulated
 		/// as the user scales the handle with multiple interactors. Seed this
 		/// with 1 (or your starting scale). Since the Pose has no scale of its
-		/// own, apply this value to your content - the `handle` Bounds are scaled
-		/// by it for you, so the grab volume and drawn handle stay matched.</param>
+		/// own, you'll need to apply this value to your content yourself. The
+		/// `handle` Bounds are scaled by it for you.</param>
 		/// <param name="drawHandle">Should this function draw the handle
 		/// visual for you, or will you draw that yourself?</param>
 		/// <param name="moveType">Describes how the handle will move when
@@ -1511,13 +1785,13 @@ namespace StereoKit
 		/// to the current hierarchy stack.</param>
 		/// <param name="handle">Size and location of the handle, relative to
 		/// the pose. When a `scale` is provided, the handle multiplies these
-		/// Bounds by it - so pass your unscaled base size, and the grab volume
+		/// Bounds by it, so pass your unscaled base size, and the grab volume
 		/// and drawn handle grow and shrink to match your scaled content.</param>
 		/// <param name="scale">A uniform scale multiplier that gets accumulated
 		/// as the user scales the handle with multiple interactors. Seed this
 		/// with 1 (or your starting scale). Since the Pose has no scale of its
-		/// own, apply this value to your content - the `handle` Bounds are scaled
-		/// by it for you, so the grab volume and drawn handle stay matched.</param>
+		/// own, you'll need to apply this value to your content yourself. The
+		/// `handle` Bounds are scaled by it for you.</param>
 		/// <param name="drawHandle">Should this function draw the handle for
 		/// you, or will you draw that yourself?</param>
 		/// <param name="moveType">Describes how the handle will move when
@@ -1574,9 +1848,10 @@ namespace StereoKit
 		/// <param name="text">Text to display on the window title and id for
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
-		/// <param name="pose">The pose state for the window! If showHeader 
-		/// is true, the user will be able to grab this header and move it 
-		/// around.</param>
+		/// <param name="pose">The pose state for the window, at its top
+		/// center, relative to the current Hierarchy. Unless moveType is
+		/// UIMove.None, the user can grab the window and move it around.
+		/// </param>
 		/// <param name="size">Physical size of the window! If either 
 		/// dimension is 0, then the size on that axis will be auto-
 		/// calculated based on the content provided during the previous 
@@ -1597,9 +1872,10 @@ namespace StereoKit
 		/// <param name="text">Text to display on the window title and id for
 		/// tracking element state. MUST be unique within current hierarchy.
 		/// </param>
-		/// <param name="pose">The pose state for the window! If showHeader 
-		/// is true, the user will be able to grab this header and move it 
-		/// around.</param>
+		/// <param name="pose">The pose state for the window, at its top
+		/// center, relative to the current Hierarchy. Unless moveType is
+		/// UIMove.None, the user can grab the window and move it around.
+		/// </param>
 		/// <param name="windowType">Describes how the window should be drawn,
 		/// use a header, a body, neither, or both?</param>
 		/// <param name="moveType">Describes how the window will move when 
@@ -1684,8 +1960,10 @@ namespace StereoKit
 			=> NativeAPI.ui_pop_text_style();
 
 		/// <summary>All UI between PushTint and its matching PopTint will be
-		/// tinted with this color. This is implemented by multiplying this
-		/// color with the current color of the UI element. The default is a
+		/// tinted with this color. Tints don't stack, so this replaces the tint
+		/// that's already on the stack rather than combining with it. The tint
+		/// multiplies the color of themed UI visuals like buttons and panels,
+		/// but not text or images, and its alpha is ignored. The default is a
 		/// White (1,1,1,1) identity tint.</summary>
 		/// <param name="colorGamma">A normal (gamma corrected) color value.
 		/// This is internally converted to linear, so tint multiplication
@@ -1728,10 +2006,11 @@ namespace StereoKit
 
 		/// <summary>If you wish to manually draw a Panel, this function will
 		/// let you draw one wherever you want!</summary>
-		/// <param name="start">The top left corner of the Panel element.</param>
+		/// <param name="start">The top left corner of the Panel element, in
+		/// hierarchy local meters.</param>
 		/// <param name="size">The size of the Panel element, in hierarchy
 		/// local meters.</param>
-		/// <param name="padding">Only UIPad.Outsize has any effect here.
+		/// <param name="padding">Only UIPad.Outside has any effect here.
 		/// UIPad.Inside will behave the same as UIPad.None.</param>
 		public static void PanelAt(Vec3 start, Vec2 size, UIPad padding = UIPad.Outside) => NativeAPI.ui_panel_at(start, size, padding);
 
@@ -1804,10 +2083,12 @@ namespace StereoKit
 		/// be a value _past_ UIVisual.Max to use extra UIVisual slots for
 		/// your own custom UI elements. If these slots are empty, SK will fall
 		/// back to UIVisual.Default.</param>
-		/// <param name="start">This is the top left corner of the UI
-		/// element relative to the current Hierarchy.</param>
-		/// <param name="size">The layout size for this element in Hierarchy
-		/// space.</param>
+		/// <param name="start">The top left back corner of the element in
+		/// Hierarchy local meters, usually sitting on the UI surface. The
+		/// element extends toward -X, -Y and -Z from here, and `Bounds.TLB` of
+		/// a layout Bounds gives you this point.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters,
+		/// where Z is how far it rises off the surface toward -Z.</param>
 		/// <param name="focus">The amount of visual focus this element
 		/// currently has, where 0 is unfocused, and 1 is active. You can
 		/// acquire a good focus value from `UI.GetAnimFocus`.</param>
@@ -1815,11 +2096,24 @@ namespace StereoKit
 			=> NativeAPI.ui_draw_element(elementVisual, start, size, focus);
 
 		/// <inheritdoc cref="DrawElement(UIVisual, Vec3, Vec3, float)"/>
+		/// <param name="elementVisual">The element type to draw. This can be a
+		/// value _past_ UIVisual.Max to use extra UIVisual slots for your own
+		/// custom UI elements. If these slots are empty, SK will fall back to
+		/// UIVisual.Default.</param>
 		/// <param name="elementColor">If you wish to use the coloring from a
 		/// different element, you can use this to override the theme color
 		/// used when drawing. This can be a value _past_ UIVisual.Max to use
 		/// extra UIVisual slots for your own custom UI elements. If these
 		/// slots are empty, SK will fall back to UIVisual.Default.</param>
+		/// <param name="start">The top left back corner of the element in
+		/// Hierarchy local meters, usually sitting on the UI surface. The
+		/// element extends toward -X, -Y and -Z from here, and `Bounds.TLB` of
+		/// a layout Bounds gives you this point.</param>
+		/// <param name="size">Size of the element in Hierarchy local meters,
+		/// where Z is how far it rises off the surface toward -Z.</param>
+		/// <param name="focus">The amount of visual focus this element
+		/// currently has, where 0 is unfocused, and 1 is active. You can
+		/// acquire a good focus value from `UI.GetAnimFocus`.</param>
 		public static void DrawElement(UIVisual elementVisual, UIVisual elementColor, Vec3 start, Vec3 size, float focus)
 			=> NativeAPI.ui_draw_element_color(elementVisual, elementColor, start, size, focus);
 
@@ -1902,9 +2196,11 @@ namespace StereoKit
 		/// draw properly!</summary>
 		/// <param name="roundedCorners">A bit-flag indicating which corners
 		/// should be rounded, and which should be sharp!</param>
-		/// <param name="cornerRadius">The radius of each rounded corner.</param>
-		/// <param name="cornerResolution">How many slices/verts go into each corner?
-		/// More is smoother, but more expensive to render.</param>
+		/// <param name="cornerRadius">The radius of each rounded corner, in
+		/// meters.</param>
+		/// <param name="cornerResolution">How many slices/verts go into each
+		/// corner? More is smoother, but more expensive to render. Use 2 or
+		/// more.</param>
 		/// <param name="deleteFlatSides">If two adjacent corners are sharp, should
 		/// we skip connecting them with triangles? If this edge will always be
 		/// covered, then deleting these faces may save you some performance.</param>
@@ -1917,10 +2213,23 @@ namespace StereoKit
 		}
 
 		/// <inheritdoc cref="GenQuadrantMesh(UICorner, float, uint, bool, UILathePt[])"/>
+		/// <param name="roundedCorners">A bit-flag indicating which corners
+		/// should be rounded, and which should be sharp!</param>
+		/// <param name="cornerRadius">The radius of each rounded corner, in
+		/// meters.</param>
+		/// <param name="cornerResolution">How many slices/verts go into each
+		/// corner? More is smoother, but more expensive to render. Use 2 or
+		/// more.</param>
+		/// <param name="deleteFlatSides">If two adjacent corners are sharp,
+		/// should we skip connecting them with triangles? If this edge will
+		/// always be covered, then deleting these faces may save you some
+		/// performance.</param>
 		/// <param name="quadrantify">Does this generate a mesh compatible with
 		/// StereoKit's quadrant shader system, or is this just a traditional
 		/// mesh? In most cases, this should be true, but UI elements such as
 		/// the rounded button may be exceptions.</param>
+		/// <param name="lathePts">The lathe points to sweep around the
+		/// edge.</param>
 		public static Mesh GenQuadrantMesh(UICorner roundedCorners, float cornerRadius, uint cornerResolution, bool deleteFlatSides, bool quadrantify, params UILathePt[] lathePts)
 		{
 			IntPtr result = NativeAPI.ui_gen_quadrant_mesh(roundedCorners, cornerRadius, cornerResolution, deleteFlatSides, quadrantify, lathePts, lathePts.Length);
@@ -1941,22 +2250,46 @@ namespace StereoKit
 		/// own pressable UI elements, or do more extreme customization of the
 		/// look and feel of UI elements, then this function will provide a lot
 		/// of complex pressing functionality for you!</summary>
-		/// <param name="windowRelativePos">The layout position of the
-		/// pressable area.</param>
-		/// <param name="size">The size of the pressable area.</param>
+		/// <param name="windowRelativePos">The top left corner of the pressable
+		/// area in Hierarchy local meters, sitting on the UI surface. +X is
+		/// left and +Y is up, so the button extends toward -X and -Y from here,
+		/// and rises off the surface toward -Z, the side the user sees.</param>
+		/// <param name="size">Width and height of the pressable area, in
+		/// Hierarchy local meters.</param>
 		/// <param name="id">The id for this pressable element to track its
-		/// state with.</param>
-		/// <param name="fingerOffset">This is the current distance of the
-		/// finger, within the pressable volume, from the bottom of the button.
-		/// </param>
-		/// <param name="buttonState">This is the current frame's "active"
-		/// state for the button.</param>
+		/// state with. MUST be unique within current hierarchy.</param>
+		/// <param name="fingerOffset">How far the button's face currently sits
+		/// off the surface, in meters. This is the full button depth when
+		/// nothing is pressing it, and shrinks toward 2mm as it's pushed in,
+		/// which is handy for drawing it.</param>
+		/// <param name="buttonState">This is the current frame's "active" state
+		/// for the button. Like `UI.Button`, a completed press is
+		/// `JustInactive`, while `JustCanceled` means a pinch or ray was pulled
+		/// away and the press shouldn't fire.</param>
 		/// <param name="focusState">This is the current frame's "focus" state
 		/// for the button.</param>
 		public static void ButtonBehavior(Vec3 windowRelativePos, Vec2 size, string id, out float fingerOffset, out BtnState buttonState, out BtnState focusState)
 			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), 0, 0, UIBtnFlag.None, out fingerOffset, out buttonState, out focusState, out _);
 
 		/// <inheritdoc cref="ButtonBehavior(Vec3, Vec2, string, out float, out BtnState, out BtnState)"/>
+		/// <param name="windowRelativePos">The top left corner of the pressable
+		/// area in Hierarchy local meters, sitting on the UI surface. +X is
+		/// left and +Y is up, so the button extends toward -X and -Y from here,
+		/// and rises off the surface toward -Z, the side the user sees.</param>
+		/// <param name="size">Width and height of the pressable area, in
+		/// Hierarchy local meters.</param>
+		/// <param name="id">The id for this pressable element to track its
+		/// state with. MUST be unique within current hierarchy.</param>
+		/// <param name="fingerOffset">How far the button's face currently sits
+		/// off the surface, in meters. This is the full button depth when
+		/// nothing is pressing it, and shrinks toward 2mm as it's pushed in,
+		/// which is handy for drawing it.</param>
+		/// <param name="buttonState">This is the current frame's "active" state
+		/// for the button. Like `UI.Button`, a completed press is
+		/// `JustInactive`, while `JustCanceled` means a pinch or ray was pulled
+		/// away and the press shouldn't fire.</param>
+		/// <param name="focusState">This is the current frame's "focus" state
+		/// for the button.</param>
 		/// <param name="interactor">The Interactor that interacted with the
 		/// button. If nothing is interacting, this will be `Interactor.None`.
 		/// </param>
@@ -1970,20 +2303,28 @@ namespace StereoKit
 		/// of complex pressing functionality for you!
 		/// This overload allows for customizing the depth of the button, which
 		/// otherwise would use UISettings.depth for its values.</summary>
-		/// <param name="windowRelativePos">The layout position of the
-		/// pressable area.</param>
-		/// <param name="size">The size of the pressable area.</param>
+		/// <param name="windowRelativePos">The top left corner of the pressable
+		/// area in Hierarchy local meters, sitting on the UI surface. +X is
+		/// left and +Y is up, so the button extends toward -X and -Y from here,
+		/// and rises off the surface toward -Z, the side the user sees.</param>
+		/// <param name="size">Width and height of the pressable area, in
+		/// Hierarchy local meters.</param>
 		/// <param name="id">The id for this pressable element to track its
-		/// state with.</param>
-		/// <param name="buttonDepth">This is the z axis depth of the pressable
-		/// area.</param>
-		/// <param name="buttonActivationDepth">This is the depth at which the
-		/// button will activate. Normally this is 1/2 of buttonDepth.</param>
-		/// <param name="fingerOffset">This is the current distance of the
-		/// finger, within the pressable volume, from the bottom of the button.
-		/// </param>
-		/// <param name="buttonState">This is the current frame's "active"
-		/// state for the button.</param>
+		/// state with. MUST be unique within current hierarchy.</param>
+		/// <param name="buttonDepth">How far the pressable area rises off the
+		/// surface, in meters. 0 uses UI.Settings.depth, and also ignores
+		/// buttonActivationDepth in favor of half the default depth.</param>
+		/// <param name="buttonActivationDepth">How far off the surface the
+		/// button's face must be pushed to activate, in meters. Normally this
+		/// is 1/2 of buttonDepth.</param>
+		/// <param name="fingerOffset">How far the button's face currently sits
+		/// off the surface, in meters. This is the full button depth when
+		/// nothing is pressing it, and shrinks toward 2mm as it's pushed in,
+		/// which is handy for drawing it.</param>
+		/// <param name="buttonState">This is the current frame's "active" state
+		/// for the button. Like `UI.Button`, a completed press is
+		/// `JustInactive`, while `JustCanceled` means a pinch or ray was pulled
+		/// away and the press shouldn't fire.</param>
 		/// <param name="focusState">This is the current frame's "focus" state
 		/// for the button.</param>
 		/// <param name="interactor">The Interactor that interacted with the
@@ -1993,8 +2334,35 @@ namespace StereoKit
 			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), buttonDepth, buttonActivationDepth, UIBtnFlag.None, out fingerOffset, out buttonState, out focusState, out interactor);
 
 		/// <inheritdoc cref="ButtonBehavior(Vec3, Vec2, string, float, float, out float, out BtnState, out BtnState, out Interactor)"/>
+		/// <param name="windowRelativePos">The top left corner of the pressable
+		/// area in Hierarchy local meters, sitting on the UI surface. +X is
+		/// left and +Y is up, so the button extends toward -X and -Y from here,
+		/// and rises off the surface toward -Z, the side the user sees.</param>
+		/// <param name="size">Width and height of the pressable area, in
+		/// Hierarchy local meters.</param>
+		/// <param name="id">The id for this pressable element to track its
+		/// state with. MUST be unique within current hierarchy.</param>
+		/// <param name="buttonDepth">How far the pressable area rises off the
+		/// surface, in meters. 0 uses UI.Settings.depth, and also ignores
+		/// buttonActivationDepth in favor of half the default depth.</param>
+		/// <param name="buttonActivationDepth">How far off the surface the
+		/// button's face must be pushed to activate, in meters. Normally this
+		/// is 1/2 of buttonDepth.</param>
 		/// <param name="flags">Flags for modifying the button's behavior, such
 		/// as opting out of pull-away cancellation.</param>
+		/// <param name="fingerOffset">How far the button's face currently sits
+		/// off the surface, in meters. This is the full button depth when
+		/// nothing is pressing it, and shrinks toward 2mm as it's pushed in,
+		/// which is handy for drawing it.</param>
+		/// <param name="buttonState">This is the current frame's "active" state
+		/// for the button. Like `UI.Button`, a completed press is
+		/// `JustInactive`, while `JustCanceled` means a pinch or ray was pulled
+		/// away and the press shouldn't fire.</param>
+		/// <param name="focusState">This is the current frame's "focus" state
+		/// for the button.</param>
+		/// <param name="interactor">The Interactor that interacted with the
+		/// button. If nothing is interacting, this will be
+		/// `Interactor.None`.</param>
 		public static void ButtonBehavior(Vec3 windowRelativePos, Vec2 size, string id, float buttonDepth, float buttonActivationDepth, UIBtnFlag flags, out float fingerOffset, out BtnState buttonState, out BtnState focusState, out Interactor interactor)
 			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), buttonDepth, buttonActivationDepth, flags, out fingerOffset, out buttonState, out focusState, out interactor);
 
@@ -2045,7 +2413,7 @@ namespace StereoKit
 			=> NativeAPI.ui_play_sound_on_off(elementVisual, elementId, atLocal);
 
 		/// <summary>This will play the 'on' sound associated with the given
-		/// UIVisual at the world position.</summary>
+		/// UIVisual at a hierarchy local position.</summary>
 		/// <param name="elementVisual">The UIVisual to pull sound information
 		/// from.</param>
 		/// <param name="atLocal">The hierarchy local location where the sound
@@ -2054,7 +2422,7 @@ namespace StereoKit
 			=> NativeAPI.ui_play_sound_on(elementVisual, atLocal);
 
 		/// <summary>This will play the 'off' sound associated with the given
-		/// UIVisual at the world position.</summary>
+		/// UIVisual at a hierarchy local position.</summary>
 		/// <param name="elementVisual">The UIVisual to pull sound information
 		/// from.</param>
 		/// <param name="atLocal">The hierarchy local location where the sound

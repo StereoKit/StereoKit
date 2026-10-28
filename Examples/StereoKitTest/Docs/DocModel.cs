@@ -5,6 +5,47 @@ class DocModel : ITest
 {
 	Model testModel;
 
+	/// :CodeSample: Model Model.Visuals Mesh.VertCount Mesh.IndCount
+	/// ### Counting the Vertices and Triangles in a Model
+	/// 
+	/// A visual node can hold a Material without a Mesh, so check for null!
+	/// VertCount and IndCount are available even if Mesh.KeepData is false.
+	static void LogModelStats(Model model)
+	{
+		int vertCount = 0;
+		int triCount  = 0;
+
+		foreach (ModelNode node in model.Visuals)
+		{
+			Mesh mesh = node.Mesh;
+			if (mesh == null) continue;
+			vertCount += mesh.VertCount;
+			triCount  += mesh.IndCount / 3;
+		}
+		Log.Info($"Model stats: {vertCount} vertices, {triCount} triangles");
+	}
+	/// :End:
+
+	/// :CodeSample: ModelNode.Material
+	/// ### Tinting every Material in a Model
+	/// 
+	/// ModelNode.Material often returns a shared asset, so copy it if you
+	/// don't want to change everything else that uses it. Not every node
+	/// has a Material, so iterate the visuals and check for null.
+	static void TintModel(Model model, Color tint)
+	{
+		foreach (ModelNode node in model.Visuals)
+		{
+			Material original = node.Material;
+			if (original == null) continue;
+
+			Material mat = original.Copy();
+			mat[MatParamName.ColorTint] = tint;
+			node.Material = mat;
+		}
+	}
+	/// :End:
+
 	bool TestModel()
 	{
 		/// :CodeSample: Model.Model
@@ -19,23 +60,7 @@ class DocModel : ITest
 			Mesh   .GenerateSphere(1),
 			Default.Material);
 
-		/// :CodeSample: Model Model.Visuals Mesh.VertCount Mesh.IndCount
-		/// ### Counting the Vertices and Triangles in a Model
-		/// 
-		/// Model.Visuals are always guaranteed to have a Mesh, so no need to
-		/// null check there, and VertCount and IndCount are available even if
-		/// Mesh.KeepData is false!
-		int vertCount = 0;
-		int triCount  = 0;
-
-		foreach (ModelNode node in model.Visuals)
-		{
-			Mesh mesh = node.Mesh;
-			vertCount += mesh.VertCount;
-			triCount  += mesh.IndCount / 3;
-		}
-		Log.Info($"Model stats: {vertCount} vertices, {triCount} triangles");
-		/// :End:
+		LogModelStats(model);
 
 		ModelNode lastSubset = model.AddNode("LastSubset",
 			Matrix.T(0, 1, 0),
@@ -54,16 +79,7 @@ class DocModel : ITest
 			model.Bounds.dimensions.z != 1)
 			return false;
 
-		/// :CodeSample: ModelNode.Material
-		foreach (ModelNode node in model.Nodes)
-		{
-			// ModelNode.Material will often returned a shared resource, so
-			// copy it if you don't wish to change all assets that share it.
-			Material mat = node.Material.Copy();
-			mat[MatParamName.ColorTint] = Color.HSV(0, 1, 1);
-			node.Material = mat;
-		}
-		/// :End:
+		TintModel(model, Color.HSV(0, 1, 1));
 
 		return true;
 	}

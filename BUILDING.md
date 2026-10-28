@@ -4,54 +4,45 @@ If you're here because you want to use StereoKit to create something, then you m
 
 However, here's a few guidelines for people who do need to build this repository!
 
+StereoKit's native code builds with [CMake](https://cmake.org/) 3.21+ using the presets in [CMakePresets.json](CMakePresets.json). Preset names follow `[Platform]_[Arch]_[Debug|Release]`, like `Win32_x64_Release`, `Linux_Arm64_Debug` or `MacOS_Arm64_Release`. Most also have a `_Fast` variant that skips the test projects and uses ThinLTO, which makes for much quicker iteration. There's no Visual Studio solution, CMake and the `.csproj` files are the whole build.
+
 ## I just want to run the test project!
 
-The test project is pretty spiffy, and it can be nice to see it in action! There's a super easy way to run this by itself from the `/master` branch. Just load up [StereoKitTestNuGet.csproj](https://github.com/maluoi/StereoKit/blob/master/Examples/StereoKitTest/StereoKitTestNuGet.csproj) instead of the entire StereoKit solution! This uses the latest pre-built NuGet package, so you won't have to worry about navigating StereoKit's dependencies.
+The test project is pretty spiffy, and it can be nice to see it in action! Once you have the prerequisites for your platform (see below) and the [.NET 10 SDK](https://dotnet.microsoft.com/download), this is all it takes:
+
+```shell
+### From StereoKit's root directory ###
+dotnet run --project Examples/StereoKitTest/StereoKitTest.csproj
+```
+
+`StereoKitTest.csproj` builds StereoKit's native code for you before it compiles any C#, using the matching CMake preset (`[Platform]_[Arch]_Debug_Fast` for Debug, `[Platform]_[Arch]_Release` for Release). The first build fetches and builds the dependencies, so it'll take a little while.
 
 ## I want to modify code (Windows)
 
-StereoKit is a cross-platform library, but many features are not platform specific! If you don't need to test on a platform other than Windows, then you only need some of the dependencies.
-
 **Requisites:**
 - Visual Studio 2022
-    - VS Workload: Universal Windows Platform
     - VS Workload: Desktop development with C++
-    - VS Workload: Game development with C++
-- [CMake](https://cmake.org) (To build OpenXR & dependencies)
-
-Open StereoKit.sln and _unload_ these projects
-- StereoKitTest_NetAndroid
-- StereoKitTest_Xamarin
-- StereoKitCTest_Android
-
-Set StereoKitTest as the startup project, set the platform to x64, and you should be able to build it and run! On the first build, StereoKit will also clone and build `openxr_loader` using a [powershell script](https://github.com/maluoi/StereoKit/blob/master/Tools/Update-OpenXR.ps1) and cmake, so this will take some extra time.
-
-## I want to modify code (Android)
-
-- Install [cmake](https://cmake.org/) 3.21+.
-- Install [ninja](https://ninja-build.org/): `winget install Ninja-build.Ninja` on Windows. This is technically optional, but is used in the cmake presets.
-- Install the Android NDK r25c, either via Android's SDK Manager in Android Studio, or [here](https://developer.android.com/ndk/downloads/revision_history).
-- Add `NDK` with your NDK path to your environment variables.
+    - For ARM64 builds, the "MSVC ARM64 build tools" component
+- [CMake](https://cmake.org/) 3.21+ (Visual Studio's bundled CMake works too)
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download) for the C# side
 
 ```shell
-# For Windows GUI, see: `Edit the system environment variables` in the Control
-# Panel.
+### From StereoKit's root directory ###
 
-# Windows Command Line, '/' seems more reliable for something in cmake
-set NDK C:/Users/[user]/AppData/Local/Android/Sdk/ndk/25.2.9519653
+# Build the native library with the presets
+cmake --preset Win32_x64_Release
+cmake --build --preset Win32_x64_Release
 
-# Powershell
-[Environment]::SetEnvironmentVariable('NDK', 'C:/Users/[user]/AppData/Local/Android/Sdk/ndk/25.2.9519653', 'User')
+# Run the native test app
+./bin/intermediate/Win32_x64/Release/StereoKitCTest.exe
 
-# Linux
-sudo echo "NDK=~/Android/Sdk/ndk/25.2.9519653" >> ~/.profile
+# Run the C# test app
+dotnet run --configuration Release --project Examples/StereoKitTest/StereoKitTest.csproj
 ```
 
-The Visual Studio projects `StereoKitTest_NetAndroid` and `StereoKitTest_Xamarin` will now automatically trigger Android cmake builds before compiling their C# code.
+For ARM64, swap in the `Win32_Arm64_*` presets. Final binaries are copied to `bin/distribute`.
 
 ## I want to modify code (Linux)
-
-StereoKitTest.csproj is designed to work on Linux and can be used reasonably well from VS Code, but you will currently need to manually build the native binaries. Or if you're just after the native binaries to begin with, here's the steps!
 
 Here's the pre-reqs you'll need first!
 ```shell
@@ -62,12 +53,12 @@ sudo apt-get install cmake ninja-build clang llvm lld pkg-config \
                      libwayland-dev libxkbcommon-dev libdecor-0-dev
 ```
 
-The last three are what sk_app's Wayland backend needs, and they're new as of
-that backend. sk_app dlopens libwayland and libxkbcommon at runtime, so these
-three are header-only build requirements and one binary runs on both X11 and
-Wayland. They're detected via pkg-config, and a missing one quietly builds an
-X11/XWayland-only binary rather than failing, so watch the `Wayland backend:`
-line in the cmake configure output if you expect native Wayland.
+The last three are sk_app's Wayland backend. sk_app loads libwayland and
+libxkbcommon at runtime, so these are only needed for their headers, and one
+binary runs on both X11 and Wayland. They're found through pkg-config, and if
+one is missing you'll quietly get an X11/XWayland-only build instead of an
+error. Check the `Wayland backend:` line in the cmake configure output if you
+expect native Wayland.
 
 To build with cmake:
 ```shell
@@ -78,14 +69,91 @@ cmake --preset Linux_x64_Release
 cmake --build --preset Linux_x64_Release
 
 # Run the native test app
-./bin/intermediate/cmake/Linux_x64_Release/StereoKitCTest
+./bin/intermediate/Linux_x64_Release/StereoKitCTest
 
-# To run the C# test app, you will need the .NET SDK installed
+# To run the C# test app, you will need the .NET 10 SDK installed
 dotnet run --configuration Release --project Examples/StereoKitTest/StereoKitTest.csproj
 
 # check /bin/distribute for final binary files
 ```
 
+The `Linux_Arm64_*` presets cross-compile from an x64 machine, and need the `gcc-aarch64-linux-gnu` and `g++-aarch64-linux-gnu` packages, plus `:arm64` versions of the `-dev` packages above.
+
+## I want to modify code (macOS)
+
+macOS builds for ARM64 (Apple Silicon). You'll need Xcode's command line tools for the compiler, plus CMake and Ninja.
+
+```shell
+xcode-select --install
+brew install cmake ninja
+```
+
+Rendering on macOS goes through Vulkan via [MoltenVK](https://github.com/KhronosGroup/MoltenVK), which CMake downloads for you on the first configure, so there's nothing extra to install.
+
+```shell
+### From StereoKit's root directory ###
+cmake --preset MacOS_Arm64_Release
+cmake --build --preset MacOS_Arm64_Release
+
+# Run the C# test app, with the .NET 10 SDK installed
+dotnet run --configuration Release --project Examples/StereoKitTest/StereoKitTest.csproj
+```
+
+## I want to modify code (Android)
+
+- Install [cmake](https://cmake.org/) 3.21+.
+- Install [ninja](https://ninja-build.org/): `winget install Ninja-build.Ninja` on Windows. The Android presets use it.
+- Install the Android NDK r25c, either via Android's SDK Manager in Android Studio, or [here](https://developer.android.com/ndk/downloads/revision_history).
+- Add `NDK` with your NDK path to your environment variables.
+
+```shell
+# For Windows GUI, see: `Edit the system environment variables` in the Control
+# Panel.
+
+# Windows Command Line, '/' seems more reliable for something in cmake
+setx NDK C:/Users/[user]/AppData/Local/Android/Sdk/ndk/25.2.9519653
+
+# Powershell
+[Environment]::SetEnvironmentVariable('NDK', 'C:/Users/[user]/AppData/Local/Android/Sdk/ndk/25.2.9519653', 'User')
+
+# Linux
+echo 'export NDK=$HOME/Android/Sdk/ndk/25.2.9519653' >> ~/.profile
+```
+
+Then build with the `Android_Arm64_*` presets for devices like Quest, or `Android_x64_*` for the emulator.
+
+```shell
+cmake --preset Android_Arm64_Release
+cmake --build --preset Android_Arm64_Release
+```
+
+The Android C# test project, `Examples/StereoKitTest/StereoKitTest_NetAndroid/StereoKitTest_NetAndroid.csproj`, runs the Android cmake build for you before compiling its C# code, just like the desktop test project does. It needs the .NET Android workload, which you can get with `dotnet workload install android`.
+
+## Running the tests
+
+`tools/Run-Tests.ps1` is the broadest check for a change. It runs the C# tests on every platform the current machine can reach: the host platform natively, in both the Simulator and XR, plus the _other_ desktop platform through WSL on Windows, or Wine on Linux. XR legs need `monado-service` on your PATH, and legs the machine can't run are skipped instead of failed.
+
+```shell
+pwsh tools/Run-Tests.ps1                # every leg this machine can run
+pwsh tools/Run-Tests.ps1 -noCross -noXR # just the host, in the Simulator
+```
+
+The switches are `-noNative`, `-noCross`, `-noXR`, and `-configuration Release|Debug`.
+
+To run the C# tests yourself, pass `-test` to the test app. This runs every test in the Simulator, and saves the documentation screenshots to `tools/screenshots`. Add `-headless` to skip the window, or `-noscreens` to skip the screenshots.
+
+```shell
+dotnet run --project Examples/StereoKitTest/StereoKitTest.csproj -- -test
+```
+
+The native C API has its own headless test suites in `tools/tests`, which build as `SKTests` with the `Linux_x64_Tests` preset.
+
+```shell
+cmake --preset Linux_x64_Tests
+cmake --build --preset Linux_x64_Tests
+./bin/intermediate/Linux_x64_Tests/SKTests
+```
+
 ## I want to build the whole NuGet package
 
-The NuGet package build pipeline requires all the setup steps from above first! After that, you just need to run the [build powershell script](https://github.com/maluoi/StereoKit/blob/master/tools/Build-Nuget.ps1). This script will build all binary variants, run tests, and track some statistics.
+The NuGet package build pipeline requires all the setup steps from above first! After that, you just need to run the [build powershell script](tools/Build-Nuget.ps1). This script builds the Windows x64, Linux x64, and Android binaries, runs tests, tracks some statistics, and packs whatever binaries are present. It runs on Windows (building Linux through WSL) or on Linux (building Windows through the `MinGW_*` presets). It doesn't build Linux ARM64 or macOS, so a package with every platform comes from CI.

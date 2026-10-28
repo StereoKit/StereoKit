@@ -78,7 +78,7 @@ namespace StereoKit
 		/// <returns>The interpolated color at the given position. If 'at' is
 		/// smaller or larger than the gradient's position range, then the
 		/// color will be clamped to the color at the beginning or end of the
-		/// gradient!</returns>
+		/// gradient! An empty gradient returns red.</returns>
 		public Color   Get  (float at) => NativeAPI.gradient_get  (_inst, at);
 		/// <summary>Samples the gradient's color at the given position, and
 		/// converts it to a 32 bit color. If your RGBA color values are

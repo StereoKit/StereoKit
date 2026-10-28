@@ -9,6 +9,11 @@
 /// > GLB is still just the "binary" format of GLTF, typically with all related
 /// > textures bundled inside it.
 ///
+/// By default, StereoKit rotates GLTF models 180 degrees around the Y axis
+/// when they load, which can surprise people bringing models in from
+/// Blender! This turns content authored facing +Z to face StereoKit's
+/// forward (-Z). The other formats load as-is, without this rotation.
+///
 /// I've found [Blender](https://www.blender.org/) to have a very nice GLTF
 /// exporter! So if your tool of choice doesn't support GLTF yet, exporting to
 /// Blender for a final pass can be a good approach! However, most tools will at
@@ -25,8 +30,9 @@
 /// straightforward!
 ///
 /// If the GLTF material is PBR (the normal case), StereoKit will use a PBR
-/// shader. It uses the metallic roughness definition of PBR, and does not
-/// currently support the specular/glossiness GLTF extension.
+/// shader. It uses the metallic roughness definition of PBR. The older
+/// specular/glossiness extension only gets its diffuse color and texture
+/// read, and StereoKit will log a warning when it finds one.
 ///
 /// If the GLTF material is Unlit (In Blender, this is a material using a
 /// Background or Emission surface) StereoKit will use an Unlit shader.
@@ -42,7 +48,7 @@
 ///
 /// ### Lightmaps
 ///
-/// StereoKit also supports a Ligtmapped material from GLTF files! This is a
+/// StereoKit also supports a Lightmapped material from GLTF files! This is a
 /// somewhat non-standard setup not found in the original spec, but is a _very_
 /// useful one for performant applications. It is not unusual to find bad GLTFs
 /// where lighting data is baked down into the diffuse texture, expanding a
@@ -70,7 +76,7 @@
 /// times, and improved render performance!
 ///
 /// ```
-/// gltfpack.exe -cc -tc -i modelName.glb -o modelName.opt.glb
+/// gltfpack -cc -tc -i modelName.glb -o modelName.opt.glb
 /// ```
 ///
 /// This is effective with just about any model, but especially for
@@ -86,8 +92,8 @@
 /// and this mistake is very common to find in many GLTF files!
 ///
 /// Always make sure your materials have backface culling ON whenever possible!
-///
-/// ![Settings for turning on backface culling in Blender](/img/3DAssetsBackfaceCulling.png)
+/// In Blender, this is the "Backface Culling" checkbox in the Settings section
+/// of each material's properties.
 ///
 /// ### PBR Shaders vs. Unlit
 ///
@@ -123,6 +129,13 @@
 /// - KHR_texture_basisu
 /// - KHR_texture_transform (not rotation)
 /// - EXT_meshopt_compression
+/// - KHR_materials_pbrSpecularGlossiness (diffuse only, see above)
+///
+/// Notably, Draco (`KHR_draco_mesh_compression`) and `KHR_meshopt_compression`
+/// are _not_ supported. Draco compressed meshes are skipped with a warning,
+/// and a file using `KHR_meshopt_compression` won't load at all. Other
+/// `KHR_materials_*` extensions are ignored, and the material falls back to
+/// its basic PBR values.
 ///
 /// ## Vector Art with SVG
 ///
@@ -142,7 +155,9 @@
 ///
 /// All colors, gradients and opacity land in the vertex colors, so pick a
 /// `Material` that reads them. `Material.Unlit` is usually right for artwork,
-/// and `Material.Default` will light it like any other surface!
+/// and `Material.Default` will light it like any other surface! If the file
+/// has any transparency, `Model.FromFile` switches its `Material` to
+/// `Transparency.Blend` for you.
 ///
 /// ### SVG supported functionality
 ///
@@ -168,12 +183,13 @@
 /// ### SVG overlap and transparency
 ///
 /// Everything in the file shares one depth, so shapes can't sort against
-/// each other the way they do in a browser. Shapes are sorted in reverse 
+/// each other the way they do in a browser. Shapes are sorted in reverse
 /// document order, so that the last shape in the document is the first drawn
 /// shape, which survives Z-testing. This does mean that transparent shapes
 /// won't work well, a translucent shape blends with the scene behind the
-/// whole mesh but still hides the shapes behind it in the same file. Changing
-/// depth testing will also change sorting behavior!
+/// whole mesh but still hides the shapes behind it in the same file. This
+/// ordering relies on the default depth test, so a `Material` with a
+/// different `DepthTest` will layer the shapes differently!
 ///
 /// ## Notes About Alternative Formats
 ///

@@ -14,12 +14,13 @@ typedef enum ui_move_ {
 	user's head instead of just using the hand's rotation.*/
 	ui_move_face_user,
 	/*This element follows the hand's position only, completely discarding any
-	rotation information.*/
+	rotation information. This also never scales the element, even when a scale
+	value is provided.*/
 	ui_move_pos_only,
 	/*Do not allow user input to change the element's pose at all! You may also be
 	interested in UI.Push/PopSurface.*/
 	ui_move_none,
-	/*Behaves just like ui_move_exact, but opts out of uniform scaling. Use this
+	/*Behaves just like Exact, but opts out of uniform scaling. Use this
 	when a Handle is provided a scale value, but should only ever be translated
 	and rotated by multiple interactors, never scaled.*/
 	ui_move_exact_noscale,
@@ -62,11 +63,12 @@ used within the UI system.*/
 typedef enum ui_gesture_ {
 	/*Default zero state, no gesture at all.*/
 	ui_gesture_none       = 0,
-	/*A pinching action, calculated by taking the distance between the tip of the
-	thumb and the index finger.*/
+	/*A pinching action. This accepts interactors that send pinch events, like
+	StereoKit's default pinch and ray interactors.*/
 	ui_gesture_pinch      = 1 << 0,
-	/*A gripping or grasping motion meant to represent a full hand grab. This is
-	calculated using the distance between the root and the tip of the ring finger.*/
+	/*A gripping or grasping motion meant to represent a full hand grab. This
+	accepts interactors that send grip events, and none of StereoKit's default
+	interactors currently do, so this only responds to custom interactors.*/
 	ui_gesture_grip       = 1 << 1,
 	/*This is a bit flag combination of both Pinch and Grip.*/
 	ui_gesture_pinch_grip = ui_gesture_pinch | ui_gesture_grip,
@@ -75,7 +77,7 @@ SK_MakeFlag(ui_gesture_)
 
 /*Determines when this UI function returns true.*/
 typedef enum ui_notify_ {
-	/*This function returns true any time the values has changed!*/
+	/*This function returns true any time the value has changed!*/
 	ui_notify_change,
 	/*This function returns true when the user has finished interacting with it.
 	This does not guarantee the value has changed.*/
@@ -131,8 +133,7 @@ typedef enum ui_vis_ {
 	ui_vis_panel,
 	/*Refers to the text position indicator caret on text input elements.*/
 	ui_vis_caret,
-	/*Deprecated misspelling of `ui_vis_caret`, kept for backwards
-	compatibility.*/
+	/*Deprecated misspelling of `Caret`, kept for backwards compatibility.*/
 	ui_vis_carat = ui_vis_caret,
 	/*Refers to the grabbable area indicator outside a window.*/
 	ui_vis_aura,
@@ -151,7 +152,8 @@ typedef enum ui_color_ {
 	ui_color_background,
 	/*A normal UI element color, for elements like buttons and sliders.*/
 	ui_color_common,
-	/*Not really used anywhere at the moment, maybe for the UI.Panel.*/
+	/*A color that complements the common element color. UI.Panel elements use
+	this by default, and so does the text selection highlight in UI.Input.*/
 	ui_color_complement,
 	/*Text color! This should generally be really bright, and at the very least
 	contrast-ey.*/
@@ -191,14 +193,15 @@ remaining space.*/
 typedef enum ui_btn_layout_ {
 	/*Hide the image, and only show text.*/
 	ui_btn_layout_none,
-	/*Image to the left, text to the right. Image will take up no more than half
-	the width.*/
+	/*Image to the left, text to the right. The image is one line of text tall,
+	centered in a square the height of the button at its left edge.*/
 	ui_btn_layout_left,
-	/*Image to the right, text to the left. Image will take up no more than half
-	the width.*/
+	/*Image to the right, text to the left. The image is one line of text tall,
+	centered in a square the height of the button at its right edge.*/
 	ui_btn_layout_right,
-	/*Image will be centered in the button, and fill up the button as though it was
-	the only element. Text will cram itself under the padding below the image.*/
+	/*Image stacked above the text, with the pair centered in the button. If the
+	button is too short for both, the image and text shrink together so both
+	stay visible.*/
 	ui_btn_layout_center,
 	/*Same as `Center`, but omitting the text.*/
 	ui_btn_layout_center_no_text,
@@ -234,9 +237,9 @@ typedef enum ui_cut_ {
 /*For UI elements that can be oriented horizontally or vertically, this specifies
 that orientation.*/
 typedef enum ui_dir_ {
-	/*The element should be layed out along the horizontal axis.*/
+	/*The element should be laid out along the horizontal axis.*/
 	ui_dir_horizontal,
-	/*The element should be layed out along the vertical axis.*/
+	/*The element should be laid out along the vertical axis.*/
 	ui_dir_vertical,
 } ui_dir_;
 
@@ -321,9 +324,11 @@ typedef struct ui_settings_t {
 	float separator_scale;
 } ui_settings_t;
 
-/*Data about a UI slider element's current interaction state. Provided by the ui_slider_behavior function.*/
+/*Data about a UI slider element's current interaction state. Provided by the
+`UI.SliderBehavior` function.*/
 typedef struct ui_slider_data_t {
-	/*The center of the slider button in window-relative coordinates.*/
+	/*The center of the slider button, in the same hierarchy local meters as
+	the window relative position given to `UI.SliderBehavior`.*/
 	vec2          button_center;
 	/*How far the finger is pressing into the slider, in meters.*/
 	float         finger_offset;

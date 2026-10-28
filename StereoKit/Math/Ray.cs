@@ -12,17 +12,18 @@ namespace StereoKit
 	{
 		/// <summary>The position or origin point of the Ray.</summary>
 		public Vec3 position;
-		/// <summary>The direction the ray is facing, typically does not 
-		/// require being a unit vector, or normalized direction.</summary>
+		/// <summary>The direction the ray is facing. Most functions don't
+		/// need this to be normalized, but `Intersect(Sphere)` does, and
+		/// distances along the ray are in multiples of its length.</summary>
 		public Vec3 direction;
 
 		/// <summary>Basic initialization constructor! Just copies the 
 		/// parameters into the fields.</summary>
 		/// <param name="position">The position or origin point of the Ray.
 		/// </param>
-		/// <param name="direction">The direction the ray is facing, 
-		/// typically does not require being a unit vector, or normalized 
-		/// direction.</param>
+		/// <param name="direction">The direction the ray is facing. Most
+		/// functions don't need this to be normalized, but
+		/// `Intersect(Sphere)` does.</param>
 		public Ray(Vec3 position, Vec3 direction)
 		{
 			this.position  = position;
@@ -31,22 +32,29 @@ namespace StereoKit
 
 		/// <summary>Checks the intersection of this ray with a plane!
 		/// </summary>
-		/// <param name="plane">Any plane you want to intersect with.</param>
+		/// <param name="plane">Any plane you want to intersect with, in the
+		/// same coordinate space as the Ray. Planes are two-sided.</param>
 		/// <param name="at">An out parameter that will hold the intersection 
-		/// point. If there's no intersection, this will be (0,0,0).</param>
+		/// point. This is always written, so only use it when this returns
+		/// true. On a miss it's where the plane crosses the line _behind_
+		/// the ray, and it's NaN or infinite for a ray parallel to the
+		/// plane.</param>
 		/// <returns>True if there's an intersection, false if not. Refer to
 		/// the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Plane plane, out Vec3 at)
 			=> NativeAPI.plane_ray_intersect(plane, this, out at);
 
-		/// <summary>Checks the intersection of this ray with a sphere!
-		/// </summary>
-		/// <param name="sphere">Any Sphere you want to intersect with.
-		/// </param>
+		/// <summary>Checks the intersection of this ray with a sphere! The
+		/// Ray's direction **must be normalized** for this to give correct
+		/// results. Currently this tests the ray's whole line, so a sphere
+		/// behind the ray also counts as a hit.</summary>
+		/// <param name="sphere">Any Sphere you want to intersect with, in
+		/// the same coordinate space as the Ray.</param>
 		/// <param name="at">An out parameter that will hold the closest 
 		/// intersection point to the ray's origin. If there's no 
-		/// intersection, this will be (0,0,0).</param>
+		/// intersection, this will be (0,0,0). If the ray starts inside the
+		/// sphere, this is the surface point behind the ray.</param>
 		/// <returns>True if intersection occurs, false if it doesn't. Refer 
 		/// to the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -55,11 +63,13 @@ namespace StereoKit
 
 		/// <summary>Checks the intersection of this ray with a bounding box!
 		/// </summary>
-		/// <param name="bounds">Any Bounds you want to intersect with.
-		/// </param>
+		/// <param name="bounds">Any Bounds you want to intersect with, in
+		/// the same coordinate space as the Ray.</param>
 		/// <param name="at">If the return is true, this point will be the 
-		/// closest intersection point to the origin of the Ray. If there's 
-		/// no intersection, this will be (0,0,0).</param>
+		/// closest intersection point to the origin of the Ray. If the ray
+		/// starts inside the Bounds, this is the ray's origin. If there's
+		/// no intersection, this is also the ray's origin, so check the
+		/// return value first.</param>
 		/// <returns>True if intersection occurs, false if it doesn't. Refer 
 		/// to the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -86,6 +96,14 @@ namespace StereoKit
 			=> NativeAPI.mesh_ray_intersect(mesh._inst, this, Cull.Back, out modelSpaceAt, IntPtr.Zero);
 
 		/// <inheritdoc cref="Intersect(Mesh, out Ray)"/>
+		/// <param name="mesh">A mesh containing collision data on the CPU.
+		/// You can check this with Mesh.KeepData.</param>
+		/// <param name="modelSpaceAt">The intersection point and surface
+		/// direction of the ray and the mesh, if an intersection occurs.
+		/// This is in model space, and must be transformed back into world
+		/// space later. Direction is not guaranteed to be normalized, 
+		/// especially if your own model->world transform contains scale/skew
+		/// in it.</param>
 		/// <param name="cullFaces">How should intersection work with respect
 		/// to the direction the triangles are facing? Should we skip triangles
 		/// that are facing away from the ray, or don't skip anything? A good
@@ -107,8 +125,10 @@ namespace StereoKit
 		/// space later. Direction is not guaranteed to be normalized,
 		/// especially if your own model->world transform contains scale/skew
 		/// in it.</param>
-		/// <param name="outStartInds">The index of the first index of the
-		/// triangle that was hit</param>
+		/// <param name="outStartInds">Where the hit triangle starts in the
+		/// Mesh's index list, so the triangle is `inds[outStartInds]`
+		/// through `inds[outStartInds+2]`. This overload also builds and
+		/// uses a BVH, which is much faster on large Meshes.</param>
 		/// <param name="cullFaces">How should intersection work with respect
 		/// to the direction the triangles are facing? Should we skip triangles
 		/// that are facing away from the ray, or don't skip anything? A good
@@ -158,6 +178,14 @@ namespace StereoKit
 			=> NativeAPI.model_ray_intersect(model._inst, this, Cull.Back, out modelSpaceAt);
 
 		/// <inheritdoc cref="Intersect(Model, out Ray)"/>
+		/// <param name="model">Any Model that may or may not contain Solid
+		/// flagged nodes, and Meshes with collision data.</param>
+		/// <param name="modelSpaceAt">The intersection point and surface
+		/// direction of the ray and the mesh, if an intersection occurs.
+		/// This is in model space, and must be transformed back into world
+		/// space later. Direction is not guaranteed to be normalized, 
+		/// especially if your own model->world transform contains scale/skew
+		/// in it.</param>
 		/// <param name="cullFaces">How should intersection work with respect
 		/// to the direction the triangles are facing? Should we skip triangles
 		/// that are facing away from the ray, or don't skip anything? A good

@@ -1,9 +1,14 @@
 ﻿namespace StereoKit
 {
 	/// <summary>A line drawing class! This is an easy way to visualize lines
-	/// or relationships between objects. The current implementation uses a
-	/// quad strip that always faces the user, via vertex shader
-	/// manipulation.</summary>
+	/// or relationships between objects. Line points are in the current
+	/// Hierarchy space, but thickness is always in world meters.
+	/// 
+	/// All lines for a frame get drawn together on `RenderLayer.Vfx` in the
+	/// primary render list, so a layer filter without Vfx hides them, and
+	/// they won't show up in your own RenderLists. Call these from the main
+	/// thread only. The current implementation uses a quad strip that always
+	/// faces the user, via vertex shader manipulation.</summary>
 	public static class Lines
 	{
 		/// <summary>Adds a line to the environment for the current frame.
@@ -43,11 +48,18 @@
 		/// environment. This does not close the path, so if you want it
 		/// closed, you'll have to add an extra point or two at the end
 		/// yourself!</summary>
-		/// <param name="points">An array of line points.</param>
+		/// <param name="points">An array of line points, in the current
+		/// Hierarchy space. Lists with fewer than 2 points are ignored.
+		/// </param>
 		public static void Add(in LinePoint[] points)
 			=> NativeAPI.line_add_listv(points, points.Length);
 
 		/// <inheritdoc cref="AddAxis(Pose, float)"/>
+		/// <param name="atPose">What position and orientation do we want
+		/// this axis widget at? This is in the current Hierarchy space.
+		/// </param>
+		/// <param name="size">How long should the widget lines be, in
+		/// meters?</param>
 		/// <param name="thickness">How thick should the lines be, in meters?
 		/// </param>
 		public static void AddAxis(Pose atPose, float size, float thickness)
@@ -64,9 +76,10 @@
 		/// along -Z to indicate the Forward vector of the pose (-Z is 
 		/// forward in StereoKit).</summary>
 		/// <param name="atPose">What position and orientation do we want
-		/// this axis widget at?</param>
+		/// this axis widget at? This is in the current Hierarchy space.
+		/// </param>
 		/// <param name="size">How long should the widget lines be, in
-		/// meters?</param>
+		/// meters? Thickness is a tenth of this.</param>
 		public static void AddAxis(Pose atPose, float size = U.cm)
 			=> AddAxis(atPose, size, size * 0.1f);
 	}

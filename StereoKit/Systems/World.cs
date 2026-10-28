@@ -35,7 +35,9 @@ namespace StereoKit
 	{
 		/// <summary>This refers to the play boundary, or guardian system
 		/// that the system may have! Not all systems have this, so it's
-		/// always a good idea to check this first!</summary>
+		/// always a good idea to check this first! The Simulator always
+		/// reports a 3x2 meter boundary for testing, and the Window and
+		/// Offscreen app modes never have one.</summary>
 		public static bool HasBounds  => NativeAPI.world_has_bounds();
 		/// <summary>This is the size of a rectangle within the play
 		/// boundary/guardian's space, in meters if one exists. Check
@@ -71,7 +73,9 @@ namespace StereoKit
 		/// <summary>This is relative to the base reference point and is NOT
 		/// in world space! The origin StereoKit uses is actually a base
 		/// reference point combined with an offset! You can use this to read
-		/// or set the offset from the OriginMode reference point. </summary>
+		/// or set the offset from the OriginMode reference point. Setting
+		/// this only works in XR and the Simulator, and currently crashes in
+		/// the Window and Offscreen app modes!</summary>
 		public static Pose OriginOffset
 		{
 			get => NativeAPI.world_get_origin_offset();
@@ -104,29 +108,35 @@ namespace StereoKit
 			set => NativeAPI.world_set_refresh_interval(value);
 		}
 
-		/// <summary>Converts a Windows Mirage spatial node GUID into a Pose
-		/// based on its current position and rotation! Check
-		/// SK.System.spatialBridgePresent to see if this is available to
-		/// use. Currently only on HoloLens, good for use with the Windows
-		/// QR code package.</summary>
-		/// <param name="spatialNodeGuid">A Windows Mirage spatial node GUID
-		/// acquired from a windows MR API call.</param>
+		/// <summary>Converts a Windows spatial graph node GUID into a Pose
+		/// based on its current position and rotation! Windows only, and the
+		/// OpenXR runtime must provide XR_MSFT_spatial_graph_bridge, so check
+		/// `SK.System.spatialBridgePresent` first. This is good for use with
+		/// the Windows QR code package.</summary>
+		/// <param name="spatialNodeGuid">A Windows spatial graph node GUID
+		/// acquired from a Windows MR API call. This is passed in Windows' own
+		/// GUID byte layout (`Guid.ToByteArray`), which is what those APIs
+		/// expect, and is _not_ the RFC 4122 order `SpatialEntity` uses.
+		/// </param>
 		/// <param name="spatialNodeType">Type of spatial node to locate.</param>
 		/// <param name="qpcTime">A windows performance counter timestamp at
 		/// which the node should be located, obtained from another API or
 		/// with System.Diagnostics.Stopwatch.GetTimestamp().</param>
-		/// <returns>A Pose representing the current orientation of the
-		/// spatial node.</returns>
+		/// <returns>The spatial node's current world space Pose, or identity
+		/// (with a logged warning) if it couldn't be located.</returns>
 		public static Pose FromSpatialNode(Guid spatialNodeGuid, SpatialNodeType spatialNodeType = SpatialNodeType.Static, long qpcTime = 0)
 			=> NativeAPI.world_from_spatial_graph(spatialNodeGuid.ToByteArray(), spatialNodeType == SpatialNodeType.Dynamic, qpcTime);
 
-		/// <summary>Converts a Windows Mirage spatial node GUID into a Pose
-		/// based on its current position and rotation! Check
-		/// SK.System.spatialBridgePresent to see if this is available to
-		/// use. Currently only on HoloLens, good for use with the Windows
-		/// QR code package.</summary>
-		/// <param name="spatialNodeGuid">A Windows Mirage spatial node GUID
-		/// acquired from a windows MR API call.</param>
+		/// <summary>Converts a Windows spatial graph node GUID into a Pose
+		/// based on its current position and rotation! Windows only, and the
+		/// OpenXR runtime must provide XR_MSFT_spatial_graph_bridge, so check
+		/// `SK.System.spatialBridgePresent` first. This is good for use with
+		/// the Windows QR code package.</summary>
+		/// <param name="spatialNodeGuid">A Windows spatial graph node GUID
+		/// acquired from a Windows MR API call. This is passed in Windows' own
+		/// GUID byte layout (`Guid.ToByteArray`), which is what those APIs
+		/// expect, and is _not_ the RFC 4122 order `SpatialEntity` uses.
+		/// </param>
 		/// <param name="pose">A resulting Pose representing the current
 		/// orientation of the spatial node.</param>
 		/// <param name="spatialNodeType">Type of spatial node to locate.</param>
@@ -182,13 +192,13 @@ namespace StereoKit
 			return result;
 		}
 
-		/// <summary>World.RaycastEnabled must be set to true first! 
-		/// SK.System.worldRaycastPresent must also be true. This does a ray
+		/// <summary>World.RaycastEnabled must be set to true first, and
+		/// SK.System.worldRaycastPresent must also be true! This does a ray
 		/// intersection with whatever represents the environment at the
-		/// moment! In this case, it's a watertight collection of low
-		/// resolution meshes calculated by the Scene Understanding
-		/// extension, which is only provided by the Microsoft HoloLens
-		/// runtime.</summary>
+		/// moment. Today, the only provider is OpenXR's
+		/// XR_MSFT_scene_understanding extension, which gives a watertight
+		/// collection of low resolution meshes. Without it, including in the
+		/// Simulator, this always returns false.</summary>
 		/// <param name="ray">A world space ray that you'd like to try
 		/// intersecting with the world mesh.</param>
 		/// <param name="intersection">The location of the intersection, and
@@ -200,16 +210,20 @@ namespace StereoKit
 			=> NativeAPI.world_raycast(ray, out intersection);
 
 		/// <summary>Gets or sets the active occlusion methods using flags.
-		/// Use `OcclusionCapabilities` to check what the current device
-		/// supports.</summary>
+		/// Use `World.OcclusionCapabilities` to check what the current device
+		/// supports, since this reports whatever you set, supported or not.
+		/// `OcclusionCaps.Depth` starts `Sensor.Depth` for you, which needs
+		/// `PermissionType.DepthSensing` granted first (see
+		/// `Permission.Request`). `OcclusionCaps.Mesh` comes from OpenXR's
+		/// XR_MSFT_scene_understanding extension.</summary>
 		public static OcclusionCaps Occlusion {
 			get => NativeAPI.world_get_occlusion();
 			set => NativeAPI.world_set_occlusion(value); }
 
 		/// <summary>Reports which occlusion methods are available on the
 		/// current device. For example, on Quest this may return
-		/// `OcclusionCaps.Depth | OcclusionCaps.Hands`, and on HoloLens it may
-		/// return `OcclusionCaps.Mesh`.</summary>
+		/// `OcclusionCaps.Depth | OcclusionCaps.Hands`. This is always None in
+		/// the Simulator, Window and Offscreen app modes.</summary>
 		public static OcclusionCaps OcclusionCapabilities
 			=> NativeAPI.world_occlusion_capabilities();
 
@@ -229,8 +243,9 @@ namespace StereoKit
 
 		/// <summary>Off by default. This tells StereoKit to load up
 		/// collision meshes for the environment, for use with World.Raycast.
-		/// Check SK.System.worldRaycastPresent to see if raycasting can be
-		/// enabled. This will reset itself to false if raycasting isn't
+		/// Only OpenXR's XR_MSFT_scene_understanding extension provides these
+		/// today, so check SK.System.worldRaycastPresent to see if raycasting
+		/// can be enabled. This will reset itself to false if raycasting isn't
 		/// possible. Loading raycasting data is asynchronous, so collision
 		/// surfaces may not be available immediately after setting this
 		/// flag.</summary>

@@ -34,12 +34,16 @@ namespace StereoKit
 		}
 
 		/// <summary>Intersects a ray with this sphere, and finds if they intersect, 
-		/// and if so, where that intersection is! This only finds the closest 
-		/// intersection point to the origin of the ray.</summary>
-		/// <param name="ray">A ray to intersect with.</param>
+		/// and if so, where that intersection is! The ray's direction **must
+		/// be normalized** for this to give correct results. Currently this
+		/// tests the ray's whole line, so a sphere behind the ray also counts
+		/// as a hit.</summary>
+		/// <param name="ray">A ray to intersect with, in the same coordinate
+		/// space as the sphere, with a normalized direction.</param>
 		/// <param name="at">An out parameter that will hold the closest intersection 
-		/// point to the ray's origin. If there's not intersection, this will be (0,0,0).
-		/// </param>
+		/// point to the ray's origin. If there's no intersection, this will be (0,0,0).
+		/// If the ray starts inside the sphere, this is the surface point
+		/// behind the ray.</param>
 		/// <returns>True if intersection occurs, false if it doesn't. Refer to the 'at'
 		/// parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

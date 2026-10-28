@@ -29,7 +29,8 @@ namespace StereoKit
 		/// result against `Interactor.None`.</summary>
 		public static Interactor None => new Interactor(-1);
 
-		/// <summary>The distance at which a ray starts being interactive. For
+		/// <summary>The distance from `Start`, in meters, at which a ray
+		/// starts being interactive. For
 		/// pointing rays, you may not want them to interact right at their
 		/// start, or you may want the start to move depending on how
 		/// outstretched the hand is! This allows you to change that start
@@ -59,16 +60,20 @@ namespace StereoKit
 		/// capsule, this would be the end which the `Start`/origin points
 		/// towards.</summary>
 		public Vec3     End => NativeAPI.interactor_get_capsule_end(this);
-		/// <summary>The tracking state of this interactor.</summary>
+		/// <summary>The tracking state of this interactor, as given to the
+		/// latest `Interactor.Update`. StereoKit resets this to Inactive at the
+		/// start of every frame, so it reads Inactive until `Update` is called
+		/// for that frame.</summary>
 		public BtnState Tracked => NativeAPI.interactor_get_tracked(this);
-		/// <summary>The id of the interaction element that is currently
-		/// focused, this will be `IdHash.None` if this interactor has nothing
-		/// focused.</summary>
+		/// <summary>The id of the interaction element this interactor had
+		/// focused as of the end of last frame, or `IdHash.None` if it had
+		/// nothing focused. Focus settles as elements are drawn, so this
+		/// frame's answer isn't known until the frame ends.</summary>
 		public IdHash   Focused => NativeAPI.interactor_get_focused(this);
-		/// <summary>The id of the interaction element that is currently
-		/// active, this will be `IdHash.None` if this interactor has nothing
-		/// active. This will always be the same id as `Focused` when not
-		/// `None`.</summary>
+		/// <summary>The id of the interaction element this interactor had
+		/// active as of the end of last frame, or `IdHash.None` if it had
+		/// nothing active. This will always be the same id as `Focused` when
+		/// not `None`.</summary>
 		public IdHash   Active  => NativeAPI.interactor_get_active (this);
 		/// <summary>This pose is the source of translation and rotation motion
 		/// caused by the interactor. In most cases it will be the same as your
@@ -102,12 +107,15 @@ namespace StereoKit
 		/// provide? Secondary motion is input that comes from somewhere other
 		/// than the interactor's own movement through space. For example, a
 		/// mouse's scroll wheel is 1 axis, and a controller's analog thumbstick
-		/// is 2 axes (X/Y). This should be 0-3.</summary>
+		/// is 2 axes (X/Y). StereoKit expects 0-3, but doesn't check.
+		/// </summary>
 		public int                  SecondaryDims => NativeAPI.interactor_get_secondary_dims(this);
 
 		/// <summary>Update the interactor with data for the current frame!
-		/// This should be called as soon as possible at the start of the frame
-		/// before any UI is done, otherwise the UI will not properly react.</summary>
+		/// Call this every frame, as early as possible and before any UI is
+		/// done, otherwise the UI will not properly react. StereoKit resets
+		/// the tracking state to Inactive at the start of each frame, so an
+		/// interactor that isn't updated stops interacting.</summary>
 		/// <param name="capsuleStart">World space location of the collision
 		/// capsule's start. For Line interactors, this should be the 'origin'
 		/// of the capsule's orientation.</param>
@@ -126,8 +134,14 @@ namespace StereoKit
 		/// somewhere other than the interactor itself! This can be something
 		/// like an analog stick on a controller, or the scroll wheel of a
 		/// mouse.</param>
-		/// <param name="active">The activation state of the Interactor.</param>
-		/// <param name="tracked">The tracking state of the Interactor.</param>
+		/// <param name="active">The activation state of the Interactor, like
+		/// a pinch or trigger press. StereoKit doesn't add the JustActive and
+		/// JustInactive edges for you, so include them yourself, or build the
+		/// state with `BtnStateExtensions.Make(wasActive, isActive)`.</param>
+		/// <param name="tracked">The tracking state of the Interactor, with
+		/// its edges included like `active`. While this isn't Active, the
+		/// capsule and motion values are ignored and the previous ones are
+		/// kept.</param>
 		public void Update(Vec3 capsuleStart, Vec3 capsuleEnd, Pose motion, Vec3 motionAnchor, Vec3 secondaryMotion, BtnState active, BtnState tracked)
 			=> NativeAPI.interactor_update(this, capsuleStart, capsuleEnd, motion, motionAnchor, secondaryMotion, active, tracked);
 
@@ -149,14 +163,19 @@ namespace StereoKit
 		public bool TryGetFocusBounds(out Pose poseWorld, out Bounds boundsLocal, out Vec3 atLocal)
 			=> NativeAPI.interactor_get_focus_bounds(this, out poseWorld, out boundsLocal, out atLocal);
 
-		/// <summary>Create a new custom Interactor.</summary>
+		/// <summary>Create a new custom Interactor. You'll need to call
+		/// `Interactor.Update` on it every frame, and `Interactor.Destroy`
+		/// once you're done with it.</summary>
 		/// <param name="shapeType">A line, or a point? These interactors
 		/// behave slightly differently with respect to distance checks and
-		/// directionality. See `InteractorType` for mor details.</param>
+		/// directionality. See `InteractorType` for more details.</param>
 		/// <param name="events">What type of interaction events should this
 		/// interactor fire? Interaction elements use this bitflag as a filter
 		/// to avoid interacting with certain interactors.</param>
-		/// <param name="activationType"></param>
+		/// <param name="activationType">Does this interactor activate
+		/// elements from its `active` state (like a pinch or trigger), or from
+		/// its physical position (like a finger poking through a button)? See
+		/// `InteractorActivation`.</param>
 		/// <param name="source">The physical source this interactor's input
 		/// comes from. Interactors that share a source will deactivate each
 		/// other if one is already active. For example, the poke, pinch, and
@@ -171,15 +190,17 @@ namespace StereoKit
 		/// motion can this interactor provide? Secondary motion is input from a
 		/// source other than the interactor's own movement, such as a mouse's
 		/// scroll wheel (1 axis) or a controller's analog thumbstick (2 axes,
-		/// X/Y). This should be 0-3.</param>
-		/// <returns>The Interactor that was just created.</returns>
+		/// X/Y). StereoKit expects 0-3, but doesn't check.</param>
+		/// <returns>The new Interactor. It sticks around until you call
+		/// `Interactor.Destroy`.</returns>
 		public static Interactor Create(InteractorType shapeType, InteractorEvent events, InteractorActivation activationType, InteractorSource source, float capsuleRadius, int secondaryMotionDimensions)
 			=> NativeAPI.interactor_create(shapeType, events, activationType, source, capsuleRadius, secondaryMotionDimensions);
 
-		/// <summary>Is any interactor from the given source currently
-		/// interacting with an element, that is, actively pressing or focusing
-		/// it? Sources can be combined as a bit-flag to ask about several at
-		/// once, e.g. `InteractorSource.HandLeft | InteractorSource.HandRight`.
+		/// <summary>Was any interactor from the given source interacting with
+		/// an element (pressing or focusing it) as of the end of last frame?
+		/// Sources can be combined as a bit-flag to ask about several at once,
+		/// like `InteractorSource.HandLeft | InteractorSource.HandRight`.
+		/// Interactors with `InteractorSource.Unique` never count here.
 		/// </summary>
 		/// <param name="source">The source, or combination of sources, to check.
 		/// </param>
@@ -220,7 +241,8 @@ namespace StereoKit
 		/// <summary>The number of Interactors currently in the system.</summary>
 		public int Count => NativeAPI.interactor_count();
 		/// <summary>Retrieves the Interactor at the given index.</summary>
-		/// <param name="index">This should be in the range of [0, Count).</param>
+		/// <param name="index">This should be in the range of [0, Count).
+		/// Anything outside that gives back an invalid Interactor.</param>
 		/// <returns>The Interactor at the given index.</returns>
 		public Interactor this[int index] => NativeAPI.interactor_get(index);
 

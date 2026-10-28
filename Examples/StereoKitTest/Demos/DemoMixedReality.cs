@@ -9,7 +9,7 @@ using StereoKit.Framework;
 class DemoMixedReality : ITest
 {
 	string title       = "Mixed Reality";
-	string description = "You can set up AR with OpenXR by changing the environment blend mode! In StereoKit, this is modifiable via Device.DisplayBlend at runtime, and SKSettings.blendPreference during initialization.\n\nNote that some devices may not support each blend mode! Like a HoloLens can't be Opaque, and some VR headsets can't be transparent!";
+	string description = "You can set up AR with OpenXR by changing the environment blend mode! In StereoKit, this is modifiable via Device.DisplayBlend at runtime, and SKSettings.blendPreference during initialization.\n\nNote that some devices may not support each blend mode! Passthrough devices like Quest can do both, but some VR headsets can't be transparent at all!";
 
 	Pose             windowPose = Demo.contentPose.Pose;
 	PassthroughFBExt passthrough;

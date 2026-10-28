@@ -1,50 +1,26 @@
 ﻿using StereoKit;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 class DocLog : ITest
 {
-	public void Initialize()
-	{
-		/// :CodeSample: Log.Subscribe Log
-		/// Then you add the OnLog method into the log events like this in
-		/// your initialization code!
-		Log.Subscribe(OnLog);
-		/// :End:
-	}
-
-	public void Shutdown()
-	{
-	}
-
-	public void Step()
-	{
-		/// :CodeSample: Log.Subscribe Log
-		/// And in your Update loop, you can draw the window.
-		LogWindow();
-		/// And that's it!
-		/// :End:
-	}
-
-	/// :CodeSample: Log.Subscribe Log
+	/// :CodeSample: Log.Subscribe Log.Unsubscribe Log
 	/// ### An in-application log window
-	/// Here's an example of using the Log.Subscribe method to build a simple
-	/// logging window. This can be pretty handy to have around somewhere in
-	/// your application!
+	/// Here's an example of using `Log.Subscribe` to build a simple logging
+	/// window. This can be pretty handy to have around somewhere in your
+	/// application!
 	/// 
-	/// Here's the code for the window, and log tracking.
-	static Pose logPose = new Pose(0, -0.1f, 0.5f, Quat.LookDir(Vec3.Forward));
-	static List<string> logList = new List<string>();
-	static float logIndex = 0;
-	static string logString = "";
+	/// Log callbacks run on whichever thread wrote the log, which is often
+	/// an asset loading thread. So `OnLog` only queues the text up, and the
+	/// window picks it up on the main thread.
+	static Pose                    logPose   = new Pose(0, -0.1f, 0.5f, Quat.LookDir(Vec3.Forward));
+	static ConcurrentQueue<string> logQueue  = new ConcurrentQueue<string>();
+	static List<string>            logList   = new List<string>();
+	static float                   logIndex  = 0;
+	static string                  logString = "";
 	static void OnLog(LogLevel level, string text)
-	{
-		logList.Insert(0, text.Length < 100 ? text + "\n" : text.Substring(0, 100) + "...\n");
-		UpdateLogStr((int)logIndex);
-	}
+		=> logQueue.Enqueue(text.Length < 100 ? text + "\n" : text.Substring(0, 100) + "...\n");
 
 	static void UpdateLogStr(int index)
 	{
@@ -56,6 +32,13 @@ class DocLog : ITest
 
 	static void LogWindow()
 	{
+		bool changed = false;
+		while (logQueue.TryDequeue(out string line)) {
+			logList.Insert(0, line);
+			changed = true;
+		}
+		if (changed) UpdateLogStr((int)logIndex);
+
 		UI.WindowBegin("Log", ref logPose, new Vec2(40, 0) * U.cm);
 
 		UI.LayoutPushCut(UICut.Right, UI.LineHeight);
@@ -67,4 +50,30 @@ class DocLog : ITest
 		UI.WindowEnd();
 	}
 	/// :End:
+
+	public void Initialize()
+	{
+		/// :CodeSample: Log.Subscribe Log.Unsubscribe Log
+		/// Then you add the OnLog method into the log events like this in
+		/// your initialization code!
+		Log.Subscribe(OnLog);
+		/// :End:
+	}
+
+	public void Step()
+	{
+		/// :CodeSample: Log.Subscribe Log.Unsubscribe Log
+		/// And in your Update loop, you can draw the window.
+		LogWindow();
+		/// :End:
+	}
+
+	public void Shutdown()
+	{
+		/// :CodeSample: Log.Subscribe Log.Unsubscribe Log
+		/// When you're done with the window, unsubscribe so the callback
+		/// doesn't outlive it. And that's it!
+		Log.Unsubscribe(OnLog);
+		/// :End:
+	}
 }

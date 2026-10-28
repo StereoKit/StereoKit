@@ -5,11 +5,16 @@ using System.Runtime.InteropServices;
 namespace StereoKit
 {
 	/// <summary>This is the texture asset class! This encapsulates 2D images,
-	/// texture arrays, cubemaps, and rendertargets! It can load any image
-	/// format that stb_image can, (jpg, png, tga, bmp, psd, gif, hdr, pic,
-	/// ktx2) plus more later on, and you can also create textures
-	/// procedurally.
-	/// </summary>
+	/// texture arrays, cubemaps, and rendertargets! It can load jpg, png,
+	/// tga, bmp, psd, gif (first frame only), hdr, pic, qoi, and ktx2 files,
+	/// and you can also create textures procedurally.
+	///
+	/// Loading from a file or from memory gives you a Tex right away, and
+	/// that Tex is never null, even if the file is missing or broken! The
+	/// image loads in the background, so check `AssetState` or use
+	/// `OnLoaded` to find out how it went. A failed load reads as
+	/// `AssetState.Error`, `ErrorNotFound`, or `ErrorUnsupported`, and draws
+	/// with StereoKit's error texture.</summary>
 	public class Tex : IAsset
 	{
 		#region Fields and Properties
@@ -37,7 +42,7 @@ namespace StereoKit
 		/// blocking call if AssetState is less than LoadedMeta. </summary>
 		public int Height => NativeAPI.tex_get_height(_inst);
 		/// <summary> The depth of the texture, in pixels. Only meaningful
-		/// for 3D (volume) textures created with TexType.Volume — for 2D,
+		/// for 3D (volume) textures created with TexType.Volume, for 2D,
 		/// array, and cubemap textures this is 1. This will be a blocking
 		/// call if AssetState is less than LoadedMeta. </summary>
 		public int Depth => NativeAPI.tex_get_depth(_inst);
@@ -53,9 +58,11 @@ namespace StereoKit
 		/// be 1 if the texture doesn't have mip mapping enabled. This will be
 		/// a blocking call if AssetState is less than LoadedMeta.</summary>
 		public int Mips => NativeAPI.tex_get_mips(_inst);
-		/// <summary> The StereoKit format this texture was initialized with.
-		/// This will be a blocking call if AssetState is less than LoadedMeta.
-		/// </summary>
+		/// <summary> The format the texture's data has on the GPU. For a
+		/// compressed texture, this is the compressed format, so it often
+		/// differs from the format you loaded or created it with, see
+		/// InputFormat for that. This will be a blocking call if AssetState
+		/// is less than LoadedMeta.</summary>
 		public TexFormat Format => NativeAPI.tex_get_format(_inst);
 		/// <summary>The format SetColors and SetSize assume data comes in
 		/// when the call doesn't say. This is the format the texture was
@@ -79,7 +86,10 @@ namespace StereoKit
 		/// would appear strange, such as a metal/rough map. </summary>
 		public Tex FallbackOverride { set { NativeAPI.tex_set_fallback(_inst, value._inst); } }
 
-		/// <summary>This event gets called</summary>
+		/// <summary>This event fires on the main thread when the Tex
+		/// finishes loading, or right away if it's already loaded. It
+		/// doesn't fire for a Tex that fails to load, check `AssetState`
+		/// for that.</summary>
 		public event Action<Tex> OnLoaded {
 			add {
 				if (_callbacks == null) _callbacks = new List<Assets.CallbackData>();
@@ -188,8 +198,8 @@ namespace StereoKit
 		/// twice is the same texture, and the first load's flags win.
 		/// </summary>
 		/// <param name="file">An absolute filename, or a filename relative
-		/// to the assets folder. Supports jpg, png, tga, bmp, psd, gif, hdr,
-		/// pic, ktx2.</param>
+		/// to the assets folder. See `Tex` for the supported formats. This
+		/// is also the Tex's id.</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
 		/// store it. TexData.Srgb suits most color images, while
 		/// normal/metal/rough/data images want TexData.None. Add a
@@ -350,7 +360,7 @@ namespace StereoKit
 		/// <summary>Set the contents of a 3D (volume) texture from a
 		/// contiguous block of memory. The texture must be created with
 		/// TexType.Volume. Pass IntPtr.Zero to allocate an empty volume
-		/// (e.g. for use as a compute UAV). Slice-major layout: all of
+		/// (e.g. for use as a compute UAV). Data is slice-major, so all of
 		/// slice 0, then slice 1, etc., each slice being width*height
 		/// pixels of the texture's format.</summary>
 		/// <param name="width">Width in pixels.</param>
@@ -364,8 +374,8 @@ namespace StereoKit
 			=> NativeAPI.tex_set_colors_3d(_inst, width, height, depth, data, Immediate, TexFormat.None, 10);
 		/// <summary>Set the contents of a 3D (volume) texture from a byte
 		/// array. The texture must be created with TexType.Volume and a
-		/// single-channel format such as R8. Slice-major layout: all of
-		/// slice 0, then slice 1, etc., each slice being width*height
+		/// single-channel format such as R8. Data is slice-major, so all
+		/// of slice 0, then slice 1, etc., each slice being width*height
 		/// bytes.</summary>
 		/// <param name="width">Width in pixels.</param>
 		/// <param name="height">Height in pixels.</param>
@@ -381,7 +391,7 @@ namespace StereoKit
 		/// it with TexType.Dynamic if you update it often, though Dynamic
 		/// textures only take data in their own format. This blocks, and
 		/// isn't compressed. Calling this function can also result in
-		/// building mip-maps, which has a non-zero cost: use
+		/// building mip-maps, which has a non-zero cost, so use
 		/// TexType.ImageNomips when creating the Tex to avoid this.</summary>
 		/// <param name="width">Width in pixels of the texture. Powers of two
 		/// are generally best!</param>
@@ -399,7 +409,7 @@ namespace StereoKit
 		/// and heights. Create it with TexType.Dynamic if you update it often,
 		/// though Dynamic textures only take data in their own format. This
 		/// blocks, and isn't compressed. Calling this function can also
-		/// result in building mip-maps, which has a non-zero cost: use
+		/// result in building mip-maps, which has a non-zero cost, so use
 		/// TexType.ImageNomips when creating the Tex to avoid this.</summary>
 		/// <param name="width">Width in pixels of the texture. Powers of two
 		/// are generally best!</param>
@@ -417,7 +427,7 @@ namespace StereoKit
 		/// as you'd like, even with different widths and heights. Create it
 		/// with TexType.Dynamic if you update it often. This blocks, and isn't
 		/// compressed. Calling this function can also result in building
-		/// mip-maps, which has a non-zero cost: use TexType.ImageNomips when
+		/// mip-maps, which has a non-zero cost, so use TexType.ImageNomips when
 		/// creating the Tex to avoid this.</summary>
 		/// <param name="width">Width in pixels of the texture. Powers of two
 		/// are generally best!</param>
@@ -435,7 +445,7 @@ namespace StereoKit
 		/// TexType.Dynamic if you update it often, though Dynamic textures
 		/// only take data in their own format. This blocks, and isn't
 		/// compressed. Calling this function can also result in building
-		/// mip-maps, which has a non-zero cost: use TexType.ImageNomips when
+		/// mip-maps, which has a non-zero cost, so use TexType.ImageNomips when
 		/// creating the Tex to avoid this.</summary>
 		/// <param name="width">Width in pixels of the texture. Powers of two
 		/// are generally best!</param>
@@ -453,7 +463,7 @@ namespace StereoKit
 		/// TexType.Dynamic if you update it often, though Dynamic textures
 		/// only take data in their own format. This blocks, and isn't
 		/// compressed. Calling this function can also result in building
-		/// mip-maps, which has a non-zero cost: use TexType.ImageNomips when
+		/// mip-maps, which has a non-zero cost, so use TexType.ImageNomips when
 		/// creating the Tex to avoid this.</summary>
 		/// <param name="width">Width in pixels of the texture. Powers of two
 		/// are generally best!</param>
@@ -625,8 +635,8 @@ namespace StereoKit
 		public void SetColors(int width, int height, IntPtr[] arrayData, int mipCount, TexFormat dataFormat, TexData flags = TexData.Srgb, int priority = 10)
 			=> NativeAPI.tex_set_color_arr_mips(_inst, width, height, arrayData, arrayData.Length, mipCount, 1, flags, dataFormat, priority);
 		/// <summary>Set the contents of a 3D (volume) texture, with control
-		/// over when the upload happens. Volumes are never compressed.
-		/// Slice-major layout: all of slice 0, then slice 1, and so on.
+		/// over when the upload happens. Volumes are never compressed. Data
+		/// is slice-major, so all of slice 0, then slice 1, and so on.
 		/// </summary>
 		/// <param name="width">Width in pixels.</param>
 		/// <param name="height">Height in pixels.</param>
@@ -645,8 +655,8 @@ namespace StereoKit
 		}
 		/// <summary>Set the contents of a 3D (volume) texture from a
 		/// pointer. Volumes are never compressed. Pass IntPtr.Zero to
-		/// allocate an empty volume, such as for a compute UAV. Slice-major
-		/// layout: all of slice 0, then slice 1, and so on.</summary>
+		/// allocate an empty volume, such as for a compute UAV. Data is
+		/// slice-major, so all of slice 0, then slice 1, and so on.</summary>
 		/// <param name="width">Width in pixels.</param>
 		/// <param name="height">Height in pixels.</param>
 		/// <param name="depth">Depth in pixels (number of slices).</param>
@@ -660,10 +670,10 @@ namespace StereoKit
 			=> NativeAPI.tex_set_colors_3d(_inst, width, height, depth, data, flags, dataFormat, priority);
 
 		/// <summary>Loads an image file stored in memory directly into
-		/// the created texture! Supported formats are: jpg, png, tga,
-		/// bmp, psd, gif, hdr, pic, ktx2. By default this is part of the
-		/// asynchronous asset pipeline, add TexData.Blocking to wait for the
-		/// image to fully load before this returns.</summary>
+		/// the created texture! See `Tex` for the supported formats. By
+		/// default this is part of the asynchronous asset pipeline, add
+		/// TexData.Blocking to wait for the image to fully load before this
+		/// returns.</summary>
 		/// <param name="imageFileData">The binary data of an image file,
 		/// this is NOT a raw RGB color array!</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
@@ -678,8 +688,7 @@ namespace StereoKit
 			NativeAPI.tex_set_mem(_inst, imageFileData, (UIntPtr)imageFileData.Length, flags, priority);
 		}
 		/// <summary>Loads an image file stored in memory directly into
-		/// the created texture! Supported formats are: jpg, png, tga,
-		/// bmp, psd, gif, hdr, pic, ktx2.</summary>
+		/// the created texture! See `Tex` for the supported formats.</summary>
 		/// <param name="imageFileData">The binary data of an image file,
 		/// this is NOT a raw RGB color array!</param>
 		/// <param name="sRGBData">Is the data in the image file sRGB color
@@ -816,7 +825,8 @@ namespace StereoKit
 		/// array if an invalid mip-level is provided.</param>
 		/// <param name="structPerPixel">The number of `T` that fit in a single
 		/// pixel. For example, if your texture format is RGBA128, and your T
-		/// is float, this value would be 4.</param>
+		/// is float, this value would be 4. Values of 0 or less throw an
+		/// ArgumentException.</param>
 		/// <exception cref="ArgumentException">structPerPixel must be larger
 		/// than 0</exception>
 		public void GetColorData<T>(ref T[] colorData, int mipLevel = 0, int structPerPixel = 1) where T:struct
@@ -873,10 +883,10 @@ namespace StereoKit
 
 		/// <summary>Only applicable if this texture is a rendertarget!
 		/// This creates and attaches a zbuffer surface to the texture for
-		/// use when rendering to it.</summary>
+		/// use when rendering to it, which you can then get from `ZBuffer`.
+		/// If a matching zbuffer is already attached, it's kept.</summary>
 		/// <param name="depthFormat">The format of the depth texture, must
 		/// be a depth format type!</param>
-		/// <returns>A new Tex asset with the specified depth.</returns>
 		public void AddZBuffer(TexFormat depthFormat)
 			=> NativeAPI.tex_add_zbuffer(_inst, depthFormat);
 		#endregion
@@ -936,7 +946,9 @@ namespace StereoKit
 		/// into cubemap images. KTX2 files are the _fastest_ way to load a
 		/// cubemap, but equirectangular images can be acquired quite easily!
 		/// Equirectangular images look like an unwrapped globe with the poles
-		/// all stretched out, and are sometimes referred to as HDRIs.</summary>
+		/// all stretched out, and are sometimes referred to as HDRIs. See
+		/// `Tex` for the supported formats. Loading the same file again gives
+		/// you the same Tex, where the first load's flags win.</summary>
 		/// <param name="cubemapFile">Filename of the cubemap image.</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
 		/// store it. TexData.Srgb suits most color images, while
@@ -945,7 +957,8 @@ namespace StereoKit
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
 		/// </param>
-		/// <returns>A Cubemap texture asset!</returns>
+		/// <returns>A Cubemap texture asset! This is never null, check
+		/// `AssetState` to see if it failed to load.</returns>
 		public static Tex FromCubemap(string cubemapFile, TexData flags = TexData.Srgb, int loadPriority = 10)
 		{
 			IntPtr tex = NativeAPI.tex_create_cubemap_file(cubemapFile, flags, loadPriority);
@@ -992,12 +1005,12 @@ namespace StereoKit
 			return result;
 		}
 
-		/// <summary>Loads an image file directly into a texture! Supported
-		/// formats are: jpg, png, tga, bmp, psd, gif, hdr, pic, ktx2. Asset Id
-		/// will be the same as the filename.</summary>
+		/// <summary>Loads an image file directly into a texture! See `Tex`
+		/// for the supported formats. Asset Id will be the same as the
+		/// filename, and loading the same file again gives you the same Tex,
+		/// where the first load's flags win.</summary>
 		/// <param name="file">An absolute filename, or a filename relative
-		/// to the assets folder. Supports jpg, png, tga, bmp, psd, gif, hdr,
-		/// pic, ktx2.</param>
+		/// to the assets folder.</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
 		/// store it. TexData.Srgb suits most color images, while
 		/// normal/metal/rough/data images want TexData.None. Add a
@@ -1005,8 +1018,8 @@ namespace StereoKit
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
 		/// </param>
-		/// <returns>A Tex asset from the given file, or null if it failed to
-		/// load.</returns>
+		/// <returns>A Tex asset from the given file. This is never null,
+		/// check `AssetState` to see if it failed to load.</returns>
 		public static Tex FromFile(string file, TexData flags = TexData.Srgb, int loadPriority = 10)
 		{
 			IntPtr inst = NativeAPI.tex_create_file(file, flags, loadPriority);
@@ -1027,20 +1040,20 @@ namespace StereoKit
 		/// <summary>Loads an array of image files directly into a single
 		/// array texture! Array textures are often useful for shader
 		/// effects, layering, material merging, weird stuff, and will
-		/// generally need a specific shader to support it. Supported formats
-		/// are: jpg, png, tga, bmp, psd, gif, hdr, pic, ktx2. Asset Id will be
-		/// the hash of all the filenames merged consecutively.</summary>
-		/// <param name="files">Absolute filenames, or a filenames relative
-		/// to the assets folder. Supports jpg, png, tga, bmp, psd, gif, hdr,
-		/// pic, ktx2.</param>
+		/// generally need a specific shader to support it. See `Tex` for the
+		/// supported formats. Asset Id will be "sk/tex/array/" followed by a
+		/// hash of all the filenames, and loading the same list again gives
+		/// you the same Tex, where the first load's flags win.</summary>
+		/// <param name="files">Absolute filenames, or filenames relative
+		/// to the assets folder.</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
 		/// store it. TexData.Srgb suits most color images, while
 		/// normal/metal/rough/data images want TexData.None. Add a
 		/// compression flag to override the default compression.</param>
 		/// <param name="priority">The priority sort order for this asset in
 		/// the async loading system. Lower values mean loading sooner.</param>
-		/// <returns>A Tex asset from the given files, or null if it failed
-		/// to load.</returns>
+		/// <returns>A Tex asset from the given files. This is never null,
+		/// check `AssetState` to see if it failed to load.</returns>
 		public static Tex FromFiles(string[] files, TexData flags = TexData.Srgb, int priority = 10)
 		{
 			IntPtr inst = NativeAPI.tex_create_file_arr(files, files.Length, flags, priority);
@@ -1061,9 +1074,8 @@ namespace StereoKit
 			=> FromFiles(files, (sRGBData ? TexData.Srgb : TexData.None), priority);
 
 		/// <summary>Loads an image file stored in memory directly into a
-		/// texture! Supported formats are: jpg, png, tga, bmp, psd, gif,
-		/// hdr, pic, ktx2. Asset Id will be the same as the filename.
-		/// </summary>
+		/// texture! See `Tex` for the supported formats. The Tex gets an
+		/// auto-generated Asset Id, and each call makes a new Tex.</summary>
 		/// <param name="imageFileData">The binary data of an image file,
 		/// this is NOT a raw RGB color array!</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
@@ -1072,8 +1084,8 @@ namespace StereoKit
 		/// compression flag to override the default compression.</param>
 		/// <param name="priority">The priority sort order for this asset in
 		/// the async loading system. Lower values mean loading sooner.</param>
-		/// <returns>A Tex asset from the given file, or null if it failed to
-		/// load.</returns>
+		/// <returns>A Tex asset from the given data. This is never null,
+		/// check `AssetState` to see if it failed to load.</returns>
 		public static Tex FromMemory(in byte[] imageFileData, TexData flags = TexData.Srgb, int priority = 10)
 		{
 			IntPtr inst = NativeAPI.tex_create_mem(imageFileData, (UIntPtr)imageFileData.Length, flags, priority);
@@ -1228,9 +1240,10 @@ namespace StereoKit
 		}
 
 		/// <summary>Creates a cubemap texture from 6 different image files!
-		/// If you have a single equirectangular image, use
-		/// Tex.FromEquirectangular  instead. Asset Id will be the first
-		/// filename.</summary>
+		/// If you have a single equirectangular image, use `Tex.FromCubemap`
+		/// instead. Asset Id will be "sk/tex/array/" followed by a hash of
+		/// all six filenames, and loading the same files again gives you the
+		/// same Tex, where the first load's flags win.</summary>
 		/// <param name="cubeFaceFiles_xxyyzz">6 image filenames, in order of
 		/// +X, -X, +Y, -Y, +Z, -Z.</param>
 		/// <param name="flags">What this image holds, and how StereoKit should
@@ -1239,8 +1252,8 @@ namespace StereoKit
 		/// compression flag to override the default compression.</param>
 		/// <param name="priority">The priority sort order for this asset in
 		/// the async loading system. Lower values mean loading sooner.</param>
-		/// <returns>A Tex asset from the given files, or null if any failed 
-		/// to load.</returns>
+		/// <returns>A Tex asset from the given files. This is never null,
+		/// check `AssetState` to see if it failed to load.</returns>
 		public static Tex FromCubemapFile(string[] cubeFaceFiles_xxyyzz, TexData flags = TexData.Srgb, int priority = 10)
 		{
 			if (cubeFaceFiles_xxyyzz.Length != 6)
@@ -1263,9 +1276,9 @@ namespace StereoKit
 			=> FromCubemapFile(cubeFaceFiles_xxyyzz, (sRGBData ? TexData.Srgb : TexData.None), priority);
 
 		/// <summary>Creates a cubemap texture from 6 different image files!
-		/// If you have a single equirectangular image, use
-		/// Tex.FromEquirectangular instead. Asset Id will be the first
-		/// filename.</summary>
+		/// If you have a single equirectangular image, use `Tex.FromCubemap`
+		/// instead. Asset Id will be "sk/tex/array/" followed by a hash of
+		/// all six filenames.</summary>
 		/// <param name="cubeFaceFiles_xxyyzz">6 image filenames, in order of
 		/// +X, -X, +Y, -Y, +Z, -Z.</param>
 		/// <param name="lightingInfo">An out value that represents the
@@ -1278,8 +1291,8 @@ namespace StereoKit
 		/// </param>
 		/// <param name="priority">The priority sort order for this asset in
 		/// the async loading system. Lower values mean loading sooner.</param>
-		/// <returns>A Tex asset from the given files, or null if any failed 
-		/// to load.</returns>
+		/// <returns>A Tex asset from the given files. This is never null,
+		/// check `AssetState` to see if it failed to load.</returns>
 		[Obsolete("Use overload without lightingInfo. Lighting data comes from a reflection now: Tex.GenCubemapReflection(cubemap).CubemapLighting, or let Lighting.SetEnvironment set up lighting from the cubemap for you.")]
 		public static Tex FromCubemapFile(string[] cubeFaceFiles_xxyyzz, out SphericalHarmonics lightingInfo, bool sRGBData = true, int priority = 10)
 		{
@@ -1426,13 +1439,13 @@ namespace StereoKit
 		}
 
 		/// <summary>Generates a specular reflection cubemap from an
-		/// environment cubemap: a GGX convolved mip chain suitable for
-		/// `Lighting.Reflection`. Skybox cubemaps carry only raw radiance at
-		/// mip 0, so reflections must be generated from them here. The
+		/// environment cubemap, which is a GGX convolved mip chain suitable
+		/// for `Lighting.Reflection`. Skybox cubemaps carry only raw radiance
+		/// at mip 0, so reflections must be generated from them here. The
 		/// result also carries the environment's lighting data, ready in
 		/// `CubemapLighting` as soon as the reflection finishes loading.
 		///
-		/// This is asynchronous: a still-loading source returns a pending
+		/// This is asynchronous, so a still-loading source returns a pending
 		/// texture right away, and generates when the load finishes. If the
 		/// source fails to load, a new result switches to the error
 		/// fallback, while a reused `into` keeps its previous

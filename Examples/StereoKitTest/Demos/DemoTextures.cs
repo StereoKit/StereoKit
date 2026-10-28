@@ -23,11 +23,12 @@ class DemoTextures : ITest
 		/// 
 		/// ![Procedural Texture]({{site.url}}/img/screenshots/ProceduralTexture.jpg)
 		/// 
-		/// For a texture you update over time, create it once and
-		/// call SetColors with new pixels. Keep the width and height
-		/// consistent to prevent from creating new texture objects,
-		/// and use TexType.ImageNomips to prevent StereoKit from
-		/// calculating mip-maps, which can be costly when done often.
+		/// For a texture you update over time, create it once with
+		/// `new Tex(TexType.ImageNomips | TexType.Dynamic, TexFormat.Rgba32)`
+		/// and call `SetColors` with new pixels each time. Dynamic
+		/// textures are never compressed, and `ImageNomips` skips
+		/// generating mip-maps, both of which can be costly when done
+		/// often.
 		// Allocate memory for the pixels we'll fill in, powers
 		// of two are always best for textures, since this makes
 		// things like generating mip-maps easier.

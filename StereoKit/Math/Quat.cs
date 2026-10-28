@@ -14,6 +14,11 @@ namespace StereoKit
 	/// works is not generally necessary for using them effectively, so don't
 	/// worry too much if they seem weird to you. They're weird to me too.
 	/// 
+	/// Like the rest of StereoKit, rotations are right-handed, so a positive
+	/// angle turns counter-clockwise when you look down the axis toward the
+	/// origin. Note that the default value of a Quat is all zeros, which
+	/// isn't a valid rotation, so start from `Quat.Identity` instead.
+	/// 
 	/// If you're interested in learning the details though, 3Blue1Brown and
 	/// Ben Eater have an [excellent interactive lesson](https://eater.net/quaternions)
 	/// about them!</summary>
@@ -259,7 +264,10 @@ namespace StereoKit
 		public Quat Relative(Quat to) => to.q * q * Quaternion.Inverse(to.q);
 
 		/// <summary>Creates a Roll/Pitch/Yaw rotation (applied in that
-		/// order) from the provided angles in degrees!</summary>
+		/// order) from the provided angles in degrees! A positive angle
+		/// rotates counter-clockwise when looking down that axis toward the
+		/// origin, so `FromAngles(0, 90, 0)` turns `Vec3.Forward` into
+		/// `-Vec3.Right`.</summary>
 		/// <param name="pitchXDeg">Pitch is rotation around the x axis,
 		/// measured in degrees.</param>
 		/// <param name="yawYDeg">Yaw is rotation around the y axis, measured
@@ -272,7 +280,10 @@ namespace StereoKit
 		public static Quat FromAngles(float pitchXDeg, float yawYDeg, float rollZDeg) 
 			=> Quaternion.CreateFromYawPitchRoll(yawYDeg * Units.deg2rad, pitchXDeg * Units.deg2rad, rollZDeg * Units.deg2rad);
 		/// <summary>Creates a Roll/Pitch/Yaw rotation (applied in that
-		/// order) from the provided angles in degrees!</summary>
+		/// order) from the provided angles in degrees! A positive angle
+		/// rotates counter-clockwise when looking down that axis toward the
+		/// origin, so `FromAngles(0, 90, 0)` turns `Vec3.Forward` into
+		/// `-Vec3.Right`.</summary>
 		/// <param name="pitchYawRollDeg">Pitch, yaw, and roll stored as
 		/// X, Y, and Z in this Vector. Angle values are in degrees.</param>
 		/// <returns>A quaternion representing the given Roll/Pitch/Yaw 

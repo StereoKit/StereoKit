@@ -12,7 +12,9 @@ class DocWorldSettings : ITest
 		/// then you may wish to boost the frequency of world data updates. By
 		/// default, StereoKit is quite conservative about scanning to reduce
 		/// computation, but this can be configured using the World.RefreshX
-		/// properties as seen here.
+		/// properties as seen here. These refresh settings only apply to
+		/// Microsoft's scene understanding (mesh occlusion and raycasting),
+		/// depth based occlusion updates every frame on its own.
 		///
 		// If occlusion is not available, the rest of the code will have no
 		// effect.

@@ -53,7 +53,7 @@ namespace StereoKit
 			reflection = inst == IntPtr.Zero ? null : new Tex(inst);
 		}
 
-		/// <summary>Where scene lighting comes from right now? The
+		/// <summary>Where does scene lighting come from right now? The
 		/// application (`Manual`, the default), or estimated live from the
 		/// user's surroundings (`World`). This never changes on its own, the
 		/// world source is an opt-in via `RequestSource`.
@@ -76,15 +76,15 @@ namespace StereoKit
 		public static void RequestSource(LightingSource source)
 			=> NativeAPI.lighting_request_source(source);
 
-		/// <summary>How environment lighting is delivered! `Ambient` folds
-		/// all light into the `Ambient` SH, while `MainLight` splits the
-		/// dominant directional light out into `MainLight`, leaving `Ambient`
-		/// the remainder.
+		/// <summary>How environment lighting is delivered! StereoKit's
+		/// built-in shaders don't use the directional light yet, so
+		/// `MainLight` mode needs your own shaders. `Ambient` (the default)
+		/// folds all light into the `Ambient` SH, while `MainLight` splits
+		/// the dominant directional light out into `MainLight`, leaving
+		/// `Ambient` the remainder.
 		///
-		/// NOTE: StereoKit builtin shaders do not yet account for
-		/// directional light, you will need your own shaders for `MainLight`
-		/// mode to work. Changing `Mode` will ALSO change your _current_
-		/// `Ambient` SH, adding or subtracting the MainLight's energy.</summary>
+		/// Changing `Mode` _also_ changes your current `Ambient` SH, adding
+		/// or subtracting the MainLight's energy.</summary>
 		public static LightingMode Mode
 		{
 			get => NativeAPI.lighting_get_mode();
@@ -98,9 +98,9 @@ namespace StereoKit
 		/// inside the `Ambient` probe.
 		///
 		/// A black color means no light. Assignments follow the same rules
-		/// as `Ambient`: applied as-is until the next environment lighting
-		/// replaces them. Built-in shaders don't consume this, it's for
-		/// your own shaders and effects.</summary>
+		/// as `Ambient`, so they apply as-is until the next environment
+		/// lighting replaces them. Built-in shaders don't consume this, it's
+		/// for your own shaders and effects.</summary>
 		public static SHLight MainLight
 		{
 			get => NativeAPI.lighting_get_main_light();
@@ -110,22 +110,25 @@ namespace StereoKit
 		/// This is soft omnidirectional light, the color and intensity
 		/// arriving from each direction rather than a discrete source.
 		/// Build one with `SphericalHarmonics.FromLights`, or let
-		/// `SetEnvironment` derive it from a cubemap.
+		/// `SetEnvironment` derive it from a cubemap. This starts out as
+		/// StereoKit's built-in default lighting, the same values a null
+		/// `SetEnvironment` restores.
 		///
 		/// Assignments apply exactly as provided, and win over a
 		/// `SetEnvironment` that's still loading, even once it finishes.
-		/// Later environment lighting replaces them: a new `SetEnvironment`,
-		/// or world source estimates, where assignments are ignored entirely.
-		/// A `Mode` change re-shapes the newest lighting, assigned or not.</summary>
+		/// Later environment lighting replaces them, like a new
+		/// `SetEnvironment`, or world source estimates (where assignments
+		/// are ignored entirely). A `Mode` change re-shapes the newest
+		/// lighting, assigned or not.</summary>
 		public static SphericalHarmonics Ambient
 		{
 			get => NativeAPI.lighting_get_ambient();
 			set => NativeAPI.lighting_set_ambient(value);
 		}
-		/// <summary>The specular reflection cubemap used by PBR shading: GGX
-		/// convolved radiance, one roughness level per mip. Generate one
-		/// with `Tex.GenCubemapReflection`, and null restores the built-in
-		/// default.
+		/// <summary>The specular reflection cubemap used by PBR shading,
+		/// which is GGX convolved radiance with one roughness level per mip.
+		/// Generate one with `Tex.GenCubemapReflection`, and null restores
+		/// the built-in default.
 		///
 		/// A cubemap without a convolved mip chain still binds, but reads
 		/// mirror-sharp at every roughness. In the world source this is fed

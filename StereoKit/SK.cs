@@ -56,17 +56,20 @@ namespace StereoKit
 		/// developer can take appropriate action to debug.</summary>
 		public static QuitReason QuitReason => NativeAPI.sk_get_quit_reason();
 
-		/// <summary>On Android systems, this must be assigned right away,
-		/// before _any_ access to SK methods. When using Xamarin.Essentials or
-		/// Microsoft.Maui.Essentials, this will be done automatically. This
-		/// will be set to null after SK.Initialize is called.</summary>
+		/// <summary>Android only, and required for C# Android apps! Set this
+		/// to your app's Activity before calling `SK.Initialize`, or
+		/// initialization will fail. `SK.Initialize` reads it once, then sets
+		/// it back to null. Any `android.content.Context` is accepted, but a
+		/// Service or other non-Activity Context loses the keyboard, window,
+		/// file picker and permission features.</summary>
 		public static object AndroidActivity { get; set; }
 
-		/// <summary>On Android systems, this is the pointer to the JavaVM
-		/// object. If not set, StereoKit will attempt to find it at runtime
-		/// via JNI_GetCreatedJavaVMs, but this may fail on Android API 24-30
-		/// due to linker namespace restrictions. Setting this ensures
-		/// compatibility across all Android versions.</summary>
+		/// <summary>Android only, and optional. This is the pointer to the
+		/// JavaVM object. If not set, `SK.Initialize` asks the .NET Android
+		/// runtime for it, and failing that, StereoKit looks it up via
+		/// JNI_GetCreatedJavaVMs, which may fail on Android API 24-30 due to
+		/// linker namespace restrictions. Like `SK.AndroidActivity`, this is
+		/// read once and reset by `SK.Initialize`.</summary>
 		public static IntPtr AndroidJavaVM { get; set; }
 
 		/// <summary>Initializes StereoKit window, default resources, systems,
@@ -121,9 +124,10 @@ namespace StereoKit
 		/// it doesn't take much, but a robust application will prefer to use
 		/// an overload that takes SKSettings. This uses all the default
 		/// settings, which are primarily configured for development.</summary>
-		/// <param name="projectName">Name of the application, this shows up an
-		/// the top of the Win32 window, and is submitted to OpenXR. OpenXR
-		/// caps this at 128 characters.</param>
+		/// <param name="projectName">Name of the application. This is the
+		/// window title in the Simulator and Window app modes, and it's
+		/// submitted to OpenXR, which caps it at 128 characters. If null,
+		/// the entry assembly's name is used.</param>
 		/// <param name="assetsFolder">Where to look for assets when loading
 		/// files! Final path will look like '[assetsFolder]/[file]', so a
 		/// trailing '/' is unnecessary.</param>
@@ -289,19 +293,21 @@ namespace StereoKit
 		/// just added.</returns>
 		public static T AddStepper<T>() where T:IStepper => _steppers.Add<T>();
 		/// <summary>This removes a specific IStepper from SK's IStepper list.
-		/// This will call the IStepper's Shutdown method before returning.
-		/// </summary>
+		/// Removal is queued, so the IStepper's Shutdown method runs at the
+		/// start of the next frame, not before this returns.</summary>
 		/// <param name="stepper">The specific IStepper instance to remove.
 		/// Fine if it's null.</param>
 		public static void RemoveStepper(IStepper stepper) => _steppers.Remove(stepper);
 		/// <summary>This removes all IStepper instances that are assignable to
-		/// the generic type specified. This will call the IStepper's Shutdown
-		/// method on each removed instance before returning.</summary>
+		/// the generic type specified. Removal is queued, so each removed
+		/// instance's Shutdown method runs at the start of the next frame, not
+		/// before this returns.</summary>
 		/// <param name="type">Any parent or exact type.</param>
 		public static void RemoveStepper(Type type) => _steppers.Remove(type);
 		/// <summary>This removes all IStepper instances that are assignable to
-		/// the generic type specified. This will call the IStepper's Shutdown
-		/// method on each removed instance before returning.</summary>
+		/// the generic type specified. Removal is queued, so each removed
+		/// instance's Shutdown method runs at the start of the next frame, not
+		/// before this returns.</summary>
 		/// <typeparam name="T">Any parent or exact type.</typeparam>
 		public static void RemoveStepper<T>() => _steppers.Remove<T>();
 

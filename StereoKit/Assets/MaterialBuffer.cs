@@ -3,10 +3,12 @@ using System.Runtime.InteropServices;
 
 namespace StereoKit
 {
-	/// <summary>This is a chunk of memory that will get bound to all shaders
-	/// with a cbuffer of a particular name. StereoKit uses this to provide engine
-	/// values to the shader, and you can also use this to drive graphical
-	/// shader systems of your own! 
+	/// <summary>This is a chunk of memory that you can bind to a shader
+	/// cbuffer by name. Bind it to every shader at once with
+	/// `Renderer.SetGlobalBuffer`, or to a single Material with
+	/// `Material.SetConstant`. StereoKit uses this to provide engine values
+	/// to the shader, and you can also use this to drive graphical shader
+	/// systems of your own!
 	/// 
 	/// For example, if your application has a custom lighting system, fog,
 	/// wind, or some other system that multiple shaders might need to refer
@@ -21,17 +23,21 @@ namespace StereoKit
 	/// C#
 	/// ```csharp
 	///[StructLayout(LayoutKind.Sequential)]
-	///struct BufferData {
-	///	   Vec3  windDirection;
-	///	   float windStrength
+	///struct WindData {
+	///	   public Vec3  windDirection;
+	///	   public float windStrength;
 	///}
+	///
+	///MaterialBuffer&lt;WindData&gt; windBuffer = new MaterialBuffer&lt;WindData&gt;();
+	///Renderer.SetGlobalBuffer("wind_data", windBuffer);
+	///windBuffer.Set(new WindData { windDirection = V.XYZ(1,0,0), windStrength = 0.5f });
 	/// ```
 	/// 
 	/// HLSL
 	/// ```c
-	///cbuffer BufferData : register(b3) {
-	///	   float3 windDirection;
-	///	   float  windStrength;
+	///cbuffer wind_data {
+	///	   float3 wind_direction;
+	///	   float  wind_strength;
 	///}
 	/// ```
 	/// </summary>
@@ -72,10 +78,10 @@ namespace StereoKit
 				Renderer.SetGlobalBuffer(registerSlot, this);
 		}
 
-		/// <summary>Create a new global MaterialBuffer that can be bound to a
-		/// shader cbuffer by name via Renderer.SetGlobalBuffer. All shaders
-		/// will have access to the data provided via this instance's `Set`.
-		/// </summary>
+		/// <summary>Creates a new MaterialBuffer sized to fit `T`. It isn't
+		/// bound to anything yet, so pass it to `Renderer.SetGlobalBuffer`
+		/// to share it with every shader by cbuffer name, or to
+		/// `Material.SetConstant` for a single Material.</summary>
 		public MaterialBuffer()
 		{
 			if (!(typeof(T).IsLayoutSequential || typeof(T).IsExplicitLayout))

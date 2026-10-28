@@ -22,7 +22,7 @@ class DocTexGenParticle: ITest
 			Tex   particleTex = Tex.GenParticle(64, 64, roundness);
 			sprites[i] = Sprite.FromTex(particleTex, SpriteType.Single);
 		}
-		// :End:
+		/// :End:
 
 		spriteList = sprites;
 	}

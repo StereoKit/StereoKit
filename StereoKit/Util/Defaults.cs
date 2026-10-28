@@ -1,26 +1,33 @@
 ﻿namespace StereoKit
 {
 	/// <summary>This is a collection of StereoKit default assets that are
-	/// created or loaded by StereoKit during its initialization phase! Feel
-	/// free to use them or Copy them, but be wary about modifying them, 
-	/// since it could affect many things throughout the system.</summary>
+	/// created or loaded by StereoKit during its initialization phase! These
+	/// are null before `SK.Initialize` and after `SK.Shutdown`, so don't
+	/// grab them in an `IStepper` constructor or a static initializer.
+	/// 
+	/// Feel free to use them or Copy them, but be wary about modifying them,
+	/// since it could affect many things throughout the system. A change
+	/// reaches everything that draws with that asset directly, and also
+	/// .obj, .ply and .stl Models, which share the default Materials. glTF
+	/// Models copy their Materials at load time, so they won't see it.
+	/// </summary>
 	public static class Default
 	{
 		/// <summary>The default material! This is used by many models and
 		/// meshes rendered from within StereoKit. Its shader is tuned for 
 		/// high performance, and may change based on system performance
 		/// characteristics, so it can be great to copy this one when
-		/// creating your own materials! Or if you want to override
-		/// StereoKit's default material, here's where you do it!</summary>
+		/// creating your own materials! Changing its parameters changes
+		/// everything that uses it, see the class notes for what that
+		/// includes.</summary>
 		public static Material Material         { get; private set; }
 		/// <summary>The default Physically Based Rendering material! This is
 		/// used by StereoKit anytime a mesh or model has metallic or 
 		/// roughness properties, or needs to look more realistic. Its shader
 		/// may change based on system performance characteristics, so it can
-		/// be great to copy this one when creating your own materials! Or if
-		/// you want to override StereoKit's default PBR behavior, here's
-		/// where you do it! Note that the shader used by default here is
-		/// much more costly than Default.Material.</summary>
+		/// be great to copy this one when creating your own materials! Note
+		/// that the shader used by default here is much more costly than
+		/// Default.Material.</summary>
 		public static Material MaterialPBR      { get; private set; }
 		/// <summary>Same as MaterialPBR, but it uses a discard clip for
 		/// transparency.</summary>
@@ -29,28 +36,26 @@
 		/// any time a mesh or model needs to be rendered with an unlit 
 		/// surface. Its shader may change based on system performance 
 		/// characteristics, so it can be great to copy this one when 
-		/// creating your own materials! Or if you want to override 
-		/// StereoKit's default unlit behavior, here's where you do it!
+		/// creating your own materials!
 		/// </summary>
 		public static Material MaterialUnlit    { get; private set; }
 		/// <summary>The default unlit material with alpha clipping! This is
 		/// used by StereoKit for unlit content with transparency, where
 		/// completely transparent pixels are discarded. This means less
-		/// alpha blending, and fewer visible alpha blending issues! In
-		/// particular, this is how Sprites are drawn. Its shader may change
-		/// based on system performance characteristics, so it can be great
-		/// to copy this one when creating your own materials! Or if you want
-		/// to override StereoKit's default unlit clipped behavior, here's
-		/// where you do it! </summary>
+		/// alpha blending, and fewer visible alpha blending issues! Sprites
+		/// use the same shader, but they make their own Materials, so
+		/// changing this one won't affect them. Its shader may change based
+		/// on system performance characteristics, so it can be great to copy
+		/// this one when creating your own materials!</summary>
 		public static Material MaterialUnlitClip{ get; private set; }
 		/// <summary>This material is used for projecting equirectangular 
 		/// textures into cubemap faces. It's probably not a great idea to 
 		/// change this one much!</summary>
 		public static Material MaterialEquirect { get; private set; }
 		/// <summary>This material is used as the default for rendering text!
-		/// By default, it uses the 'default/shader_font' shader, which is a 
-		/// two-sided alpha-clip shader. This also turns off backface culling.
-		/// </summary>
+		/// By default, it uses the 'default/shader_font' shader with alpha
+		/// blending. Text turns off backface culling on whatever Material it
+		/// draws with, so this one doesn't need to.</summary>
 		public static Material MaterialFont     { get; private set; }
 		/// <summary>This is the default material for rendering the hand! 
 		/// It's a copy of the default material, but set to transparent, and 
@@ -96,25 +101,26 @@
 		/// defaults.</summary>
 		public static Tex TexGray  { get; private set; }
 		/// <summary>Default 2x2 flat normal texture, this is a normal that
-		/// faces out from the, face, and has a color value of (0.5,0.5,1).
+		/// faces out from the face, and has a color value of (0.5,0.5,1).
 		/// This is the texture referred to as 'flat' in the shader texture
 		/// defaults.</summary>
 		public static Tex TexFlat  { get; private set; }
-		/// <summary>Default 2x2 roughness color (1,1,0,1) texture, this is the
+		/// <summary>Default 2x2 roughness color (0,1,1,1) texture, this is the
 		/// texture referred to as 'rough' in the shader texture defaults.
 		/// </summary>
 		public static Tex TexRough { get; private set; }
 		/// <summary>This is a white checkered grid texture used to easily add
 		/// visual features to materials. By default, this is used for the
-		/// loading fallback texture for all Tex objects.</summary>
+		/// loading fallback texture for all 2D Tex objects.</summary>
 		public static Tex TexDevTex { get; private set; }
 		/// <summary>This is a red checkered grid texture used to indicate some
 		/// sort of error has occurred. By default, this is used for the error
-		/// fallback texture for all Tex objects.</summary>
+		/// fallback texture for all 2D Tex objects.</summary>
 		public static Tex TexError { get; private set; }
 		/// <summary>The default cubemap that StereoKit generates, this is
 		/// the cubemap that's visible as the background and initial scene
-		/// lighting.</summary>
+		/// lighting. It's also the loading and error fallback for every
+		/// cubemap Tex.</summary>
 		public static Tex Cubemap  { get; private set; }
 
 		/// <summary>A default quad mesh, 2 triangles, 4 verts, from
@@ -125,7 +131,8 @@
 		/// <summary>A default quad mesh designed for full-screen rendering.
 		/// 2 triangles, 4 verts, from (-1,-1,0) to (1,1,0) and facing
 		/// backwards on the Z axis (0,0,1). White vertex colors, and UVs
-		/// from (0,0) at vertex (-1,-1,0) to (1,1) at vertex (1,1,0).
+		/// from (0,1) at vertex (-1,-1,0) to (1,0) at vertex (1,1,0), so V
+		/// runs top to bottom like a texture does.
 		/// </summary>
 		public static Mesh MeshScreenQuad { get; private set; }
 		/// <summary>A cube with dimensions of (1,1,1), this is equivalent to
@@ -191,11 +198,11 @@
 		/// </summary>
 		public static Shader ShaderUIBox { get; private set; }
 
-		/// <summary>A default click sound that lasts for 300ms. It's a
+		/// <summary>A default click sound that lasts for 80ms. It's a
 		/// procedurally generated sound based on a mouse press, with extra
 		/// low frequencies in it.</summary>
 		public static Sound SoundClick   { get; private set; }
-		/// <summary>A default click sound that lasts for 300ms. It's a
+		/// <summary>A default click sound that lasts for 30ms. It's a
 		/// procedurally generated sound based on a mouse release, with extra
 		/// low frequencies in it.</summary>
 		public static Sound SoundUnclick { get; private set; }
@@ -252,7 +259,8 @@
 		/// </summary>
 		public static Sprite SpriteGrid { get; private set; }
 
-		/// <summary>The default font used by StereoKit's text. This varies
+		/// <summary>The default font used by StereoKit's text. This comes from
+		/// `SKSettings.defaultFontFamily` if you set it, and otherwise varies
 		/// from platform to platform, but is typically a sans-serif general
 		/// purpose font, such as Segoe UI.</summary>
 		public static Font Font { get; private set; }

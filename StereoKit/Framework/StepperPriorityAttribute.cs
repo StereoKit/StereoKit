@@ -6,7 +6,7 @@ namespace StereoKit.Framework
 	/// that controls when and in what order their `Step` method is called
 	/// relative to the app's main `Step` callback.
 	///
-	/// The priority value determines both the _phase_ and the _sort order_:
+	/// The priority value determines both the _phase_ and the _sort order_.
 	/// `IStepper`s with a negative priority (or the default of 0) are stepped
 	/// _before_ the app's main `Step` callback, and `IStepper`s with a positive
 	/// priority are stepped _after_ it. In all cases, `IStepper`s are stepped in

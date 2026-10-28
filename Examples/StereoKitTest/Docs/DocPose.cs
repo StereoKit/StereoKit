@@ -22,7 +22,7 @@ class DocPose : ITest
 		/// ![Identity pose at the origin]({{site.screen_url}}/Docs/PoseIdentity.jpg)
 		/// 
 		/// Note that `Lines.AddAxis` here shows the `Pose` orientation by
-		/// drawing the pose local X+ (red) Y+ (blue) Z+ (green) axis lines in
+		/// drawing the pose local X+ (red) Y+ (green) Z+ (blue) axis lines in
 		/// the positive direction, and `Forward` in white.
 		/// 
 		Pose pose = Pose.Identity;

@@ -72,10 +72,10 @@ class GuideUI : ITest
 	///
 	/// The simplest UI element, the button, illustrates nicely how "events"
 	/// occur in an immediate mode GUI system. Instead of some form of callback
-	/// or event, the `Button` function merely returns true on the first moment
-	/// it is pressed! You can safely put your function in an `if` statement,
-	/// and react to the interaction inline! Or pass execution along to a
-	/// callback, you do you.
+	/// or event, the `Button` function merely returns true on the frame it's
+	/// released after a press! You can safely put your function in an `if`
+	/// statement, and react to the interaction inline! Or pass execution along
+	/// to a callback, you do you.
 	void ButtonWindow(ref Pose windowPose)
 	{
 		UI.WindowBegin("Button Window", ref windowPose);
@@ -125,11 +125,12 @@ class GuideUI : ITest
 	/// > parameter like the `Pose`.
 	///
 	/// As you might expect, `UI.Toggle` is a UI element that will toggle a
-	/// boolean value whenever it's pressed! Like the `UI.Button`, `UI.Toggle`
-	/// also has a return value, in this case it returns true _anytime_ the
-	/// boolean value changes from interaction. Sometimes quite useful, but in
-	/// this case we don't actually need an event to react to, we just use the
-	/// same boolean variable every frame when defining the window!
+	/// boolean value whenever it's pressed and released! Like the `UI.Button`,
+	/// `UI.Toggle` also has a return value, in this case it returns true on
+	/// the frame the boolean value changes from interaction. Sometimes quite
+	/// useful, but in this case we don't actually need an event to react to,
+	/// we just use the same boolean variable every frame when defining the
+	/// window!
 	///
 	/// Though perhaps a subtle detail, this is one of the superpowers of an
 	/// immediate mode mentality. Recalculating the enum value every frame
@@ -358,7 +359,7 @@ class GuideUI : ITest
 	/// ## What's Next?
 	/// 
 	/// And there you go! That's how UI works in StereoKit, pretty reasonable,
-	/// huh? For further reference, and more UI methods, checkout the [UI class documentation]({{site.url}}/Pages/StereoKit/UI.html).
+	/// huh? For further reference, and more UI methods, check out the [UI class documentation]({{site.url}}/Pages/StereoKit/UI.html).
 	/// 
 	/// If you'd like to see the complete code for this sample,
 	/// [check it out on Github](https://github.com/StereoKit/StereoKit/blob/master/Examples/StereoKitTest/Guides/GuideUI.cs)!

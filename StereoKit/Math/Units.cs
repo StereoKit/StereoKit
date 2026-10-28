@@ -6,8 +6,8 @@ namespace StereoKit
 	public static class Units
 	{
 		/// <summary>Degrees to radians, multiply degree values by this, and you get 
-		/// radians! Like so: `180 * Units.deg2rad == 3.1415926536`, which is pi,
-		/// or 1 radian.</summary>
+		/// radians! Like so: `180 * Units.deg2rad == 3.1415926536`, which is pi
+		/// radians, or half a turn.</summary>
 		public const float deg2rad = 0.01745329252f;
 		/// <summary>Radians to degrees, multiply radian values by this, and you get 
 		/// degrees! Like so: `PI * Units.rad2deg == 180`</summary>
@@ -37,7 +37,7 @@ namespace StereoKit
 		/// meters/units. </summary>
 		public const float cm = 0.01f;
 		/// <summary> Converts millimeters to meters. There are 1000mm in 1m. In StereoKit 
-		/// 1 unit is 1 meter, so `250 * Units.mm2m == 0.25`, 250 millimeters is .25 
+		/// 1 unit is 1 meter, so `250 * U.mm == 0.25`, 250 millimeters is .25 
 		/// meters/units. </summary>
 		public const float mm = 0.001f;
 		/// <summary> StereoKit's default unit is meters, but sometimes it's 

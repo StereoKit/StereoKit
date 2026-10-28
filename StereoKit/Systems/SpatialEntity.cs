@@ -26,7 +26,13 @@ namespace StereoKit
 	/// device owns these entities and controls their lifetimes. Identifiers
 	/// are never reused within a session, so a stale one simply stops
 	/// resolving once its entity is gone. `Valid` becomes false, and
-	/// accessors return no data.</summary>
+	/// accessors return no data.
+	///
+	/// This needs OpenXR's spatial entity extensions (XR_EXT_spatial_entity
+	/// and friends). Without them, including in the Simulator, Window and
+	/// Offscreen app modes, `Spatial.Capabilities` is None, no entities ever
+	/// appear, `CreateAnchor` returns an invalid entity with a logged
+	/// warning, and `FindAnchor` finds nothing.</summary>
 	public readonly struct SpatialEntity : IEquatable<SpatialEntity>
 	{
 		internal readonly ulong _id;
@@ -282,7 +288,10 @@ namespace StereoKit
 		/// across sessions and device reboots! Entities only have one once
 		/// they're persisted, either by the system itself, or by a call to
 		/// `Persist`. Store it, and pass it to `FindAnchor` to get the same
-		/// physical entity back in a later session.</summary>
+		/// physical entity back in a later session. It comes from the OpenXR
+		/// runtime's storage, so it only means something to the same app on
+		/// the same device and runtime. Don't count on it after the user
+		/// switches runtimes.</summary>
 		/// <param name="guid">The entity's persistent identifier,
 		/// `Guid.Empty` if it has none.</param>
 		/// <returns>False if this entity has no persistence component.
@@ -297,7 +306,8 @@ namespace StereoKit
 		/// <summary>The name this anchor was given by `CreateAnchor`, or by
 		/// the `Anchor` class. Persisted anchors get their name back when
 		/// they load in a later session, however they were found, so this
-		/// is a good way to tell restored anchors apart.</summary>
+		/// is a good way to tell restored anchors apart. Names come from
+		/// StereoKit's local names file, see `FindAnchor`.</summary>
 		/// <param name="name">The anchor's name, null if it has none.</param>
 		/// <returns>False if this entity has no name.</returns>
 		public bool TryGetName(out string name)
@@ -351,7 +361,13 @@ namespace StereoKit
 		/// Storage loads asynchronously, so the anchor starts out with
 		/// `Status` Pending and no data, then fills in when it loads. Nothing
 		/// loads while `SpatialCapability.Anchor` isn't `Spatial.Requested`.
-		/// </summary>
+		///
+		/// The runtime only stores Guids, so StereoKit keeps names in a text
+		/// file in the app's data folder (`spatial_anchor_names.txt`). If that
+		/// file is lost, like when the app's data is cleared or it's
+		/// reinstalled, names can't find their anchors anymore. If you need
+		/// more durability, store `TryGetGuid` yourself and use
+		/// `FindAnchor(Guid)`.</summary>
 		/// <param name="name">The name given to `CreateAnchor`.</param>
 		/// <returns>The anchor, already loaded or still loading. This is
 		/// invalid if no anchor has this name, so check `Valid`.</returns>
@@ -428,7 +444,9 @@ namespace StereoKit
 		/// `FindAnchor` can get it back in a later session. Any anchor that
 		/// already has this name is destroyed, so placing "table" again moves
 		/// it. Leave this null for an anchor that only lasts this session,
-		/// or call `Persist` later to keep it by Guid instead.</param>
+		/// or call `Persist` later to keep it by Guid instead. An empty name
+		/// isn't allowed, and names are saved in a local file, see
+		/// `FindAnchor`.</param>
 		/// <param name="parent">An optional entity to attach the anchor
 		/// to, so it follows that entity as it moves. Few runtimes support
 		/// this yet, and creation fails on those that don't.</param>

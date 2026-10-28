@@ -11,10 +11,10 @@ namespace StereoKit
 	/// model formats are composed this way already!
 	/// 
 	/// This class contains a number of methods for creation. If you pass in
-	/// a .obj, .stl, .ply (ASCII), .gltf, .glb, or .svg, StereoKit will load
-	/// that model from file, and assemble materials and transforms from the
-	/// file information. But you can also assemble a model from procedurally 
-	/// generated meshes!
+	/// a .obj, .stl, .ply (ASCII or binary little-endian), .gltf, .glb, or
+	/// .svg, StereoKit will load that model from file, and assemble materials
+	/// and transforms from the file information. But you can also assemble a
+	/// model from procedurally generated meshes!
 	/// 
 	/// Because models include an offset transform for each mesh element,
 	/// this does have the overhead of an extra matrix multiplication in
@@ -42,27 +42,30 @@ namespace StereoKit
 		/// Model, ordered non-hierarchically by when they were added. You can
 		/// do Linq stuff with it, foreach it, or just treat it like a List or
 		/// array! Accessing Count or iterating will block until the Model's
-		/// metadata has finished loading.</summary>
+		/// metadata has finished loading. Indexing directly doesn't wait, so
+		/// on a Model that's still loading, read Count first.</summary>
 		public ModelNodeCollection Nodes => _nodeCollection;
 		/// <summary>This is an enumerable collection of all the nodes with
 		/// Mesh/Material data in this Model, ordered non-hierarchically by
 		/// when they were added. You can do Linq stuff with it, foreach it, or
-		/// just treat it like a List or array! Accessing Count or iterating
-		/// will block until the Model's metadata has finished loading.
+		/// just treat it like a List or array! Accessing Count, indexing, or
+		/// iterating will block until the Model has fully finished loading.
 		/// </summary>
 		public ModelVisualCollection Visuals => _visualCollection;
 		/// <summary>An enumerable collection of animations attached to this
 		/// Model. You can do Linq stuff with it, foreach it, or just treat it
 		/// like a List or array! Accessing Count or iterating will block until
-		/// the Model has fully finished loading.</summary>
+		/// the Model has fully finished loading. Indexing directly doesn't
+		/// wait, so on a Model that's still loading, read Count first.
+		/// </summary>
 		public ModelAnimCollection Anims => _animCollection;
 
 		/// <summary>This is a bounding box that encapsulates the Model and
 		/// all its subsets! It's used for collision, visibility testing, UI
 		/// layout, and probably other things. While it's normally calculated
 		/// from the mesh bounds, you can also override this to suit your
-		/// needs. If the Model is still loading, this returns a default
-		/// 10cm cube.</summary>
+		/// needs. Until the Model's metadata has loaded, this returns a 10cm
+		/// cube centered on the origin, and it doesn't block.</summary>
 		public Bounds Bounds
 		{
 			get => NativeAPI.model_get_bounds(_inst);
@@ -89,7 +92,7 @@ namespace StereoKit
 		/// A Model starts in the Loading state when created from a file,
 		/// transitions to LoadedMeta when the hierarchy is available, and
 		/// Loaded once all mesh and texture data has been submitted for
-		/// upload. This also reflects if an error occured while loading the
+		/// upload. This also reflects if an error occurred while loading the
 		/// Model with a variety of asset error codes!</summary>
 		public AssetState AssetState => NativeAPI.model_asset_state(_inst);
 
@@ -127,7 +130,7 @@ namespace StereoKit
 		}
 
 		/// <summary>Creates an empty Model object with an automatically 
-		/// generated id. Use the AddSubset methods to fill this model out.
+		/// generated id. Use `AddNode` to fill this model out.
 		/// </summary>
 		public Model()
 		{
@@ -262,9 +265,12 @@ namespace StereoKit
 		/// visual nodes. This will skip any node that is not flagged as Solid,
 		/// as well as any Mesh without collision data. Ray must be in model
 		/// space, intersection point will be in model space too. You can use
-		/// the inverse of the mesh's world transform matrix to bring the ray
+		/// the inverse of the Model's world transform matrix to bring the ray
 		/// into model space, see the example in the docs! If the Model is
-		/// still loading, this returns false immediately.</summary>
+		/// still loading, this returns false immediately.
+		/// 
+		/// Each Mesh builds its collision data on the first test, see
+		/// `Mesh.Intersect` for the cost and threading notes.</summary>
 		/// <param name="modelSpaceRay">Ray must be in model space, the
 		/// intersection point will be in model space too. You can use the
 		/// inverse of the mesh's world transform matrix to bring the ray
@@ -281,9 +287,20 @@ namespace StereoKit
 			=> NativeAPI.model_ray_intersect(_inst, modelSpaceRay, Cull.Back, out modelSpaceAt);
 
 		/// <inheritdoc cref="Intersect(Ray, out Ray)"/>
+		/// <param name="modelSpaceRay">Ray must be in model space, the
+		/// intersection point will be in model space too. You can use the
+		/// inverse of the Model's world transform matrix to bring the ray
+		/// into model space, see the example in the docs!</param>
 		/// <param name="cullFaces">How should intersection work with respect
 		/// to the direction the triangles are facing? Should we skip triangles
-		/// that are facing away from the ray, or don't skip anything?</param>
+		/// that are facing away from the ray, or don't skip anything? The
+		/// other overload uses Cull.Back.</param>
+		/// <param name="modelSpaceAt">The intersection point and surface
+		/// direction of the ray and the mesh, if an intersection occurs.
+		/// This is in model space, and must be transformed back into world
+		/// space later. Direction is not guaranteed to be normalized,
+		/// especially if your own model->world transform contains scale/skew
+		/// in it.</param>
 		public bool Intersect(Ray modelSpaceRay, Cull cullFaces, out Ray modelSpaceAt)
 			=> NativeAPI.model_ray_intersect(_inst, modelSpaceRay, cullFaces, out modelSpaceAt);
 
@@ -296,16 +313,15 @@ namespace StereoKit
 		/// provided, it will be auto named to "node"+index.</param>
 		/// <param name="modelTransform">A Matrix describing this node's
 		/// transform in Model space.</param>
-		/// <param name="mesh">The Mesh to attach to this Node's visual, if
-		/// this is null, then material must also be null.</param>
+		/// <param name="mesh">The Mesh to attach to this Node's visual. If
+		/// both this and material are null, the node has no visual.</param>
 		/// <param name="material">The Material to attach to this Node's
-		/// visual, if this is null, then mesh must also be null.</param>
+		/// visual. If both this and mesh are null, the node has no visual.
+		/// </param>
 		/// <param name="solid">A flag that indicates the Mesh for this node
 		/// will be used in ray intersection tests. This flag is ignored if no
 		/// Mesh is attached.</param>
-		/// <returns>This returns the newly added ModelNode, or if there's an
-		/// issue with mesh and material being inconsistently null, then this
-		/// result will also be null.</returns>
+		/// <returns>The newly added ModelNode.</returns>
 		public ModelNode AddNode(string name, Matrix modelTransform, Mesh mesh = null, Material material = null, bool solid = true)
 		{
 			return new ModelNode(
@@ -345,23 +361,34 @@ namespace StereoKit
 			=> NativeAPI.model_recalculate_bounds_exact(_inst);
 
 		/// <inheritdoc cref="Model.Draw(Matrix)"/>
+		/// <param name="transform">A Matrix that will transform the Model
+		/// from Model Space into the current Hierarchy Space.</param>
 		/// <param name="colorLinear">A per-instance linear space color value
 		/// to pass into the shader! Normally this gets used like a material
 		/// tint. If you're  adventurous and don't need per-instance colors,
 		/// this is a great spot to pack in extra per-instance data for the
 		/// shader!</param>
 		/// <param name="layer">All visuals are rendered using a layer 
-		/// bit-flag. By default, all layers are rendered, but this can be 
-		/// useful for filtering out objects for different rendering 
-		/// purposes! For example: rendering a mesh over the user's head from
-		/// a 3rd person perspective, but filtering it out from the 1st
-		/// person perspective.</param>
+		/// bit-flag. By default, every layer except ThirdPerson is rendered,
+		/// but this can be useful for filtering out objects for different
+		/// rendering purposes! For example: rendering a mesh over the user's
+		/// head from a 3rd person perspective, but filtering it out from the
+		/// 1st person perspective.</param>
 		public void Draw(Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
 			=> NativeAPI.render_add_model_mat(_inst, IntPtr.Zero, transform, colorLinear, layer);
 
 		/// <inheritdoc cref="Draw(Matrix, Color, RenderLayer)"/>
 		/// <param name="materialOverride">Allows you to override the Material
-		/// of all nodes on this Model with your own Material.</param>
+		/// of all nodes on this Model with your own Material. Null draws
+		/// with the Model's own Materials.</param>
+		/// <param name="transform">A Matrix that will transform the Model
+		/// from Model Space into the current Hierarchy Space.</param>
+		/// <param name="colorLinear">A per-instance linear space color value
+		/// to pass into the shader! Normally this gets used like a material
+		/// tint.</param>
+		/// <param name="layer">The render layer bit-flag for every visual in
+		/// this Model, useful for filtering objects out of some renders.
+		/// </param>
 		public void Draw(Material materialOverride, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
 			=> NativeAPI.render_add_model_mat(_inst, materialOverride?._inst ?? IntPtr.Zero, transform, colorLinear, layer);
 
@@ -386,9 +413,16 @@ namespace StereoKit
 		}
 
 		/// <summary>Loads a list of mesh and material subsets from a .obj,
-		/// .stl, .ply (ASCII), .gltf, .glb, or .svg file. An .svg becomes a
-		/// single flat, unlit, vertex colored node, see the "Working with 3D
-		/// Assets" guide for what's supported.</summary>
+		/// .stl, .ply (ASCII or binary little-endian), .gltf, .glb, or .svg
+		/// file. Loading happens asynchronously unless you pass
+		/// `TexData.Blocking`, so check AssetState or OnLoaded to see when
+		/// it's ready.
+		/// 
+		/// glTF files are rotated 180 degrees around Y, so content authored
+		/// facing +Z faces StereoKit's forward (-Z). The other formats load
+		/// as-is. An .svg becomes a single flat, unlit, vertex colored node,
+		/// see the "Working with 3D Assets" guide for what's supported.
+		/// </summary>
 		/// <param name="file">Name of the file to load! This gets prefixed
 		/// with the StereoKit asset folder if no drive letter is specified
 		/// in the path.</param>
@@ -403,8 +437,8 @@ namespace StereoKit
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
 		/// </param>
-		/// <returns>Always returns a valid Model created from the file, check
-		/// the AssetState to see if a failure occurred.</returns>
+		/// <returns>A Model, or null if the file extension isn't recognized.
+		/// Otherwise, check AssetState to see if a failure occurred.</returns>
 		public static Model FromFile(string file, Shader shader = null, TexData texFlags = TexData.None, int loadPriority = 10)
 		{
 			IntPtr final = shader == null ? IntPtr.Zero : shader._inst;
@@ -413,8 +447,10 @@ namespace StereoKit
 		}
 
 		/// <summary>Loads a list of mesh and material subsets from a .obj,
-		/// .stl, .ply (ASCII), .gltf, .glb, or .svg file. Textures use the
-		/// default compression.</summary>
+		/// .stl, .ply (ASCII or binary little-endian), .gltf, .glb, or .svg
+		/// file. Textures use the default compression, and loading happens
+		/// asynchronously. glTF files are rotated 180 degrees around Y, see
+		/// the other overload for details.</summary>
 		/// <param name="file">Name of the file to load! This gets prefixed
 		/// with the StereoKit asset folder if no drive letter is specified
 		/// in the path.</param>
@@ -424,15 +460,17 @@ namespace StereoKit
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
 		/// </param>
-		/// <returns>Always returns a valid Model created from the file, check
-		/// the AssetState to see if a failure occurred.</returns>
+		/// <returns>A Model, or null if the file extension isn't recognized.
+		/// Otherwise, check AssetState to see if a failure occurred.</returns>
 		public static Model FromFile(string file, Shader shader, int loadPriority)
 			=> FromFile(file, shader, TexData.None, loadPriority);
 
 		/// <summary>Loads a list of mesh and material subsets from a .obj,
-		/// .stl, .ply (ASCII), .gltf, .glb, or .svg file stored in memory. Note
-		/// that this function won't work well on files that reference other
-		/// files, such as .gltf files with references in them.</summary>
+		/// .stl, .ply (ASCII or binary little-endian), .gltf, .glb, or .svg
+		/// file stored in memory. Note that this function won't work well on
+		/// files that reference other files, such as .gltf files with
+		/// references in them. Like `Model.FromFile`, glTF data is rotated
+		/// 180 degrees around Y so it faces StereoKit's forward.</summary>
 		/// <param name="filename">StereoKit still uses the filename of the
 		/// data for format discovery, but not asset Id creation. If you 
 		/// don't have a real filename for the data, just pass in an
@@ -450,8 +488,8 @@ namespace StereoKit
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
 		/// </param>
-		/// <returns>Always returns a valid Model created from the file, check
-		/// the AssetState to see if a failure occurred.</returns>
+		/// <returns>A Model, or null if the file extension isn't recognized.
+		/// Otherwise, check AssetState to see if a failure occurred.</returns>
 		public static Model FromMemory(string filename, in byte[] data, Shader shader = null, TexData texFlags = TexData.None, int loadPriority = 10)
 		{
 			IntPtr final = shader == null ? IntPtr.Zero : shader._inst;
@@ -460,8 +498,10 @@ namespace StereoKit
 		}
 
 		/// <summary>Loads a list of mesh and material subsets from a .obj,
-		/// .stl, .ply (ASCII), .gltf, .glb, or .svg file stored in memory.
-		/// Textures use the default compression.</summary>
+		/// .stl, .ply (ASCII or binary little-endian), .gltf, .glb, or .svg
+		/// file stored in memory. Textures use the default compression. Like
+		/// `Model.FromFile`, glTF data is rotated 180 degrees around Y so it
+		/// faces StereoKit's forward.</summary>
 		/// <param name="filename">StereoKit still uses the filename of the
 		/// data for format discovery, but not asset Id creation. If you
 		/// don't have a real filename for the data, just pass in an
@@ -474,8 +514,8 @@ namespace StereoKit
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
 		/// </param>
-		/// <returns>Always returns a valid Model created from the file, check
-		/// the AssetState to see if a failure occurred.</returns>
+		/// <returns>A Model, or null if the file extension isn't recognized.
+		/// Otherwise, check AssetState to see if a failure occurred.</returns>
 		public static Model FromMemory(string filename, in byte[] data, Shader shader, int loadPriority)
 			=> FromMemory(filename, data, shader, TexData.None, loadPriority);
 
@@ -622,8 +662,9 @@ namespace StereoKit
 		/// <summary>Set a Key/Value pair associated with this ModelNode. This
 		/// is auto-populated from the GLTF extras, and you can also add your
 		/// own items here as well.</summary>
-		/// <param name="key">The dictionary key to look up.</param>
-		/// <param name="value"></param>
+		/// <param name="key">The dictionary key to set.</param>
+		/// <param name="value">The text to store under that key, this
+		/// replaces any existing value.</param>
 		public void SetInfo(string key, string value)
 			=> NativeAPI.model_node_info_set(_model._inst, _nodeId, key, value);
 
@@ -677,16 +718,15 @@ namespace StereoKit
 		/// <param name="localTransform">A Matrix describing this node's
 		/// transform in local space relative to the currently selected node.
 		/// </param>
-		/// <param name="mesh">The Mesh to attach to this Node's visual, if
-		/// this is null, then material must also be null.</param>
+		/// <param name="mesh">The Mesh to attach to this Node's visual. If
+		/// both this and material are null, the node has no visual.</param>
 		/// <param name="material">The Material to attach to this Node's
-		/// visual, if this is null, then mesh must also be null.</param>
+		/// visual. If both this and mesh are null, the node has no visual.
+		/// </param>
 		/// <param name="solid">A flag that indicates the Mesh for this node
 		/// will be used in ray intersection tests. This flag is ignored if no
 		/// Mesh is attached.</param>
-		/// <returns>This returns the newly added ModelNode, or if there's an
-		/// issue with mesh and material being inconsistently null, then this
-		/// result will also be null.</returns>
+		/// <returns>The newly added ModelNode.</returns>
 		public ModelNode AddChild(string name, Matrix localTransform, Mesh mesh = null, Material material = null, bool solid = true)
 		{
 			return new ModelNode(
@@ -820,7 +860,8 @@ namespace StereoKit
 		/// </summary>
 		public int Count => NativeAPI.model_node_count(_model._inst);
 		/// <summary>Allows you to retrieve a node from this collection via its
-		/// index.</summary>
+		/// index. This doesn't wait for the Model to load or check the range,
+		/// so read Count first.</summary>
 		/// <param name="index">This should be in the range of [0, Count).</param>
 		/// <returns>A ModelNode for the given index.</returns>
 		public ModelNode this[int index] => new ModelNode(_model, NativeAPI.model_node_index(_model._inst, index));
@@ -870,16 +911,15 @@ namespace StereoKit
 		/// provided, it will be auto named to "node"+index.</param>
 		/// <param name="modelTransform">A Matrix describing this node's
 		/// transform in Model space.</param>
-		/// <param name="mesh">The Mesh to attach to this Node's visual, if
-		/// this is null, then material must also be null.</param>
+		/// <param name="mesh">The Mesh to attach to this Node's visual. If
+		/// both this and material are null, the node has no visual.</param>
 		/// <param name="material">The Material to attach to this Node's
-		/// visual, if this is null, then mesh must also be null.</param>
+		/// visual. If both this and mesh are null, the node has no visual.
+		/// </param>
 		/// <param name="solid">A flag that indicates the Mesh for this node
 		/// will be used in ray intersection tests. This flag is ignored if no
 		/// Mesh is attached.</param>
-		/// <returns>This returns the newly added ModelNode, or if there's an
-		/// issue with mesh and material being inconsistently null, then this
-		/// result will also be null.</returns>
+		/// <returns>The newly added ModelNode.</returns>
 		public ModelNode Add(string name, Matrix modelTransform, Mesh mesh = null, Material material = null, bool solid = true)
 		{
 			return new ModelNode(_model,
@@ -972,10 +1012,11 @@ namespace StereoKit
 		/// model. This will block until the Model has fully finished
 		/// loading.</summary>
 		public int Count => NativeAPI.model_anim_count(_model._inst);
-		/// <summary>Allows you to retrieve a node from this collection via its
-		/// index.</summary>
+		/// <summary>Allows you to retrieve an animation from this collection
+		/// via its index. This doesn't wait for the Model to load or check
+		/// the range, so read Count first.</summary>
 		/// <param name="index">This should be in the range of [0, Count).</param>
-		/// <returns>A ModelNode for the given index.</returns>
+		/// <returns>An Anim for the given index.</returns>
 		public Anim this[int index] => new Anim(_model, index);
 
 		internal ModelAnimCollection(Model model) { _model = model; }

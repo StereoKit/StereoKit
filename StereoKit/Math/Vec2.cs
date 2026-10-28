@@ -158,7 +158,7 @@ namespace StereoKit
 		/// vectors are Unit vectors (magnitude/length of 1), then the result
 		/// will be 1 if the vectors are the same, -1 if they're opposite, 
 		/// and a gradient in-between with 0 being perpendicular. See 
-		/// [Freya Holmer's excellent visualization](https://twitter.com/FreyaHolmer/status/1200807790580768768)
+		/// [Freya Holmer's excellent visualization](https://www.youtube.com/watch?v=2PrSUK1VrKA)
 		/// of this concept</summary>
 		/// <param name="a">First vector.</param>
 		/// <param name="b">Second vector.</param>

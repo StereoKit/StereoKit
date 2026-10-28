@@ -96,8 +96,17 @@ namespace StereoKit
 		} }
 
 		/// <summary>Set a shader parameter by name! The name must match
-		/// a variable in the HLSL compute shader exactly, and if no
-		/// match is found, nothing happens. Same as Material!</summary>
+		/// a variable in the HLSL compute shader exactly, and if no match is
+		/// found, nothing is set and a warning is logged. Same as Material!
+		///
+		/// If the shader declares a specialization constant with this name,
+		/// this sets that instead. That rebuilds the shader's pipeline, so
+		/// avoid changing it every dispatch, and only a shader's first 4
+		/// spec constants can be set this way.</summary>
+		/// <param name="name">Name of the parameter in HLSL, must match
+		/// exactly! Names longer than 31 characters get cut off by the
+		/// shader compiler, so they can't be found.</param>
+		/// <param name="value">New value for the parameter.</param>
 		public void SetFloat(string name, float value)
 			=> NativeAPI.compute_set_float(_inst, name, value);
 		/// <inheritdoc cref="SetFloat"/>
@@ -106,19 +115,31 @@ namespace StereoKit
 		/// <inheritdoc cref="SetFloat"/>
 		public void SetUInt(string name, uint value)
 			=> NativeAPI.compute_set_uint(_inst, name, value);
-		/// <inheritdoc cref="SetFloat"/>
+		/// <summary>Set a shader parameter by name! The name must match
+		/// a variable in the HLSL compute shader exactly, and if no match is
+		/// found, nothing is set and a warning is logged. Same as Material!
+		/// </summary>
+		/// <param name="name">Name of the parameter in HLSL, must match
+		/// exactly! Names longer than 31 characters get cut off by the
+		/// shader compiler, so they can't be found.</param>
+		/// <param name="value">New value for the parameter.</param>
 		public void SetVector(string name, Vec2 value)
 			=> NativeAPI.compute_set_vector2(_inst, name, value);
-		/// <inheritdoc cref="SetFloat"/>
+		/// <inheritdoc cref="SetVector(string, Vec2)"/>
 		public void SetVector(string name, Vec3 value)
 			=> NativeAPI.compute_set_vector3(_inst, name, value);
-		/// <inheritdoc cref="SetFloat"/>
+		/// <inheritdoc cref="SetVector(string, Vec2)"/>
 		public void SetVector(string name, Vec4 value)
 			=> NativeAPI.compute_set_vector4(_inst, name, value);
 		/// <summary>Set a color parameter by name! Color is converted
 		/// from gamma to linear space, so what the shader receives will
 		/// be in linear. If you're working in linear already, use
 		/// SetVector with a Vec4 instead!</summary>
+		/// <param name="name">Name of the parameter in HLSL, must match
+		/// exactly! Names longer than 31 characters get cut off by the
+		/// shader compiler, so they can't be found.</param>
+		/// <param name="colorGamma">The gamma space color for the shader
+		/// to use.</param>
 		public void SetColor(string name, Color colorGamma)
 			=> NativeAPI.compute_set_color(_inst, name, colorGamma);
 		/// <inheritdoc cref="SetColor(string, Color)"/>
@@ -127,13 +148,16 @@ namespace StereoKit
 		/// <inheritdoc cref="SetFloat"/>
 		public void SetBool(string name, bool value)
 			=> NativeAPI.compute_set_bool(_inst, name, value);
-		/// <inheritdoc cref="SetFloat"/>
+		/// <inheritdoc cref="SetVector(string, Vec2)"/>
 		public void SetMatrix(string name, Matrix value)
 			=> NativeAPI.compute_set_matrix(_inst, name, value);
 
 		/// <summary>Gets the value of a shader parameter by name! If
-		/// the name isn't found, you'll get a default value back.
-		/// </summary>
+		/// the name isn't found, you'll get a default value back. If the
+		/// shader declares a specialization constant with this name, this
+		/// returns that constant's current value.</summary>
+		/// <param name="name">Name of the parameter in HLSL.</param>
+		/// <returns>The parameter's value, or 0 if it isn't found.</returns>
 		public float GetFloat(string name)
 			=> NativeAPI.compute_get_float(_inst, name);
 		/// <inheritdoc cref="GetFloat"/>
@@ -142,24 +166,37 @@ namespace StereoKit
 		/// <inheritdoc cref="GetFloat"/>
 		public uint GetUInt(string name)
 			=> NativeAPI.compute_get_uint(_inst, name);
-		/// <inheritdoc cref="GetFloat"/>
+		/// <summary>Gets the value of a shader parameter by name! If
+		/// the name isn't found, you'll get a default value back.</summary>
+		/// <param name="name">Name of the parameter in HLSL.</param>
+		/// <returns>The parameter's value, or zero if it isn't found.
+		/// </returns>
 		public Vec2 GetVector2(string name)
 			=> NativeAPI.compute_get_vector2(_inst, name);
-		/// <inheritdoc cref="GetFloat"/>
+		/// <inheritdoc cref="GetVector2"/>
 		public Vec3 GetVector3(string name)
 			=> NativeAPI.compute_get_vector3(_inst, name);
-		/// <inheritdoc cref="GetFloat"/>
+		/// <inheritdoc cref="GetVector2"/>
 		public Vec4 GetVector4(string name)
 			=> NativeAPI.compute_get_vector4(_inst, name);
 		/// <inheritdoc cref="GetFloat"/>
+		/// <returns>The parameter's value, or false if it isn't found.
+		/// </returns>
 		public bool GetBool(string name)
 			=> NativeAPI.compute_get_bool(_inst, name);
 		/// <summary>Gets a color parameter by name! Note that SetColor
 		/// converts gamma to linear, so this returns the _linear_ value
 		/// the shader is actually using.</summary>
+		/// <param name="name">Name of the parameter in HLSL.</param>
+		/// <returns>The parameter's linear value, or white if it isn't
+		/// found.</returns>
 		public Color GetColor(string name)
 			=> NativeAPI.compute_get_color(_inst, name);
-		/// <inheritdoc cref="GetFloat"/>
+		/// <summary>Gets the value of a shader parameter by name! If
+		/// the name isn't found, you'll get a default value back.</summary>
+		/// <param name="name">Name of the parameter in HLSL.</param>
+		/// <returns>The parameter's value, or Matrix.Identity if it isn't
+		/// found.</returns>
 		public Matrix GetMatrix(string name)
 			=> NativeAPI.compute_get_matrix(_inst, name);
 
@@ -206,24 +243,19 @@ namespace StereoKit
 			=> NativeAPI.compute_set_constant(_inst, name, buffer?._inst ?? IntPtr.Zero);
 
 		/// <summary>Queue this compute dispatch into the render pipeline.
-		/// It will run during the next frame's render setup phase, in
-		/// source order with other queued render actions
-		/// (Renderer.RenderTo, Renderer.SetGlobal*). This is the
-		/// recommended path for compute work that participates in the
-		/// frame's rendering pipeline (e.g. populating a texture that a
-		/// later RenderTo or the main pass will sample), since
-		/// sk_renderer can manage the necessary GPU barriers between
-		/// queued items.
+		/// Bindings and parameters are read when the dispatch runs, not when
+		/// you call this! It runs when this frame renders, in order with
+		/// other queued render actions like `Renderer.RenderTo` and
+		/// `Renderer.SetGlobalTexture`. This is the recommended path for
+		/// compute work that feeds the frame's rendering, like filling a
+		/// texture that a later RenderTo or the main pass will sample, since
+		/// sk_renderer can manage the GPU barriers between queued items.
 		///
-		/// IMPORTANT: bindings (textures, buffers, constants, scalar
-		/// parameters) are NOT snapshotted when Dispatch is called —
-		/// they are read at execute time, which happens later in the
-		/// frame. If you change a binding between two queued Dispatch
-		/// calls on the same Compute, both dispatches will see the
-		/// final binding state, not the state at their respective
-		/// Dispatch times. To dispatch the same Compute with different
-		/// bindings, either issue each Dispatch with DispatchNow, or
-		/// use a separate Compute instance per binding set.
+		/// Since bindings (textures, buffers, constants, and scalar
+		/// parameters) are read later in the frame, two queued Dispatch
+		/// calls on the same Compute will both see its final state. To
+		/// dispatch the same Compute with different bindings, use
+		/// DispatchNow, or a separate Compute for each set of bindings.
 		///
 		/// The parameters are the number of thread _groups_, not
 		/// individual threads. Total thread count = groupCount *
@@ -236,13 +268,20 @@ namespace StereoKit
 		public void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)
 			=> NativeAPI.compute_dispatch(_inst, groupCountX, groupCountY, groupCountZ);
 
-		/// <summary>Run this compute dispatch synchronously, right now,
-		/// on the calling thread. Use this for ad-hoc work that doesn't
-		/// belong in the per-frame render pipeline (debugging, one-shot
-		/// tasks, immediate readbacks). For compute work that feeds into
-		/// later render passes within the same frame, prefer Dispatch,
-		/// which queues into the pipeline and lets sk_renderer handle
-		/// ordering and barriers automatically.</summary>
+		/// <summary>Records this compute dispatch right away, using the
+		/// current bindings. This does _not_ wait for the GPU! During a
+		/// frame, the work is submitted along with the rest of the frame
+		/// when it renders, and outside a frame it's submitted immediately.
+		/// Either way the results show up some time later, so a
+		/// `ComputeBuffer.GetData` right after this reads the old contents.
+		/// Wait a frame or two before reading back, or wait on
+		/// `Renderer.GPUFuture()` once the work has been submitted.
+		///
+		/// Use this for ad-hoc work that doesn't belong in the per-frame
+		/// render pipeline, like debugging or one-shot tasks. For compute
+		/// work that feeds into later render passes within the same frame,
+		/// prefer Dispatch, which queues into the pipeline and lets
+		/// sk_renderer handle ordering and barriers automatically.</summary>
 		/// <param name="groupCountX">Thread groups in X.</param>
 		/// <param name="groupCountY">Thread groups in Y.</param>
 		/// <param name="groupCountZ">Thread groups in Z.</param>

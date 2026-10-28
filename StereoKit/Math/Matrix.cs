@@ -231,7 +231,10 @@ namespace StereoKit
 		public static Matrix R(Quat rotation)
 			=> Matrix4x4.CreateFromQuaternion(rotation.q);
 		/// <summary>Create a rotation matrix from pitch, yaw, and roll 
-		/// information. Units are in degrees.</summary>
+		/// information. Units are in degrees. Roll is applied first, then
+		/// pitch, then yaw, and a positive angle rotates counter-clockwise
+		/// when looking down that axis toward the origin (right-handed).
+		/// </summary>
 		/// <param name="pitchXDeg">Pitch, or rotation around the X axis, in
 		/// degrees.</param>
 		/// <param name="yawYDeg">Yaw, or rotation around the Y axis, in 
@@ -243,7 +246,10 @@ namespace StereoKit
 		public static Matrix R(float pitchXDeg, float yawYDeg, float rollZDeg) 
 			=> Matrix4x4.CreateFromYawPitchRoll(yawYDeg*Units.deg2rad, pitchXDeg*Units.deg2rad, rollZDeg*Units.deg2rad);
 		/// <summary>Create a rotation matrix from pitch, yaw, and roll 
-		/// information. Units are in degrees.</summary>
+		/// information. Units are in degrees. Roll is applied first, then
+		/// pitch, then yaw, and a positive angle rotates counter-clockwise
+		/// when looking down that axis toward the origin (right-handed).
+		/// </summary>
 		/// <param name="pitchYawRollDeg">Pitch (x-axis), yaw (y-axis), and 
 		/// roll (z-axis) stored as x, y and z respectively in this Vec3.
 		/// Units are in degrees.</param>
@@ -263,7 +269,12 @@ namespace StereoKit
 		/// <summary>Creates a scaling Matrix, where scale can be different
 		/// on each axis (non-uniform).</summary>
 		/// <param name="x">How much larger or smaller this transform makes
-		/// things. 1 is a good default, as 0 will shrink it to nothing!</param>
+		/// things on the X axis. 1 is a good default, as 0 will shrink it to
+		/// nothing!</param>
+		/// <param name="y">How much larger or smaller this transform makes
+		/// things on the Y axis. 1 is a good default.</param>
+		/// <param name="z">How much larger or smaller this transform makes
+		/// things on the Z axis. 1 is a good default.</param>
 		/// <returns>A non-uniform scaling matrix.</returns>
 		public static Matrix S(float x, float y, float z)
 			=> Matrix4x4.CreateScale(x, y, z);
@@ -465,19 +476,25 @@ namespace StereoKit
 		public static Matrix Perspective(float fovDegrees, float aspectRatio, float nearClip, float farClip)
 			=> Matrix4x4.CreatePerspectiveFieldOfView(fovDegrees*Units.deg2rad, aspectRatio, nearClip, farClip);
 
-		/// <summary>A transformation that describes one position looking at
-		/// another point. This is particularly useful for describing camera
-		/// transforms!</summary>
+		/// <summary>Creates a _view_ matrix for a camera at `from` looking at
+		/// `at`, which takes points from world space into the camera's
+		/// space. That's the inverse of an object transform, so to place an
+		/// object looking at something, use `Pose.LookAt` or `Quat.LookAt`
+		/// instead.</summary>
 		/// <param name="from">The location the transform is looking from, or
-		/// the position of the 'camera'.</param>
+		/// the position of the 'camera', in world space.</param>
 		/// <param name="at">The location the transform is looking towards, or
-		/// the subject of the 'camera'.</param>
-		/// <returns>A common camera-like transform matrix.</returns>
+		/// the subject of the 'camera', in world space.</param>
+		/// <returns>A world to camera view matrix.</returns>
 		public static Matrix LookAt(Vec3 from, Vec3 at)
 			=> Matrix4x4.CreateLookAt(from, at, Vec3.Up);
 
 		/// <inheritdoc cref="LookAt(Vec3, Vec3)"/>
-		/// <param name="up">This controlls the roll value of the lookat
+		/// <param name="from">The location the transform is looking from, or
+		/// the position of the 'camera', in world space.</param>
+		/// <param name="at">The location the transform is looking towards, or
+		/// the subject of the 'camera', in world space.</param>
+		/// <param name="up">This controls the roll value of the lookat
 		/// transform, this would be the direction the top of the camera is
 		/// facing. In most cases, this is just Vec3.Up.</param>
 		public static Matrix LookAt(Vec3 from, Vec3 at, Vec3 up)
@@ -485,7 +502,9 @@ namespace StereoKit
 
 		/// <summary>This creates a matrix used for projecting 3D geometry
 		/// onto a 2D surface for rasterization. With the known camera 
-		/// intrinsics, you can replicate its perspective!</summary>
+		/// intrinsics, you can replicate its perspective! This assumes the
+		/// optical axis passes through the center of the image, see the
+		/// `principalPointPx` overload if it doesn't.</summary>
 		/// <param name="imageResolution">The resolution of the image. This
 		/// should be the image's width and height in pixels.</param>
 		/// <param name="focalLengthPx">The focal length of camera in pixels,
@@ -498,13 +517,6 @@ namespace StereoKit
 		/// should not be too far away, or you'll see bad z-fighting 
 		/// artifacts.</param>
 		/// <returns>The final perspective matrix.</returns>
-		/// <remarks>Think of the optical axis as an imaginary line that passes through
-		/// the camera lens. In front of the camera lens, there's an image plane, 
-		/// perpendicular to the optical axis, where the image of the scene being 
-		/// captured is formed. Its distance is equal to the focal length of the camera 
-		/// from the center of the lens. Here, we find the ratio between the size of 
-		/// the image plane and distance from the camera in one unit distance and multiply 
-		/// it by the near clip distance to find a near plane that is parallel.</remarks>
 		public static Matrix Perspective(Vec2 imageResolution, Vec2 focalLengthPx, float nearClip, float farClip)
 		{
 			Vec2 nearPlaneDimensions = imageResolution / focalLengthPx * nearClip;
@@ -513,7 +525,10 @@ namespace StereoKit
 		
 		/// <summary>This creates a matrix used for projecting 3D geometry
 		/// onto a 2D surface for rasterization. With the known camera 
-		/// intrinsics, you can replicate its perspective!</summary>
+		/// intrinsics, you can replicate its perspective! The principal
+		/// point is where the optical axis hits the image. It's usually near
+		/// the center, but lens misalignment or manufacturing can offset it.
+		/// </summary>
 		/// <param name="imageResolution">The resolution of the image. This
 		/// should be the image's width and height in pixels.</param>
 		/// <param name="focalLengthPx">The focal length of the camera in pixels,
@@ -528,16 +543,6 @@ namespace StereoKit
 		/// should not be too far away, or you'll see bad z-fighting 
 		/// artifacts.</param>
 		/// <returns>The final perspective matrix.</returns>
-		/// <remarks>The principal point is usually close to the center of the image
-		/// but there may be an offset due to various factors, like lens misalignment
-		/// or manufacturing imperfections. Think of the optical axis as an imaginary line
-		/// that passes through the camera lens. In front of the camera lens, there's an 
-		/// image plane, perpendicular to the optical axis, where the image of the scene 
-		/// being captured is formed. Its distance is equal to the focal length of the
-		/// camera from the center of the lens. The principal point is the point on the 
-		/// image plane where the optical axis intersects it, which may be offset from
-		/// the center of the image. Here, we calculate the left, right, bottom, and top
-		/// values of the view frustum from the principal point on the near plane.</remarks>
 		public static Matrix Perspective(Vec2 imageResolution, Vec2 focalLengthPx, Vec2 principalPointPx, float nearClip, float farClip)
 		{
 			float l = nearClip / focalLengthPx.x * -principalPointPx.x;

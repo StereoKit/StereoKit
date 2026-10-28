@@ -11,12 +11,20 @@ namespace StereoKit
 	/// may need a permission first, so `Running` tells you which ones have
 	/// actually started. Marker settings like `SetMarkerSize` and
 	/// `ArUcoDictionary` are best set before requesting, since changing
-	/// them restarts that capability's tracking.</summary>
+	/// them restarts that capability's tracking.
+	///
+	/// All of this is built on OpenXR's spatial entity extensions
+	/// (XR_EXT_spatial_entity and friends). Without them, including in the
+	/// Simulator, Window and Offscreen app modes, `Capabilities` stays None
+	/// and requests are remembered but never run. This isn't an error, so
+	/// your app can request what it wants everywhere and just check
+	/// `Running`.</summary>
 	public static class Spatial
 	{
 		/// <summary>The spatial capabilities the current device supports!
 		/// This is None until an XR session with spatial entity support has
-		/// initialized.</summary>
+		/// initialized, and always None in the Simulator, Window and
+		/// Offscreen app modes.</summary>
 		public static SpatialCapability Capabilities => NativeAPI.spatial_capabilities();
 		/// <summary>The capabilities that have been requested, via `Request`
 		/// or by StereoKit systems like `Anchor`, minus any you've turned off

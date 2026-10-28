@@ -8,9 +8,9 @@
 /// 
 /// StereoKit uses a hands first approach to user input! Even when hand-sensors
 /// aren't available, hand data is simulated instead using existing devices!
-/// For example, Windows Mixed Reality controllers will blend between pre-recorded
-/// hand poses based on button presses, as will mice. This way, fully articulated 
-/// hand data is always present for you to work with!
+/// For example, controllers will blend between pre-recorded hand poses based
+/// on button presses, as will mice. This way, fully articulated hand data is
+/// always present for you to work with!
 /// 
 /// :End:
 
@@ -52,8 +52,8 @@ class DemoHands : ITest
 		/// instead!
 		/// 
 		/// If that's too granular for you, there's easy ways to check for pinching and 
-		/// gripping! Pinched will tell you if a pinch is currently happening, JustPinched
-		/// will tell you if it just started being pinched this frame, and JustUnpinched will
+		/// gripping! `IsPinched` will tell you if a pinch is currently happening, `IsJustPinched`
+		/// will tell you if it just started being pinched this frame, and `IsJustUnpinched` will
 		/// tell you if the pinch just stopped this frame!
 		if (hand.IsPinched) { }
 		if (hand.IsJustPinched) { }
@@ -62,17 +62,17 @@ class DemoHands : ITest
 		if (hand.IsGripped) { }
 		if (hand.IsJustGripped) { }
 		if (hand.IsJustUngripped) { }
-		/// These are all convenience functions wrapping the `hand.pinchState` bit-flag, so you
-		/// can also use that directly if you want to do some bit-flag wizardry!
+		/// These are all convenience properties wrapping the `hand.pinch` and `hand.grip`
+		/// bit-flags, so you can also use those directly if you want to do some bit-flag wizardry!
 		/// :End:
 
 		/// :CodeSample: HandMenuRadial HandRadialLayer HandMenuItem
 		/// ### Basic layered hand menu
 		/// 
-		/// The HandMenuRadial is an `IStepper`, so it should be registered with 
-		/// `StereoKitApp.AddStepper` so it can run by itself! It's recommended to
-		/// keep track of it anyway, so you can remove it when you're done with it
-		/// via `StereoKitApp.RemoveStepper`
+		/// The HandMenuRadial is an `IStepper`, so it should be registered with
+		/// `SK.AddStepper` so it can run by itself! It's recommended to keep
+		/// track of it anyway, so you can remove it when you're done with it
+		/// via `SK.RemoveStepper`.
 		/// 
 		/// The constructor uses a params style argument list that makes it easy and
 		/// clean to provide lists of items! This means you can assemble the whole
@@ -82,7 +82,7 @@ class DemoHands : ITest
 			new HandRadialLayer("Root",
 				new HandMenuItem("File",   null, null, "File"),
 				new HandMenuItem("Search", null, null, "Edit"),
-				new HandMenuItem("About",  Sprite.FromFile("search.png"), () => Log.Info(SK.VersionName)),
+				new HandMenuItem("About",  Sprite.ArrowUp, () => Log.Info(SK.VersionName)),
 				new HandMenuItem("Cancel", null, null)),
 			new HandRadialLayer("File", 
 				new HandMenuItem("New",    null, () => Log.Info("New")),
@@ -381,8 +381,8 @@ class DemoHands : ITest
 	/// :CodeDoc: Guides Using Hands
 	/// ## Interactors
 	/// 
-	/// StereoKit's interactions are driven by Interactors - capsules of
-	/// input that can come from hands, controllers, the mouse, and more!
+	/// StereoKit's interactions are driven by Interactors, which are capsules
+	/// of input that can come from hands, controllers, the mouse, and more!
 	/// You can enumerate every Interactor with `Interactor.All` and filter
 	/// them using `Interactor.Source`, which makes it a great way to find
 	/// input rays like the hand's aim ray here.

@@ -11,12 +11,17 @@
 /// docs map 1:1 with the C code, so this is still the best reference, but the
 /// C API is really **only recommended to more advanced developers**.
 /// 
+/// The C API is versioned separately from the C# API, but it gets the same
+/// promise: code that compiles against 1.0 will keep compiling against any
+/// 1.x release. You may need to recompile when you update, since struct
+/// layouts and enum values can change between minor versions.
+/// 
 /// ## Native Template
 /// 
 /// The recommended way to get started with developing native StereoKit
 /// applications is via the [CMake Template](https://github.com/StereoKit/StereoKit.Templates.Native/tree/sk_preview).
 /// Please see the template repository for up-to-date details and instructions!
-/// This template is excellent for Linux and Windows development, and can be
+/// This template builds for Windows, Linux, macOS, and Android, and can be
 /// fairly straightforward to use from VS Code.
 /// 
 /// ## Sample Code
@@ -33,9 +38,7 @@
 /// ## Other Languages
 /// 
 /// Since StereoKit is a C API, it's pretty easy to bind to other languages!
-/// While there are no official bindings other than C#, there are some partial
-/// examples for [Zig](https://github.com/StereoKit/StereoKit/tree/master/Examples/StereoKitZig)
-/// and [V](https://github.com/StereoKit/StereoKit/tree/master/Examples/StereoKitV),
-/// as well as a community driven effort to bind with [rust](https://github.com/mvvvv/StereoKit-rust)!
+/// While there are no official bindings other than C#, there is a community
+/// driven effort to bind with [Rust](https://github.com/mvvvv/StereoKit-rust)!
 /// 
 /// :End:

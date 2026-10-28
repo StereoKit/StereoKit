@@ -5,8 +5,8 @@ namespace StereoKit
 {
 	/// <summary>Optional settings for rendering a camera viewpoint to a
 	/// rendertarget, used by Renderer.RenderTo and RenderList.DrawNow. This
-	/// is a plain struct where zero means 'default' - a `default` or `new`
-	/// RenderSettings gives you: all layers, the default material variant,
+	/// is a plain struct where zero means 'default', so a `default` or `new`
+	/// RenderSettings gives you all layers, the default material variant,
 	/// clear everything to transparent black, a full-target viewport, and no
 	/// post-processing.</summary>
 	public struct RenderSettings
@@ -38,10 +38,11 @@ namespace StereoKit
 		/// entire texture.</summary>
 		public Rect        viewport;
 		/// <summary>An optional list of post-process Materials for this
-		/// pass, applied in array order. These are tile-friendly subpass
-		/// effects, see Renderer.SetPostProcess for the shader
-		/// requirements. Null is fine here, and means no
-		/// post-processing.</summary>
+		/// pass, applied in array order, at most 2. These are tile-friendly
+		/// subpass effects, see Renderer.SetPostProcess for the shader
+		/// requirements. Null is fine here, and means no post-processing.
+		/// This replaces the main display's chain for this pass, rather
+		/// than adding to it.</summary>
 		public Material[]  postProcess;
 
 		/// <summary>Marshals to the native render_settings_t. When a

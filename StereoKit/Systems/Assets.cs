@@ -13,33 +13,47 @@ namespace StereoKit
 			public AssetOnLoadCallback callback;
 		}
 
-		/// <summary>This is the index of the current asset loading task. Note
-		/// that to load one asset, multiple tasks are generated.</summary>
+		/// <summary>The number of asset loading tasks that have finished since
+		/// StereoKit started. Together with `TotalTasks`, this makes a handy
+		/// progress bar, where progress is
+		/// `(CurrentTask - startCount) / (TotalTasks - startCount)` from a
+		/// `startCount` you grab when loading begins. Most assets load as a
+		/// single task, though some (like a Model's textures) add more.
+		/// </summary>
 		public static int CurrentTask => NativeAPI.assets_current_task();
 
 		/// <summary>This is the total number of tasks that have been added to
-		/// the loading system, including all completed and pending tasks. Note
-		/// that to load one asset, multiple tasks are generated.</summary>
+		/// the loading system since StereoKit started, including all completed
+		/// and pending tasks. See `CurrentTask` for using this as a progress
+		/// bar.</summary>
 		public static int TotalTasks => NativeAPI.assets_total_tasks();
 
 		/// <summary>StereoKit processes tasks in order of priority. This
-		/// returns the priority of the current task, and can be used to wait
-		/// until all tasks within a certain priority range have been
-		/// completed.</summary>
+		/// returns the priority of the most urgent task still waiting, or
+		/// int.MaxValue when nothing is queued. It can be used to wait until
+		/// all tasks within a certain priority range have been completed.
+		/// </summary>
 		public static int CurrentTaskPriority => NativeAPI.assets_current_task_priority();
 
 		/// <summary>This will block the execution of the application until
-		/// all asset tasks below the priority value have completed loading.
-		/// To block until all assets are loaded, pass in int.MaxValue for the
-		/// priority.</summary>
-		/// <param name="priority">Block the app until this priority level is
-		/// complete.</param>
+		/// all asset tasks at or below the priority value have completed
+		/// loading. To block until all assets are loaded, pass in
+		/// int.MaxValue for the priority. This keeps stepping the asset
+		/// system while it waits, so `OnLoaded` callbacks fire from inside
+		/// this call. Calling it from an asset loading thread logs an error
+		/// and returns right away.</summary>
+		/// <param name="priority">Block the app until this priority level,
+		/// and every more urgent (lower) one, is complete.</param>
 		public static void BlockForPriority(int priority) => NativeAPI.assets_block_for_priority(priority);
 
 		/// <summary>This will block execution until the given asset reaches
 		/// the specified loading state. If the asset has already reached or
 		/// passed that state, this returns immediately. If the asset is in
-		/// an error state, this also returns immediately.</summary>
+		/// an error state, this also returns immediately. This keeps
+		/// stepping the asset system while it waits, so `OnLoaded` callbacks
+		/// can fire from inside this call. MaterialBuffer and ComputeBuffer
+		/// are ignored, and calling this from an asset loading thread logs an
+		/// error and returns right away.</summary>
 		/// <param name="asset">The asset to wait on.</param>
 		/// <param name="state">The state to wait for, such as
 		/// AssetState.Loaded or AssetState.LoadedMeta.</param>

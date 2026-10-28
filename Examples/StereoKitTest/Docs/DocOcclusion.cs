@@ -6,7 +6,7 @@ class DocOcclusion : ITest
 	/// ### Basic World Occlusion
 	///
 	/// A simple example of turning on occlusion. The method you use depends
-	/// on what the device supports — check `World.OcclusionCapabilities` to
+	/// on what the device supports, so check `World.OcclusionCapabilities` to
 	/// see what's available. For example, HoloLens supports
 	/// `OcclusionCaps.Mesh`, while Quest supports `OcclusionCaps.Depth`.
 	OcclusionCaps prevOcclusion;

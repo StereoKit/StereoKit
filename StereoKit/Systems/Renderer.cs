@@ -97,7 +97,9 @@ namespace StereoKit
 		/// <summary>Is the skybox backdrop drawn? On by default on Opaque
 		/// displays, and never drawn on transparent displays, where the real
 		/// world is the backdrop. This only affects the visual, leaving
-		/// scene lighting from `Lighting` untouched.</summary>
+		/// scene lighting from `Lighting` untouched. The skybox draws on
+		/// `RenderLayer.Vfx`, so a layer filter without Vfx hides it too.
+		/// </summary>
 		public static bool SkyboxVisible
 		{
 			get => NativeAPI.render_get_skybox_visible();
@@ -123,17 +125,20 @@ namespace StereoKit
 		}
 
 		/// <summary>This sets the size of the surface StereoKit renders to, as
-		/// a multiple of the display's own resolution. In XR that's a multiple
-		/// of OpenXR's recommended size, and in a window it's a multiple of the
-		/// window's size, where the result is stretched back over the window at
-		/// present. Note that the final resolution may also be clamped or
-		/// quantized. Values above 1 have no effect in the Simulator and Window
-		/// app modes, since a window is already at the display's real
-		/// resolution. This property still reports what you set, so an app
-		/// that also runs in XR keeps its setting. If known in advance, set
-		/// this via SKSettings in initialization. This is a _very_ costly
-		/// change to make, since it reallocates the render surface. Consider if
-		/// ViewportScaling will work for you instead, and prefer that.</summary>
+		/// a multiple of the display's own resolution. This is a _very_ costly
+		/// change to make, since it reallocates the render surface, so
+		/// consider if `ViewportScaling` will work for you instead, and prefer
+		/// that! If known in advance, set this via SKSettings in
+		/// initialization. Defaults to 1, and values set here are clamped to
+		/// the 0.2-2 range.
+		///
+		/// In XR that's a multiple of OpenXR's recommended size, and in a
+		/// window it's a multiple of the window's size, where the result is
+		/// stretched back over the window at present. The final resolution may
+		/// also be clamped or quantized. Values above 1 have no effect in the
+		/// Simulator and Window app modes, since a window is already at the
+		/// display's real resolution. This property still reports what you
+		/// set, so an app that also runs in XR keeps its setting.</summary>
 		public static float Scaling {
 			get => NativeAPI.render_get_scaling();
 			set => NativeAPI.render_set_scaling(value);
@@ -153,18 +158,19 @@ namespace StereoKit
 		}
 
 		/// <summary>Allows you to set the multisample (MSAA) level of the
-		/// render surface. Valid values are 1, 2, 4, and 8, though this is
-		/// clamped to what the GPU actually supports. Note that while this
-		/// can greatly smooth out edges, it also increases RAM usage and
-		/// fill rate. How much it costs depends a lot on the GPU! Tiled
-		/// renderers, like the mobile chips in most standalone XR headsets,
-		/// resolve MSAA in tile memory, which makes it nearly free. Desktop
-		/// GPUs instead pay memory bandwidth for the multisampled surface
-		/// and for resolving it, so MSAA is far more expensive there,
-		/// especially at high resolutions. A value of 1 skips the
-		/// multisampled surface entirely. If known in advance, set this via
-		/// SKSettings in initialization. This is a _very_ costly change to
-		/// make. Defaults to 4.</summary>
+		/// render surface. This is a _very_ costly change to make, so if known
+		/// in advance, set this via SKSettings in initialization. Defaults to
+		/// 4. Valid values are 1, 2, 4, and 8, other values round down to one
+		/// of those, and the result is clamped to what the GPU actually
+		/// supports. A value of 1 skips the multisampled surface entirely.
+		///
+		/// While MSAA can greatly smooth out edges, it also increases RAM
+		/// usage and fill rate. How much it costs depends a lot on the GPU!
+		/// Tiled renderers, like the mobile chips in most standalone XR
+		/// headsets, resolve MSAA in tile memory, which makes it nearly free.
+		/// Desktop GPUs instead pay memory bandwidth for the multisampled
+		/// surface and for resolving it, so MSAA is far more expensive there,
+		/// especially at high resolutions.</summary>
 		public static int Multisample {
 			get => NativeAPI.render_get_multisample();
 			set => NativeAPI.render_set_multisample(value);
@@ -196,7 +202,8 @@ namespace StereoKit
 		public static Future GPUFuture() => NativeAPI.render_gpu_future();
 
 		/// <summary>This is the gamma space color the renderer will clear
-		/// the screen to when beginning to draw a new frame.</summary>
+		/// the screen to when beginning to draw a new frame. Defaults to
+		/// transparent black.</summary>
 		public static Color ClearColor
 		{
 			get => NativeAPI.render_get_clear_color();
@@ -217,11 +224,12 @@ namespace StereoKit
 		/// <summary>For flatscreen applications only! This allows you to
 		/// change the camera projection between perspective and orthographic
 		/// projection. This may be of interest for some category of UI work,
-		/// but is generally a niche piece of functionality.
-		/// 
+		/// but is generally a niche piece of functionality. Defaults to
+		/// `Projection.Perspective`.
+		///
 		/// Swapping between perspective and orthographic will also switch the
 		/// clipping planes and field of view to the values associated with
-		/// that mode. See `SetClip`/`SetFov` for perspective, and
+		/// that mode. See `SetClip`/`SetFOV` for perspective, and
 		/// `SetOrthoClip`/`SetOrthoSize` for orthographic.</summary>
 		public static Projection Projection
 		{
@@ -230,12 +238,14 @@ namespace StereoKit
 		}
 
 		/// <summary>The CaptureFilter is a layer mask for Mixed Reality
-		/// Capture, or 2nd person observer rendering. On HoloLens and WMR,
-		/// this is the video rendering feature. This allows you to hide, or
-		/// reveal certain draw calls when rendering video output.
-		/// 
+		/// Capture, or 2nd person observer rendering. This only takes effect
+		/// on OpenXR runtimes that provide secondary views through
+		/// `XR_MSFT_secondary_view_configuration`, such as HoloLens' video
+		/// capture. This allows you to hide, or reveal certain draw calls
+		/// when rendering video output.
+		///
 		/// By default, the CaptureFilter will always be the same as
-		/// `Render.LayerFilter`, overriding this will mean this filter no
+		/// `Renderer.LayerFilter`, overriding this will mean this filter no
 		/// longer updates with `LayerFilter`.</summary>
 		/// <param name="useOverrideFilter">Enables (true) or disables (false)
 		/// the overridden filter value provided here.</param>
@@ -266,11 +276,12 @@ namespace StereoKit
 		/// this is a great spot to pack in extra per-instance data for the
 		/// shader!</param>
 		/// <param name="layer">All visuals are rendered using a layer 
-		/// bit-flag. By default, all layers are rendered, but this can be 
-		/// useful for filtering out objects for different rendering 
-		/// purposes! For example: rendering a mesh over the user's head from
-		/// a 3rd person perspective, but filtering it out from the 1st
-		/// person perspective.</param>
+		/// bit-flag. The primary display draws the layers in
+		/// `Renderer.LayerFilter`, which by default is every layer except
+		/// `RenderLayer.ThirdPerson`. This can be useful for filtering out
+		/// objects for different rendering purposes! For example: rendering
+		/// a mesh over the user's head from a 3rd person perspective, but
+		/// filtering it out from the 1st person perspective.</param>
 		public static void Add(Mesh mesh, Material material, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
 			=> NativeAPI.render_add_mesh(mesh._inst, material._inst, transform, colorLinear, layer);
 
@@ -294,11 +305,12 @@ namespace StereoKit
 		/// this is a great spot to pack in extra per-instance data for the
 		/// shader!</param>
 		/// <param name="layer">All visuals are rendered using a layer 
-		/// bit-flag. By default, all layers are rendered, but this can be 
-		/// useful for filtering out objects for different rendering 
-		/// purposes! For example: rendering a mesh over the user's head from
-		/// a 3rd person perspective, but filtering it out from the 1st
-		/// person perspective.</param>
+		/// bit-flag. The primary display draws the layers in
+		/// `Renderer.LayerFilter`, which by default is every layer except
+		/// `RenderLayer.ThirdPerson`. This can be useful for filtering out
+		/// objects for different rendering purposes! For example: rendering
+		/// a mesh over the user's head from a 3rd person perspective, but
+		/// filtering it out from the 1st person perspective.</param>
 		public static void Add(Model model, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
 			=> NativeAPI.render_add_model(model._inst, transform, colorLinear, layer);
 
@@ -411,110 +423,129 @@ namespace StereoKit
 			=> NativeAPI.render_blit(toRendertarget._inst, material._inst);
 
 		/// <summary>Schedules a screenshot for the end of the frame! The view
-		/// will be rendered from the given position at the given point, with a
-		/// resolution the same size as the screen's surface. It'll be saved as
-		/// a JPEG or PNG file depending on the filename extension provided.
-		/// </summary>
+		/// will be rendered from the given position looking at the given
+		/// point, at the width and height you provide. It'll be saved as a
+		/// JPEG or PNG file depending on the filename extension provided. The
+		/// file is written a few frames later, once the GPU has finished with
+		/// it.</summary>
 		/// <param name="filename">Filename to write the screenshot to! This
 		/// will be a PNG if the extension ends with (case insensitive)
 		/// ".png", and will be a 90 quality JPEG if it ends with anything
 		/// else.</param>
-		/// <param name="from">Viewpoint location.</param>
-		/// <param name="at">Direction the viewpoint is looking at.</param>
+		/// <param name="from">Viewpoint location, in world space.</param>
+		/// <param name="at">The point the viewpoint is looking at, in world
+		/// space.</param>
 		/// <param name="width">Size of the screenshot horizontally, in pixels.
 		/// </param>
 		/// <param name="height">Size of the screenshot vertically, in pixels.
 		/// </param>
-		/// <param name="fieldOfViewDegrees">The angle of the viewport, in 
-		/// degrees.</param>
+		/// <param name="fieldOfViewDegrees">Vertical field of view of the
+		/// perspective projection, in degrees. The near and far clip planes
+		/// come from `Renderer.SetClip`.</param>
 		public static void Screenshot(string filename, Vec3 from, Vec3 at, int width, int height, float fieldOfViewDegrees = 90)
 			=> NativeAPI.render_screenshot(filename, 90, Pose.LookAt(from, at), width, height, fieldOfViewDegrees);
 
 		/// <summary>Schedules a screenshot for the end of the frame! The view
-		/// will be rendered from the given pose, with a resolution the same
-		/// size as the screen's surface. It'll be saved as a JPEG or PNG file
-		/// depending on the filename extension provided.</summary>
+		/// will be rendered from the given pose, at the width and height you
+		/// provide. It'll be saved as a JPEG or PNG file depending on the
+		/// filename extension provided. The file is written a few frames
+		/// later, once the GPU has finished with it.</summary>
 		/// <param name="filename">Filename to write the screenshot to! This
 		/// will be a PNG if the extension ends with (case insensitive)
 		/// ".png", and will be a JPEG if it ends with anything else.</param>
 		/// <param name="fileQuality">For JPEG files, this is the compression
 		/// quality of the file from 0-100, 100 being highest quality, 0 being
 		/// smallest size. SK uses a default of 90 here.</param>
-		/// <param name="viewpoint">Viewpoint location and orientation.</param>
+		/// <param name="viewpoint">Viewpoint location and orientation, in
+		/// world space.</param>
 		/// <param name="width">Size of the screenshot horizontally, in pixels.
 		/// </param>
 		/// <param name="height">Size of the screenshot vertically, in pixels.
 		/// </param>
-		/// <param name="fieldOfViewDegrees">The angle of the viewport, in 
-		/// degrees.</param>
+		/// <param name="fieldOfViewDegrees">Vertical field of view of the
+		/// perspective projection, in degrees. The near and far clip planes
+		/// come from `Renderer.SetClip`.</param>
 		public static void Screenshot(string filename, int fileQuality, Pose viewpoint, int width, int height, float fieldOfViewDegrees = 90)
 			=> NativeAPI.render_screenshot(filename, fileQuality, viewpoint, width, height, fieldOfViewDegrees);
 
 		/// <summary>Schedules a screenshot for the end of the frame! The view
-		/// will be rendered from the given pose, with a resolution the same
-		/// size as the screen's surface. It'll be saved as a JPEG or PNG file
-		/// depending on the filename extension provided.</summary>
+		/// will be rendered from the given pose, at the width and height you
+		/// provide. It'll be saved as a JPEG or PNG file depending on the
+		/// filename extension provided. The file is written a few frames
+		/// later, once the GPU has finished with it.</summary>
 		/// <param name="filename">Filename to write the screenshot to! This
 		/// will be a PNG if the extension ends with (case insensitive)
 		/// ".png", and will be a 90 quality JPEG if it ends with anything
 		/// else.</param>
-		/// <param name="viewpoint">Viewpoint location and orientation.</param>
+		/// <param name="viewpoint">Viewpoint location and orientation, in
+		/// world space.</param>
 		/// <param name="width">Size of the screenshot horizontally, in pixels.
 		/// </param>
 		/// <param name="height">Size of the screenshot vertically, in pixels.
 		/// </param>
-		/// <param name="fieldOfViewDegrees">The angle of the viewport, in 
-		/// degrees.</param>
+		/// <param name="fieldOfViewDegrees">Vertical field of view of the
+		/// perspective projection, in degrees. The near and far clip planes
+		/// come from `Renderer.SetClip`.</param>
 		public static void Screenshot(string filename, Pose viewpoint, int width, int height, float fieldOfViewDegrees = 90)
 			=> NativeAPI.render_screenshot(filename, 90, viewpoint, width, height, fieldOfViewDegrees);
 
 		/// <summary>Schedules a screenshot for the end of the frame! The view
-		/// will be rendered from the given position at the given point, with a
-		/// resolution the same size as the screen's surface. This overload
-		/// allows for retrieval of the color data directly from the render
-		/// thread! You can use the color data directly by saving/processing it
-		/// inside your callback, or you can keep the data alive for as long as
-		/// it is referenced.</summary>
+		/// will be rendered from the given position looking at the given
+		/// point, at the width and height you provide. Instead of saving a
+		/// file, this hands you the color data through a callback, which runs
+		/// a few frames later on the main thread once the GPU has finished.
+		/// The data is only valid during the callback, so process it there,
+		/// or copy it if you need it afterwards.</summary>
 		/// <param name="onScreenshot">A callback that receives the captured
-		/// pixel data, its format, and its dimensions for the requested
-		/// viewpoint.</param>
-		/// <param name="from">Viewpoint location.</param>
-		/// <param name="at">Direction the viewpoint is looking at.</param>
+		/// pixel data, its format, and its dimensions. The pixel pointer is
+		/// freed as soon as this returns.</param>
+		/// <param name="from">Viewpoint location, in world space.</param>
+		/// <param name="at">The point the viewpoint is looking at, in world
+		/// space.</param>
 		/// <param name="width">Size of the screenshot horizontally, in pixels.
 		/// </param>
 		/// <param name="height">Size of the screenshot vertically, in pixels.
 		/// </param>
-		/// <param name="fieldOfViewDegrees">The angle of the viewport, in 
-		/// degrees.</param>
+		/// <param name="fieldOfViewDegrees">Vertical field of view of the
+		/// perspective projection, in degrees. The near and far clip planes
+		/// come from `Renderer.SetClip`.</param>
 		/// <param name="texFormat">The pixel format of the color data.</param>
 		public static void Screenshot(ScreenshotCallback onScreenshot, Vec3 from, Vec3 at, int width, int height, float fieldOfViewDegrees = 90, TexFormat texFormat = TexFormat.Rgba32)
 			=> NativeAPI.render_screenshot_capture(QueueScreenshotCallback(onScreenshot), Pose.LookAt(from, at), width, height, fieldOfViewDegrees, texFormat, IntPtr.Zero);
 
 		/// <summary>Schedules a screenshot for the end of the frame! The view
-		/// will be rendered from the given position at the given point, with a
-		/// resolution the same size as the screen's surface. This overload
-		/// allows for retrieval of the color data directly from the render
-		/// thread! You can use the color data directly by saving/processing it
-		/// inside your callback, or you can keep the data alive for as long as
-		/// it is referenced.</summary>
+		/// will be rendered from the given camera and projection, at the
+		/// width and height you provide. Instead of saving a file, this hands
+		/// you the color data through a callback, which runs a few frames
+		/// later on the main thread once the GPU has finished. The data is
+		/// only valid during the callback, so process it there, or copy it if
+		/// you need it afterwards.</summary>
 		/// <param name="onScreenshot">A callback that receives the captured
-		/// pixel data, its format, and its dimensions for the requested
-		/// viewpoint.</param>
+		/// pixel data, its format, and its dimensions. The pixel pointer is
+		/// freed as soon as this returns.</param>
 		/// <param name="camera">A TRS matrix representing the location and
-		/// orientation of the camera. This matrix gets inverted later on, so
-		/// no need to do it yourself.</param>
+		/// orientation of the camera, in world space. This matrix gets
+		/// inverted later on, so no need to do it yourself.</param>
 		/// <param name="projection">The projection matrix describes how the
 		/// geometry is flattened onto the draw surface. Normally, you'd use 
 		/// Matrix.Perspective, and occasionally Matrix.Orthographic might be
 		/// helpful as well.</param>
+		/// <param name="width">Size of the screenshot horizontally, in pixels.
+		/// </param>
+		/// <param name="height">Size of the screenshot vertically, in pixels.
+		/// </param>
 		/// <param name="layerFilter">This is a bit flag that allows you to
 		/// change which layers StereoKit renders for this particular render
 		/// viewpoint. To change what layers a visual is on, use a Draw
 		/// method that includes a RenderLayer as a parameter.</param>
-		/// <param name="clear">Describes if and how the rendertarget should
-		/// be cleared before rendering. Note that clearing the target is
-		/// unaffected by the viewport, so this will clean the entire 
-		/// surface!</param>
+		/// <param name="clear">Describes if and how the screenshot should be
+		/// cleared before rendering, using `Renderer.ClearColor`. Each
+		/// screenshot draws to a brand new surface, so there's nothing for
+		/// `RenderClear.Keep` to keep, and the color is left undefined.</param>
+		/// <param name="viewport">The region of the screenshot to draw to,
+		/// in pixels. Note this differs from `RenderTo`, where the viewport
+		/// is normalized 0-1! If the width of this value is zero, then this
+		/// will render to the entire image.</param>
 		/// <param name="texFormat">The pixel format of the color data.</param>
 		public static void Screenshot(ScreenshotCallback onScreenshot, Matrix camera, Matrix projection, int width, int height, RenderLayer layerFilter = RenderLayer.All, RenderClear clear = RenderClear.All, Rect viewport = default(Rect), TexFormat texFormat = TexFormat.Rgba32)
 			=> NativeAPI.render_screenshot_viewpoint(QueueScreenshotCallback(onScreenshot), camera, projection, width, height, layerFilter, clear, viewport, texFormat, IntPtr.Zero);
@@ -522,12 +553,13 @@ namespace StereoKit
 		/// <summary>This renders the current scene to the indicated 
 		/// rendertarget texture, from the specified viewpoint. This call 
 		/// enqueues a render that occurs immediately before the screen 
-		/// itself is rendered.</summary>
+		/// itself is rendered, and draws what's in `RenderList.Primary`.
+		/// </summary>
 		/// <param name="toRendertarget">The texture to which the scene will
 		/// be rendered to. This must be a Rendertarget type texture.</param>
 		/// <param name="camera">A TRS matrix representing the location and
-		/// orientation of the camera. This matrix gets inverted later on, so
-		/// no need to do it yourself.</param>
+		/// orientation of the camera, in world space. This matrix gets
+		/// inverted later on, so no need to do it yourself.</param>
 		/// <param name="projection">The projection matrix describes how the
 		/// geometry is flattened onto the draw surface. Normally, you'd use 
 		/// Matrix.Perspective, and occasionally Matrix.Orthographic might be
@@ -543,9 +575,9 @@ namespace StereoKit
 		/// Material has no corresponding variant, it will not be drawn.
 		/// </param>
 		/// <param name="clear">Describes if and how the rendertarget should
-		/// be cleared before rendering. Note that clearing the target is
-		/// unaffected by the viewport, so this will clean the entire 
-		/// surface!</param>
+		/// be cleared before rendering, color clears to transparent black.
+		/// Note that clearing the target is unaffected by the viewport, so
+		/// this will clean the entire surface!</param>
 		/// <param name="viewport">Allows you to specify a region of the
 		/// rendertarget to draw to! This is in normalized coordinates, 0-1.
 		/// If the width of this value is zero, then this will render to the
@@ -553,25 +585,57 @@ namespace StereoKit
 		public static void RenderTo(Tex toRendertarget, Matrix camera, Matrix projection, RenderLayer layerFilter = RenderLayer.All, int materialVariant = 0, RenderClear clear = RenderClear.All, Rect viewport = default(Rect))
 			=> RenderTo(toRendertarget, 0, camera, projection, new RenderSettings { layerFilter = layerFilter, materialVariant = materialVariant, clear = clear, viewport = viewport });
 
-		/// <inheritdoc cref="RenderTo(Tex, Matrix, Matrix, RenderLayer, int, RenderClear, Rect)"/>
-		/// <param name="toTargetIndex">Index of the render target's array
-		/// texture we want to draw to.</param>
+		/// <summary>This renders the current scene to the indicated 
+		/// rendertarget texture, from the specified viewpoint. This call 
+		/// enqueues a render that occurs immediately before the screen 
+		/// itself is rendered, and draws what's in `RenderList.Primary`.
+		/// </summary>
+		/// <param name="toRendertarget">The texture to which the scene will
+		/// be rendered to. This must be a Rendertarget type texture.</param>
+		/// <param name="toTargetIndex">Index of the array layer to draw to.
+		/// **This is currently ignored**, and StereoKit always draws to the
+		/// first layer.</param>
+		/// <param name="camera">A TRS matrix representing the location and
+		/// orientation of the camera, in world space. This matrix gets
+		/// inverted later on, so no need to do it yourself.</param>
+		/// <param name="projection">The projection matrix describes how the
+		/// geometry is flattened onto the draw surface. Normally, you'd use 
+		/// Matrix.Perspective, and occasionally Matrix.Orthographic might be
+		/// helpful as well.</param>
+		/// <param name="layerFilter">This is a bit flag that allows you to
+		/// change which layers StereoKit renders for this particular render
+		/// viewpoint. To change what layers a visual is on, use a Draw
+		/// method that includes a RenderLayer as a parameter.</param>
+		/// <param name="materialVariant">Specifies which Material variant
+		/// should be used for rendering. 0 will be the normal default
+		/// material, any others will generally be application-defined by
+		/// setting up each Material's Variant with specific shaders. If a
+		/// Material has no corresponding variant, it will not be drawn.
+		/// </param>
+		/// <param name="clear">Describes if and how the rendertarget should
+		/// be cleared before rendering, color clears to transparent black.
+		/// Note that clearing the target is unaffected by the viewport, so
+		/// this will clean the entire surface!</param>
+		/// <param name="viewport">Allows you to specify a region of the
+		/// rendertarget to draw to! This is in normalized coordinates, 0-1.
+		/// If the width of this value is zero, then this will render to the
+		/// entire texture.</param>
 		public static void RenderTo(Tex toRendertarget, int toTargetIndex, Matrix camera, Matrix projection, RenderLayer layerFilter = RenderLayer.All, int materialVariant = 0, RenderClear clear = RenderClear.All, Rect viewport = default(Rect))
 			=> RenderTo(toRendertarget, toTargetIndex, camera, projection, new RenderSettings { layerFilter = layerFilter, materialVariant = materialVariant, clear = clear, viewport = viewport });
 
 		/// <summary>This renders the current scene to the indicated
 		/// rendertarget texture from the specified viewpoint, using a
-		/// RenderSettings struct for everything else - including
+		/// RenderSettings struct for everything else, including
 		/// tile-friendly post-processing effects! This call enqueues a
 		/// render that occurs immediately before the screen itself is
-		/// rendered.</summary>
+		/// rendered, and draws what's in `RenderList.Primary`.</summary>
 		/// <param name="toRendertarget">The texture to which the scene will
 		/// be rendered to. This must be a Rendertarget type texture.</param>
 		/// <param name="camera">A TRS matrix representing the location and
-		/// orientation of the camera. This matrix gets inverted later on, so
-		/// no need to do it yourself.</param>
+		/// orientation of the camera, in world space. This matrix gets
+		/// inverted later on, so no need to do it yourself.</param>
 		/// <param name="projection">The projection matrix describes how the
-		/// geometry is flattened onto the draw surface. Normally, you'd use
+		/// geometry is flattened onto the draw surface. Normally, you'd use 
 		/// Matrix.Perspective, and occasionally Matrix.Orthographic might be
 		/// helpful as well.</param>
 		/// <param name="settings">Settings for this render pass, a
@@ -581,9 +645,28 @@ namespace StereoKit
 		public static void RenderTo(Tex toRendertarget, Matrix camera, Matrix projection, RenderSettings settings)
 			=> RenderTo(toRendertarget, 0, camera, projection, settings);
 
-		/// <inheritdoc cref="RenderTo(Tex, Matrix, Matrix, RenderSettings)"/>
-		/// <param name="toTargetIndex">Index of the render target's array
-		/// texture we want to draw to.</param>
+		/// <summary>This renders the current scene to the indicated
+		/// rendertarget texture from the specified viewpoint, using a
+		/// RenderSettings struct for everything else, including
+		/// tile-friendly post-processing effects! This call enqueues a
+		/// render that occurs immediately before the screen itself is
+		/// rendered, and draws what's in `RenderList.Primary`.</summary>
+		/// <param name="toRendertarget">The texture to which the scene will
+		/// be rendered to. This must be a Rendertarget type texture.</param>
+		/// <param name="toTargetIndex">Index of the array layer to draw to.
+		/// **This is currently ignored**, and StereoKit always draws to the
+		/// first layer.</param>
+		/// <param name="camera">A TRS matrix representing the location and
+		/// orientation of the camera, in world space. This matrix gets
+		/// inverted later on, so no need to do it yourself.</param>
+		/// <param name="projection">The projection matrix describes how the
+		/// geometry is flattened onto the draw surface. Normally, you'd use 
+		/// Matrix.Perspective, and occasionally Matrix.Orthographic might be
+		/// helpful as well.</param>
+		/// <param name="settings">Settings for this render pass, a
+		/// `default` here means all layers, the default material variant,
+		/// clear everything to transparent black, a full-target viewport,
+		/// and no post-processing.</param>
 		public static void RenderTo(Tex toRendertarget, int toTargetIndex, Matrix camera, Matrix projection, RenderSettings settings)
 		{
 			RenderSettingsNative native = settings.ToNative(out var pin);
@@ -592,28 +675,47 @@ namespace StereoKit
 		}
 
 		/// <summary>Multi-view variant of RenderTo. Queues a single render
-		/// pass that draws the active list into N views at once, with one
-		/// camera + projection per view, writing into N consecutive layers
-		/// of an array rendertarget. The number of views is capped by the
-		/// engine's max-views constant. Like the single-view RenderTo,
-		/// this is queued for the next pipeline frame.</summary>
+		/// pass that draws the scene into several views at once, one for
+		/// each camera and projection pair, writing view N into layer N of an
+		/// array rendertarget. You can have at most 6 views. Like the
+		/// single view RenderTo, this renders immediately before the screen
+		/// itself is rendered, and draws what's in `RenderList.Primary`.
+		/// </summary>
 		/// <param name="toRendertarget">An array or cubemap rendertarget
 		/// with at least `cameras.Length` layers.</param>
-		/// <param name="cameras">View transforms, one per view.</param>
+		/// <param name="cameras">Camera transforms in world space, one per
+		/// view. Like the single view `camera`, these get inverted for you.
+		/// </param>
 		/// <param name="projections">Projection matrices, one per view.
 		/// Length must match `cameras`.</param>
 		/// <param name="layerFilter">Bit flag for which render layers to
-		/// include this pass.</param>
-		/// <param name="materialVariant">Which material variant to use.</param>
-		/// <param name="clear">Whether and how to clear the rendertarget.</param>
-		/// <param name="viewport">Subregion in normalized 0-1 coordinates.</param>
+		/// include in this pass.</param>
+		/// <param name="materialVariant">Which Material variant to use, 0 is
+		/// the default.</param>
+		/// <param name="clear">Whether and how to clear the rendertarget,
+		/// color clears to transparent black.</param>
+		/// <param name="viewport">Subregion of each layer to draw to, in
+		/// normalized 0-1 coordinates. A zero width draws to the whole
+		/// layer.</param>
 		public static void RenderTo(Tex toRendertarget, in Matrix[] cameras, in Matrix[] projections, RenderLayer layerFilter = RenderLayer.All, int materialVariant = 0, RenderClear clear = RenderClear.All, Rect viewport = default(Rect))
 			=> RenderTo(toRendertarget, cameras, projections, new RenderSettings { layerFilter = layerFilter, materialVariant = materialVariant, clear = clear, viewport = viewport });
 
-		/// <inheritdoc cref="RenderTo(Tex, Matrix, Matrix, RenderSettings)"/>
-		/// <param name="cameras">View transforms, one per view.</param>
+		/// <summary>Multi-view variant of RenderTo, using a RenderSettings
+		/// struct for everything else. Queues a single render pass that draws
+		/// the scene into several views at once, one for each camera and
+		/// projection pair, writing view N into layer N of an array
+		/// rendertarget. You can have at most 6 views.</summary>
+		/// <param name="toRendertarget">An array or cubemap rendertarget
+		/// with at least `cameras.Length` layers.</param>
+		/// <param name="cameras">Camera transforms in world space, one per
+		/// view. Like the single view `camera`, these get inverted for you.
+		/// </param>
 		/// <param name="projections">Projection matrices, one per view.
 		/// Length must match `cameras`.</param>
+		/// <param name="settings">Settings for this render pass, a
+		/// `default` here means all layers, the default material variant,
+		/// clear everything to transparent black, a full-target viewport,
+		/// and no post-processing.</param>
 		public static void RenderTo(Tex toRendertarget, in Matrix[] cameras, in Matrix[] projections, RenderSettings settings)
 		{
 			if (cameras.Length != projections.Length)
@@ -638,7 +740,14 @@ namespace StereoKit
 		/// inputs. It may also read depth through an input attachment named
 		/// 'depth' at index 1. Materials that don't qualify are rejected
 		/// with an error log. Regular textures and Material parameters work
-		/// normally, and can be animated per-frame.</summary>
+		/// normally, and can be animated per-frame.
+		///
+		/// On a multisampled surface, one Material in the chain may instead
+		/// declare 'color' as `SubpassInputMS&lt;float4&gt;` to read the raw
+		/// samples. That Material becomes the pass's MSAA resolve, and the
+		/// rest of the chain reads its resolved output. If its shader has a
+		/// spec constant named 'MSAA', StereoKit sets it to the surface's
+		/// sample count.</summary>
 		/// <param name="postProcessChain">Materials whose shaders qualify
 		/// as post-process effects, applied in order. Empty clears the
 		/// chain.</param>
@@ -652,31 +761,44 @@ namespace StereoKit
 
 		/// <summary>This attaches a texture globally to every shader texture
 		/// with this name, wherever a Material has left that texture at its
-		/// default. StereoKit uses this to provide the reflection cubemap as
-		/// `sk_cubemap`. It can be used for things like shadowmaps, wind
-		/// data, etc. A texture set on the Material itself always wins over
-		/// a global one.</summary>
+		/// default. A texture set on the Material itself always wins over a
+		/// global one. This takes effect when the frame renders, so a
+		/// `RenderList.DrawNow` in the same frame still sees the previous
+		/// value.
+		///
+		/// It can be used for things like shadowmaps, wind data, etc.
+		/// StereoKit uses the `sk_` prefix for its own globals, like the
+		/// reflection cubemap `sk_cubemap`, so avoid that prefix for yours.
+		/// Globals don't reach Compute shaders. Don't render into a texture
+		/// while it's bound as a global, set the global to null first.
+		/// </summary>
 		/// <param name="name">The name of the texture in the shader. Only the
-		/// first 31 characters are used, so keep names shorter than that.
-		/// </param>
+		/// first 31 characters are used, and longer names are cut off
+		/// silently, so keep names shorter than that.</param>
 		/// <param name="tex">The texture to assign globally. Setting null here
 		/// will clear any texture that is currently bound.</param>
 		public static void SetGlobalTexture(string name, Tex tex) => NativeAPI.render_set_global_tex(name, tex?._inst ?? IntPtr.Zero);
 
 		/// <summary>Gets the texture last assigned globally with
-		/// `SetGlobalTexture`.</summary>
-		/// <param name="name">The name of the texture in the shader.</param>
+		/// `SetGlobalTexture`. This returns the new value right away, even
+		/// though draws won't see it until the frame renders.</summary>
+		/// <param name="name">The name of the texture in the shader. Only the
+		/// first 31 characters are used.</param>
 		/// <returns>The global texture with this name, or null if none is
 		/// set.</returns>
 		public static Tex GetGlobalTexture(string name) { IntPtr ptr = NativeAPI.render_get_global_tex(name); return ptr == IntPtr.Zero ? null : new Tex(ptr); }
 
 		/// <summary>This attaches a buffer globally to every shader cbuffer
 		/// with this name, wherever a Material has left that buffer unset.
-		/// It can be used for things like shadowmaps, wind data, etc.
-		/// </summary>
+		/// This takes effect when the frame renders, so a
+		/// `RenderList.DrawNow` in the same frame still sees the previous
+		/// value. It can be used for things like wind data, fog settings,
+		/// or your own lighting system. Globals don't reach Compute shaders,
+		/// and StereoKit uses the `sk_` prefix for its own names, so avoid
+		/// that prefix for yours.</summary>
 		/// <param name="name">The name of the cbuffer in the shader. Only the
-		/// first 31 characters are used, so keep names shorter than that.
-		/// </param>
+		/// first 31 characters are used, and longer names are cut off
+		/// silently, so keep names shorter than that.</param>
 		/// <param name="buffer">The data buffer you would like to bind, or
 		/// null to unbind.</param>
 		public static void SetGlobalBuffer<T>(string name, MaterialBuffer<T> buffer) where T:struct

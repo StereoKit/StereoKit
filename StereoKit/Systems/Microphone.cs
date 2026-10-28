@@ -15,7 +15,8 @@ namespace StereoKit
 		/// recording. This Asset is created the first time it is accessed 
 		/// via this property, or during Start, and will persist. It is 
 		/// re-used for the Microphone stream if you start/stop/switch 
-		/// devices.</summary>
+		/// devices. ReadSamples consumes from one cursor shared by everyone,
+		/// so only one part of your app should read from it.</summary>
 		public static Sound Sound { get { 
 			if (micSound == null) 
 				micSound = new Sound(NativeAPI.mic_get_stream()); 
@@ -64,16 +65,17 @@ namespace StereoKit
 		/// use, as seen in the GetDevices list. null will use the system's
 		/// default device preference.</param>
 		/// <param name="sampleRate">Requested capture rate. SoundSampleRate
-		/// names the common, well-supported rates with notes on each - Default
+		/// names the common, well-supported rates with notes on each. Default
 		/// uses StereoKit's native 48,000, and speech pipelines often want
 		/// Speech (16,000). The enum value is the rate in Hz, so cast any
-		/// integer rate to it for something off this list; miniaudio resamples
-		/// the device as needed. The mic's Sound stream is created at this rate
-		/// the first time recording starts, and keeps it from then on.</param>
-		/// <returns>True if recording started successfully, false for
-		/// failure. This could fail if the app does not have mic permissions,
-		/// or if the deviceName is for a mic that has since been unplugged.
-		/// </returns>
+		/// integer rate to it for something off this list, and the device is
+		/// resampled as needed. Note that the mic's Sound stream keeps the rate
+		/// it was first created with, by Start or by reading Microphone.Sound,
+		/// so later rates are ignored.</param>
+		/// <returns>True if recording started successfully, false for failure.
+		/// This could fail if the app does not have mic permissions. Note that
+		/// a deviceName that doesn't match any current device falls back to the
+		/// default device, rather than failing.</returns>
 		public static bool Start(string deviceName = null, SoundSampleRate sampleRate = SoundSampleRate.Default)
 			=> NativeAPI.mic_start(deviceName, sampleRate);
 

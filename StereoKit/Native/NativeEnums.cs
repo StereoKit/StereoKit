@@ -50,13 +50,13 @@ namespace StereoKit
 	/// StereoKit uses!</summary>
 	public enum DepthMode {
 		/// <summary>Default mode, uses the OpenXR runtime's preferred depth format. This is
-		/// typically 16 bit on standalone/battery powered devices like Quest and
-		/// HoloLens, and 32 bit on higher powered platforms like PC. If you need a
+		/// typically 16 bit on standalone/battery powered devices like Quest, and
+		/// 32 bit on higher powered platforms like PC. If you need a
 		/// far view distance even on mobile devices, prefer D32 or Stencil instead.</summary>
 		Default      = 0,
-		/// <summary>16 bit depth buffer, this is fast and recommended for
-		/// devices like the HoloLens. This is especially important for fast
-		/// depth based reprojection. Far view distances will suffer here
+		/// <summary>16 bit depth buffer, this is fast and a good fit for standalone
+		/// headsets. This is especially important for fast depth based
+		/// reprojection. Far view distances will suffer here
 		/// though, so keep your clipping far plane as close as possible.</summary>
 		D16,
 		/// <summary>32 bit depth buffer, should look great at any distance!
@@ -66,8 +66,8 @@ namespace StereoKit
 		D32,
 		/// <summary>24 bit depth buffer with 8 bits of stencil data. 24 bits
 		/// is generally plenty for a depth buffer, so using the rest for
-		/// stencil can open up some nice options! StereoKit has limited
-		/// stencil support right now though (v0.3).</summary>
+		/// stencil can open up some nice options! StereoKit has no API for
+		/// stencil operations yet though.</summary>
 		Stencil,
 	}
 
@@ -95,24 +95,21 @@ namespace StereoKit
 	/// normals, masks, roughness, and metallic. Any format that is
 	/// _not_ "_srgb" is generally linear.
 	/// Block-compressed formats (BC, ETC, ASTC, PVRTC, ATC) trade a
-	/// little quality for a big drop in memory and bandwidth: each
+	/// little quality for a big drop in memory and bandwidth. Each
 	/// format packs an NxN block of pixels into a fixed payload, so
 	/// cost is measured in bits-per-pixel rather than bits-per-channel.
-	/// Hardware support varies - prefer BC on desktop/console, ASTC on
-	/// modern mobile. They're sample-only; you can't render to them.</summary>
+	/// Hardware support varies, so prefer BC on desktop/console and ASTC
+	/// on modern mobile. They're sample-only, so you can't render to them.</summary>
 	public enum TexFormat {
-		/// <summary>Default zero value for TexFormat! Uninitialized formats land
-		/// here and **** **** up so you know to assign one properly :)</summary>
+		/// <summary>Default zero value for TexFormat, which isn't a real format. Where a
+		/// format is optional, this means "none" or "use the default".</summary>
 		None         = 0,
 		/// <summary>8-bit sRGB R/G/B/A. The default for human-viewed color
 		/// images, and a clean match for the Color32 struct! For data
 		/// textures (normals, masks, rough/metal) use Rgba32Linear
 		/// instead.</summary>
 		Rgba32Srgb,
-		/// <summary>8-bit sRGB R/G/B/A. The default for human-viewed color
-		/// images, and a clean match for the Color32 struct! For data
-		/// textures (normals, masks, rough/metal) use Rgba32Linear
-		/// instead.</summary>
+		/// <summary>Same as Rgba32Srgb, under its shorter name.</summary>
 		Rgba32       = Rgba32Srgb,
 		/// <summary>8-bit linear R/G/B/A. Use this for data textures (normals,
 		/// masks, rough/metal) where you don't want the GPU's automatic
@@ -122,9 +119,7 @@ namespace StereoKit
 		/// swapped to match the byte order some GPUs and Windows
 		/// swapchains prefer. Most code can stick with Rgba32Srgb!</summary>
 		Bgra32Srgb,
-		/// <summary>8-bit sRGB B/G/R/A. Same as Rgba32Srgb but with R and B
-		/// swapped to match the byte order some GPUs and Windows
-		/// swapchains prefer. Most code can stick with Rgba32Srgb!</summary>
+		/// <summary>Same as Bgra32Srgb, under its shorter name.</summary>
 		Bgra32       = Bgra32Srgb,
 		/// <summary>8-bit linear B/G/R/A. Same as Rgba32Linear but with R and B
 		/// swapped, mostly for compatibility with BGRA-preferring APIs
@@ -133,8 +128,7 @@ namespace StereoKit
 		/// <summary>16-bit unsigned-normalized R/G/B/A (64 bpp). Doubling the
 		/// bit depth over Rgba32 gives much smoother gradients!</summary>
 		Rgba64un,
-		/// <summary>16-bit unsigned-normalized R/G/B/A (64 bpp). Doubling the
-		/// bit depth over Rgba32 gives much smoother gradients!</summary>
+		/// <summary>Same as Rgba64un, under its shorter name.</summary>
 		Rgba64       = Rgba64un,
 		/// <summary>16-bit signed-normalized R/G/B/A (64 bpp).</summary>
 		Rgba64sn,
@@ -145,36 +139,27 @@ namespace StereoKit
 		/// <summary>16-bit signed-integer R/G/B/A (64 bpp). For [-1,1] sampling,
 		/// use Rgba64sn instead.</summary>
 		Rgba64si,
-		/// <summary>16-bit half-float R/G/B/A (64 bpp). A common HDR
-		/// render-target format - full RGBA float precision at half the
-		/// memory of Rgba128. Almost always supported as a render
-		/// target, so a reliable fallback for formats like Rg11b10.</summary>
+		/// <summary>16-bit half-float R/G/B/A (64 bpp). A common HDR render
+		/// target format, with float RGBA at half the memory of Rgba128.
+		/// Almost always supported as a render target, so it's a reliable
+		/// fallback for formats like Rg11b10.</summary>
 		Rgba64f,
-		/// <summary>32-bit float R/G/B/A - basically 4 single-precision floats
-		/// per pixel, which is bonkers expensive at 128 bpp! Don't
-		/// reach for this unless you know -exactly- what you're doing.
-		/// Useful for scientific data or compute buffers where you
-		/// really need full 32-bit float precision per channel.</summary>
+		/// <summary>32-bit float R/G/B/A, so 4 single-precision floats per pixel,
+		/// which is bonkers expensive at 128 bpp! Don't reach for this
+		/// unless you know _exactly_ what you're doing. Useful for
+		/// scientific data or compute buffers where you really need full
+		/// 32-bit float precision per channel.</summary>
 		Rgba128,
-		/// <summary>32-bit float R/G/B/A - basically 4 single-precision floats
-		/// per pixel, which is bonkers expensive at 128 bpp! Don't
-		/// reach for this unless you know -exactly- what you're doing.
-		/// Useful for scientific data or compute buffers where you
-		/// really need full 32-bit float precision per channel.</summary>
+		/// <summary>Same as Rgba128, with the "f" suffix spelled out.</summary>
 		Rgba128f     = Rgba128,
-		/// <summary>Packed HDR R/G/B as unsigned floats - 11 bits for R and G,
-		/// 10 for B, no alpha. A great compact HDR format: holds values
-		/// way beyond the [0,1] range that Rgba32 maxes out at, while
+		/// <summary>Packed HDR R/G/B as unsigned floats, with 11 bits for R and G,
+		/// 10 for B, and no alpha. A great compact HDR format that holds
+		/// values way beyond the [0,1] range Rgba32 maxes out at, while
 		/// still fitting in 32 bpp! Great for HDR render targets and
 		/// intermediate compute buffers. Not universally supported as a
 		/// render target, so watch for that!</summary>
 		Rg11b10,
-		/// <summary>Packed HDR R/G/B as unsigned floats - 11 bits for R and G,
-		/// 10 for B, no alpha. A great compact HDR format: holds values
-		/// way beyond the [0,1] range that Rgba32 maxes out at, while
-		/// still fitting in 32 bpp! Great for HDR render targets and
-		/// intermediate compute buffers. Not universally supported as a
-		/// render target, so watch for that!</summary>
+		/// <summary>Same as Rg11b10, with the "uf" suffix spelled out.</summary>
 		Rg11b10uf    = Rg11b10,
 		/// <summary>Packed unsigned-normalized R/G/B/A with 10 bits per color
 		/// channel and 2 bits for alpha. A great presentation format
@@ -187,15 +172,10 @@ namespace StereoKit
 		/// and a 5-bit shared exponent. A compact HDR format that packs
 		/// values way beyond the [0,1] range into just 32 bpp! No alpha
 		/// though, and sharing the exponent means all three channels
-		/// need similar magnitudes - perfect for environment maps!
-		/// Usually sample-only; GPUs typically can't render to it.</summary>
+		/// need similar magnitudes, which suits environment maps well.
+		/// Usually sample-only, since GPUs typically can't render to it.</summary>
 		Rgb9e5,
-		/// <summary>Shared-exponent HDR R/G/B with 9-bit mantissa per channel
-		/// and a 5-bit shared exponent. A compact HDR format that packs
-		/// values way beyond the [0,1] range into just 32 bpp! No alpha
-		/// though, and sharing the exponent means all three channels
-		/// need similar magnitudes - perfect for environment maps!
-		/// Usually sample-only; GPUs typically can't render to it.</summary>
+		/// <summary>Same as Rgb9e5, with the "uf" suffix spelled out.</summary>
 		Rgb9e5uf     = Rgb9e5,
 		/// <summary>8-bit unsigned-normalized single channel. Great when you
 		/// only need one channel and want to keep memory down.</summary>
@@ -220,17 +200,14 @@ namespace StereoKit
 		/// <summary>16-bit unsigned-normalized single channel. A good format for
 		/// height maps, since it stores a fair bit of information!</summary>
 		R16un,
-		/// <summary>16-bit unsigned-normalized single channel. A good format for
-		/// height maps, since it stores a fair bit of information!</summary>
+		/// <summary>Same as R16un, under its shorter name.</summary>
 		R16          = R16un,
-		/// <summary>16-bit unsigned-normalized single channel. A good format for
-		/// height maps, since it stores a fair bit of information!</summary>
+		/// <summary>Same as R16un, under another name.</summary>
 		R16u         = R16un,
 		/// <summary>16-bit signed-normalized single channel. Good for signed
 		/// height data or signed distance fields.</summary>
 		R16sn,
-		/// <summary>16-bit signed-normalized single channel. Good for signed
-		/// height data or signed distance fields.</summary>
+		/// <summary>Same as R16sn, under another name.</summary>
 		R16s         = R16sn,
 		/// <summary>16-bit unsigned-integer single channel. A great format for
 		/// index or ID data, since values are accessed as raw
@@ -254,13 +231,9 @@ namespace StereoKit
 		/// signed distance fields, or detailed height fields where 16
 		/// bits of precision aren't enough.</summary>
 		R32f,
-		/// <summary>32-bit single-precision float single channel. Treats each
-		/// pixel as a generic float, so you can do all sorts of strange
-		/// and interesting things with this! Great for scientific data,
-		/// signed distance fields, or detailed height fields where 16
-		/// bits of precision aren't enough.</summary>
+		/// <summary>Same as R32f, under its shorter name.</summary>
 		R32          = R32f,
-		/// <summary>16-bit depth - not a lot, but it can be enough if your far
+		/// <summary>16-bit depth. Not a lot, but it can be enough if your far
 		/// clipping plane is pretty close. If you're seeing z-fighting,
 		/// either bring your far clip in or switch to 24/32-bit depth.</summary>
 		Depth16,
@@ -275,14 +248,10 @@ namespace StereoKit
 		/// deferred rendering, or shadow effects. A sensible default
 		/// for most scenes!</summary>
 		Depth24s8,
-		/// <summary>24-bit depth + 8-bit stencil. Depth tracks how close to the
-		/// camera each pixel is so near objects correctly occlude far
-		/// ones. Stencil data can be used for clipping effects,
-		/// deferred rendering, or shadow effects. A sensible default
-		/// for most scenes!</summary>
+		/// <summary>Same as Depth24s8, under a more general name.</summary>
 		DepthStencil = Depth24s8,
 		/// <summary>32-bit depth. Pretty detailed, and excellent for experiences
-		/// with very far view distances. No stencil bits though - if
+		/// with very far view distances. No stencil bits though, so if
 		/// you need stencil too, use Depth32s8 instead.</summary>
 		Depth32,
 		/// <summary>32-bit depth + 8-bit stencil (40 bpp). More depth precision
@@ -294,7 +263,7 @@ namespace StereoKit
 		/// gets squished into 8 bytes, so a texture only takes a
 		/// quarter of Rgba32's memory. Quality is good for opaque
 		/// diffuse textures, though artifacts can show up in smooth
-		/// gradients. Widely supported on desktop and console GPUs -
+		/// gradients. Widely supported on desktop and console GPUs, but
 		/// not so much on mobile.</summary>
 		Bc1RgbSrgb,
 		/// <summary>BC1/DXT1 linear RGB, no alpha, 4 bpp. Great for compressed
@@ -302,9 +271,9 @@ namespace StereoKit
 		/// For color images for humans, use Bc1RgbSrgb.</summary>
 		Bc1Rgb,
 		/// <summary>BC1/DXT1 sRGB with 1-bit alpha, 4 bpp. Alpha is either fully
-		/// on or fully off per pixel - great for cutout effects like
-		/// foliage or chain-link fences. Smooth fade-outs will band
-		/// hard though; reach for Bc3 or Bc7 for smooth alpha.</summary>
+		/// on or fully off per pixel, which is great for cutout effects
+		/// like foliage or chain-link fences. Smooth fade-outs will band
+		/// hard though, so reach for Bc3 or Bc7 for smooth alpha.</summary>
 		Bc1RgbaSrgb,
 		/// <summary>BC1/DXT1 linear with 1-bit alpha, 4 bpp. Good for opaque
 		/// data textures with a sharp cutout mask on desktop and
@@ -312,12 +281,12 @@ namespace StereoKit
 		/// instead.</summary>
 		Bc1Rgba,
 		/// <summary>BC2/DXT3 sRGB with explicit 4-bit alpha, 8 bpp. Alpha gets
-		/// 16 discrete levels - fine for blocky or dithered alpha but
-		/// bands hard on smooth gradients. Bc3 is usually a better
-		/// choice for smooth alpha; Bc2 is mostly historical.</summary>
+		/// 16 discrete levels, which is fine for blocky or dithered alpha
+		/// but bands hard on smooth gradients. Bc3 is usually a better
+		/// choice for smooth alpha, and Bc2 is mostly historical.</summary>
 		Bc2RgbaSrgb,
 		/// <summary>BC2/DXT3 linear with explicit 4-bit alpha, 8 bpp. Bc3 is
-		/// usually preferred for smooth alpha gradients; Bc2 is mostly
+		/// usually preferred for smooth alpha gradients, and Bc2 is mostly
 		/// historical.</summary>
 		Bc2Rgba,
 		/// <summary>BC3/DXT5 sRGB color with smooth alpha, 8 bpp. Alpha is
@@ -340,7 +309,7 @@ namespace StereoKit
 		Bc4Rsn,
 		/// <summary>BC5 unsigned-normalized two channels, 8 bpp. Effectively two
 		/// BC4 textures packed together. The standard format for
-		/// compressed two-channel data on desktop/console - most
+		/// compressed two-channel data on desktop/console, and most
 		/// commonly used for tangent-space normal maps where the Z
 		/// component is reconstructed in the shader!</summary>
 		Bc5Rg,
@@ -351,8 +320,8 @@ namespace StereoKit
 		Bc5Rgsn,
 		/// <summary>BC6H HDR RGB, unsigned float (positive values only), 8 bpp.
 		/// 16-bit half-float per channel, no alpha. The go-to format
-		/// for compressing HDR cubemaps and environment maps - stores
-		/// high-dynamic-range data at a fraction of the cost of
+		/// for compressing HDR cubemaps and environment maps, since it
+		/// stores high-dynamic-range data at a fraction of the cost of
 		/// Rgba64f.</summary>
 		Bc6hRgbuf,
 		/// <summary>BC6H HDR RGB, signed float (can store negative values), 8
@@ -361,27 +330,27 @@ namespace StereoKit
 		/// harmonics coefficients.</summary>
 		Bc6hRgbf,
 		/// <summary>BC7 sRGB color with full alpha, 8 bpp. The highest-quality
-		/// BC format - noticeably better than Bc3 at the same
+		/// BC format, and noticeably better than Bc3 at the same
 		/// compression ratio. Compression takes longer than Bc3 though,
 		/// so reach for this when quality matters more than encoding
 		/// speed.</summary>
 		Bc7RgbaSrgb,
-		/// <summary>BC7 linear color with full alpha, 8 bpp. Highest-quality BC
-		/// format - excellent for compressed RGBA data textures when
+		/// <summary>BC7 linear color with full alpha, 8 bpp. The highest-quality
+		/// BC format, excellent for compressed RGBA data textures when
 		/// Bc3 quality isn't enough.</summary>
 		Bc7Rgba,
 		/// <summary>ETC1 RGB, no alpha, 4 bpp. Widely supported on older Android
 		/// devices and OpenGL ES 2.0+ GPUs. Quality is acceptable for
-		/// diffuse color but it's been superseded - prefer Etc2 or Astc
-		/// on newer hardware!</summary>
+		/// diffuse color but it's been superseded, so prefer Etc2 or
+		/// Astc on newer hardware!</summary>
 		Etc1Rgb,
 		/// <summary>ETC1 sRGB RGB, no alpha, 4 bpp. The sRGB counterpart to
-		/// Etc1Rgb - the GPU converts to linear on sample, so this is
+		/// Etc1Rgb. The GPU converts to linear on sample, so this is
 		/// the correct choice for color textures.</summary>
 		Etc1RgbSrgb,
 		/// <summary>ETC2 sRGB color with full alpha, 8 bpp. The standard
 		/// compressed RGBA format on OpenGL ES 3.0+ mobile devices, and
-		/// mandatory in the spec - so it's widely available. A great
+		/// mandatory in the spec, so it's widely available. A great
 		/// default for sRGB color textures on mobile!</summary>
 		Etc2RgbaSrgb,
 		/// <summary>ETC2 linear color with full alpha, 8 bpp. Standard
@@ -389,16 +358,16 @@ namespace StereoKit
 		/// 3.0+ mobile devices.</summary>
 		Etc2Rgba,
 		/// <summary>ETC2/EAC single 11-bit unsigned-normalized channel, 4 bpp.
-		/// The ETC equivalent of Bc4 - great for compressed grayscale
+		/// The ETC equivalent of Bc4, great for compressed grayscale
 		/// or heightmap data on mobile GPUs!</summary>
 		Etc2R11,
 		/// <summary>ETC2/EAC two 11-bit unsigned-normalized channels, 8 bpp. The
-		/// ETC equivalent of Bc5 - great for compressed two-channel
+		/// ETC equivalent of Bc5, great for compressed two-channel
 		/// data like tangent-space normal maps on mobile GPUs!</summary>
 		Etc2Rg11,
 		/// <summary>PVRTC1 sRGB RGB, 2 bpp. Used on iOS and other PowerVR GPUs.
 		/// The 2bpp bitrate is super compact but quality is lower than
-		/// ETC/BC - acceptable for low-detail or background textures.
+		/// ETC/BC, so it's best for low-detail or background textures.
 		/// Requires power-of-two square textures!</summary>
 		Pvrtc1RgbSrgb,
 		/// <summary>PVRTC1 linear RGB, 2 bpp. PowerVR GPUs only, requires
@@ -412,7 +381,7 @@ namespace StereoKit
 		/// requires power-of-two square textures.</summary>
 		Pvrtc1Rgba,
 		/// <summary>PVRTC2 sRGB with full alpha, 4 bpp. An update to PVRTC1 with
-		/// better quality and fewer restrictions - works with
+		/// better quality and fewer restrictions, since it works with
 		/// non-power-of-two and non-square textures. Still
 		/// PowerVR-specific though.</summary>
 		Pvrtc2RgbaSrgb,
@@ -420,8 +389,8 @@ namespace StereoKit
 		/// more flexible texture sizes than PVRTC1. PowerVR GPUs only.</summary>
 		Pvrtc2Rgba,
 		/// <summary>ASTC 4x4 sRGB color with full alpha, 8 bpp. ASTC is the
-		/// modern mobile-standard compressed format - excellent
-		/// quality, broadly supported. The 4x4 block size is the
+		/// modern mobile-standard compressed format, with excellent
+		/// quality and broad support. The 4x4 block size is the
 		/// highest-quality (and largest-size) ASTC variant.</summary>
 		Astc4x4RgbaSrgb,
 		/// <summary>ASTC 4x4 linear color with full alpha, 8 bpp. High-quality
@@ -429,7 +398,7 @@ namespace StereoKit
 		Astc4x4Rgba,
 		/// <summary>ASTC 6x6 sRGB color with full alpha, ~3.56 bpp. Larger blocks
 		/// than Astc4x4 for less than half the memory, at some cost to
-		/// quality - a good trade for large or low-frequency textures.</summary>
+		/// quality. A good trade for large or low-frequency textures.</summary>
 		Astc6x6RgbaSrgb,
 		/// <summary>ASTC 6x6 linear color with full alpha, ~3.56 bpp. The linear
 		/// counterpart to Astc6x6RgbaSrgb, for data textures.</summary>
@@ -440,26 +409,26 @@ namespace StereoKit
 		/// from baseline ASTC support!</summary>
 		Astc8x8RgbaHdr,
 		/// <summary>ATC RGB on Qualcomm Adreno GPUs, 4 bpp. Historical
-		/// Qualcomm-specific format - prefer Astc or Etc2 on newer
+		/// Qualcomm-specific format, so prefer Astc or Etc2 on newer
 		/// Adreno hardware.</summary>
 		AtcRgb,
 		/// <summary>ATC with alpha on Qualcomm Adreno GPUs, 8 bpp. Historical
-		/// Qualcomm-specific format - prefer Astc or Etc2 on newer
+		/// Qualcomm-specific format, so prefer Astc or Etc2 on newer
 		/// Adreno hardware.</summary>
 		AtcRgba,
-		/// <summary>NV12 video format - a 2-plane 4:2:0 YUV layout! Plane 1 is a
+		/// <summary>NV12 video format, a 2-plane 4:2:0 YUV layout! Plane 1 is a
 		/// full-resolution Y (luminance) plane at 8 bpp, plane 2 is a
 		/// half-resolution UV (chrominance) plane with U and V
 		/// interleaved at 8 bits each. The most common output format
 		/// from hardware video decoders!</summary>
 		Nv12,
-		/// <summary>P010 video format - like NV12 but with 10-bit channels
+		/// <summary>P010 video format, like NV12 but with 10-bit channels
 		/// stored in 16-bit fields. Full-resolution 10-bit Y plane plus
 		/// a half-resolution interleaved 10-bit UV plane. Used for
 		/// 10-bit HDR video!</summary>
 		P010,
-		/// <summary>A 3-plane 4:2:0 YUV layout - separate Y, U, and V planes
-		/// each at 8 bpp, with U and V at half resolution. Common in
+		/// <summary>A 3-plane 4:2:0 YUV layout, where the Y, U, and V planes are
+		/// each 8 bpp, and U and V are at half resolution. Common in
 		/// software video decoders but less common from hardware
 		/// decoders (which usually output NV12).</summary>
 		Yuv420p,
@@ -468,8 +437,8 @@ namespace StereoKit
 	/// <summary>This describes the way the display's content blends with
 	/// whatever is behind it. VR headsets are normally Opaque, but some VR
 	/// headsets provide passthrough video, and can support Opaque as well as
-	/// Blend, like the Varjo. Transparent AR displays like the HoloLens
-	/// would be Additive.</summary>
+	/// Blend, like the Quest. Optical see-through AR displays like the Magic
+	/// Leap 2 would be Additive.</summary>
 	[Flags]
 	public enum DisplayBlend {
 		/// <summary>Default value, when using this as a search type, it will
@@ -480,11 +449,12 @@ namespace StereoKit
 		/// This is equivalent to a VR headset, or a PC screen.</summary>
 		Opaque       = 1 << 0,
 		/// <summary>This display is transparent, and adds light on top of
-		/// the real world. This is equivalent to a HoloLens type of device.</summary>
+		/// the real world. This is equivalent to an optical see-through AR
+		/// headset, like the Magic Leap 2.</summary>
 		Additive     = 1 << 1,
 		/// <summary>This is a physically opaque display, but with a camera
 		/// passthrough displaying the world behind it anyhow. This would be
-		/// like a Varjo XR-1, or phone-camera based AR.</summary>
+		/// like a Quest with passthrough, or phone-camera based AR.</summary>
 		Blend        = 1 << 2,
 		/// <summary>This matches either transparent display type! Additive
 		/// or Blend. For use when you just want to see the world behind your
@@ -570,16 +540,17 @@ namespace StereoKit
 		Layer8       = 1 << 8,
 		/// <summary>Render layer 9.</summary>
 		Layer9       = 1 << 9,
-		/// <summary>The default VFX layer, StereoKit draws some non-standard
-		/// mesh content using this flag, such as lines.</summary>
+		/// <summary>The default VFX layer. StereoKit draws lines, text, and the skybox
+		/// on this layer, so a filter without it loses the skybox too.</summary>
 		Vfx          = 1 << 10,
 		/// <summary>For items that should only be drawn from the first person
 		/// perspective. By default, this is enabled for renders that
 		/// are from a 1st person viewpoint.</summary>
 		FirstPerson  = 1 << 11,
 		/// <summary>For items that should only be drawn from the third person
-		/// perspective. By default, this is enabled for renders that
-		/// are from a 3rd person viewpoint.</summary>
+		/// perspective. Nothing includes this layer by default, so add it
+		/// to the capture filter or a render-to filter for 3rd person
+		/// views.</summary>
 		ThirdPerson  = 1 << 12,
 		/// <summary>The default layer for StereoKit's UI. Mesh and model content
 		/// drawn by the UI system uses this layer, see `UI.RenderLayer`
@@ -587,10 +558,11 @@ namespace StereoKit
 		UI           = 1 << 13,
 		/// <summary>This is a flag that specifies all possible layers. If you
 		/// want to render all layers, then this is the layer filter
-		/// you would use. This is the default for render filtering.</summary>
+		/// you would use. Note that the primary display defaults to
+		/// AllFirstPerson instead.</summary>
 		All          = 0xFFFF,
-		/// <summary>This is a combination of all layers that are not the VFX
-		/// layer.</summary>
+		/// <summary>Layers 0 through 9, the ones that are free for your app to
+		/// use. This leaves out Vfx, FirstPerson, ThirdPerson and UI.</summary>
 		AllRegular   = Layer0 | Layer1 | Layer2 | Layer3 | Layer4 | Layer5 | Layer6 | Layer7 | Layer8 | Layer9,
 		/// <summary>All layers except for the third person layer.</summary>
 		AllFirstPerson = All & ~ThirdPerson,
@@ -667,27 +639,35 @@ namespace StereoKit
 	}
 
 	/// <summary>When the device StereoKit is running on goes into standby mode, how should
-	/// StereoKit react? Typically the app should pause, stop playing sound, and
-	/// consume as little power as possible, but some scenarios such as multiplayer
-	/// games may need the app to continue running.</summary>
+	/// StereoKit react? Standby here means the OpenXR session is idle, which
+	/// usually happens when the headset is asleep or taken off, not when your app
+	/// is merely hidden or unfocused. Typically the app should pause, stop playing
+	/// sound, and consume as little power as possible, but some scenarios such as
+	/// multiplayer games may need the app to continue running.
+	/// Any mode other than None also sleeps 100ms each frame while a flatscreen
+	/// window (Simulator or Window mode) is unfocused. After a Pause, the first
+	/// frame's `Time.Step` covers the whole pause, so clamp it if you integrate
+	/// physics or animation with it.</summary>
 	public enum StandbyMode {
-		/// <summary>This will let StereoKit pick a mode based on its own preferences. On v0.3
-		/// and lower, this will be Slow, and on v0.4 and higher, this will be Pause.</summary>
+		/// <summary>This will let StereoKit pick a mode based on its own preferences, which
+		/// is currently Pause.</summary>
 		Default      = 0,
 		/// <summary>The entire main thread will pause, and wait until the device has come out
-		/// of standby. This is the most power efficient mode for the device to take
-		/// when the device is in standby, and is recommended for the vast majority
-		/// of apps. This will also disable sound.</summary>
+		/// of standby. Only OpenXR events are processed while paused, so no window
+		/// events or main thread work run, and audio pauses after half a second.
+		/// This is the most power efficient mode, and is recommended for the vast
+		/// majority of apps.</summary>
 		Pause        = 1,
-		/// <summary>The main thread will continue to execute, but with 100ms sleeps each
-		/// frame. This allows the app to continue polling and processing, but
-		/// reduces power consumption by throttling a bit. This will not disable
-		/// sound. In the Simulator, this will behave as Slow.</summary>
-		Slow         = 2,
-		/// <summary>The main thread will continue to execute, but with a very short sleep
+		/// <summary>The main thread will continue to execute, but with roughly 110ms sleeps
 		/// each frame. This allows the app to continue polling and processing, but
-		/// without flooding the CPU with polling work while vsync is no longer the
-		/// throttle. This will not disable sound.</summary>
+		/// reduces power consumption by throttling a bit. This will not disable
+		/// sound.</summary>
+		Slow         = 2,
+		/// <summary>The main thread will continue to execute, with a 33ms sleep each frame.
+		/// This allows the app to continue polling and processing, but without
+		/// flooding the CPU with polling work while vsync is no longer the
+		/// throttle. This will not disable sound, and it also turns off the
+		/// unfocused flatscreen window sleep.</summary>
 		None         = 3,
 	}
 
@@ -720,7 +700,7 @@ namespace StereoKit
 		/// for Degrees of Freedom.</summary>
 		DoF3,
 		/// <summary>This is capable of tracking both the position and rotation of the device,
-		/// most fully featured XR headsets (such as a HoloLens 2) will have this.
+		/// most fully featured XR headsets (such as a Quest) will have this.
 		/// DoF stands for Degrees of Freedom.</summary>
 		DoF6,
 	}
@@ -798,7 +778,7 @@ namespace StereoKit
 		/// per-runtime.</summary>
 		Anchors,
 		/// <summary>For detecting walls, floors, tables and other surfaces in the user's
-		/// space, via spatial_capability_plane_tracking. This is typically an
+		/// space, via `SpatialCapability.PlaneTracking`. This is typically an
 		/// interactive permission that the user will need to explicitly approve.
 		/// This maps to android.permission.SCENE_UNDERSTANDING_COARSE on Android
 		/// XR, but varies per-runtime.</summary>
@@ -816,7 +796,8 @@ namespace StereoKit
 	/// <summary>Permissions can be in a variety of states, depending on how users interact
 	/// with them. Sometimes they're automatically granted, user denied, or just
 	/// unknown for the current runtime! A positive value means you're clear to use
-	/// the feature, zero or negative means you're not.</summary>
+	/// the feature, and a negative value means you're not. Zero is Unknown, where
+	/// StereoKit can't tell, so try the feature and see.</summary>
 	public enum PermissionState {
 		/// <summary>StereoKit knows this permission, but nothing you do at runtime can get
 		/// it granted. Usually the permission string is missing from the
@@ -835,8 +816,8 @@ namespace StereoKit
 		/// final, you'll get blocked instead. You can request it again, ideally at
 		/// a moment where the user understands why you need it.</summary>
 		Denied       = -3,
-		/// <summary>A permission request is in flight: a dialog may be up, or StereoKit is
-		/// waiting to see if the system will answer one. This settles on its own
+		/// <summary>A permission request is in flight, so a dialog may be up, or StereoKit
+		/// is waiting to see if the system will answer one. This settles on its own
 		/// once the system answers, or the user dismisses the dialog. Wait, and
 		/// check back later.</summary>
 		Requesting   = -2,
@@ -854,7 +835,7 @@ namespace StereoKit
 	}
 
 	/// <summary>The data format of a single element of a vertex component. Normalized
-	/// formats map their integer range onto 0-1 (unsigned) or -1-1 (signed)
+	/// formats map their integer range onto [0,1] (unsigned) or [-1,1] (signed)
 	/// when read by the GPU, other integer formats arrive as integers.</summary>
 	public enum VertFmt {
 		/// <summary>Invalid format, this is not a valid value for a component.</summary>
@@ -869,9 +850,9 @@ namespace StereoKit
 		I16,
 		/// <summary>8 bit signed integer.</summary>
 		I8,
-		/// <summary>16 bit signed integer, normalized to -1-1 on the GPU.</summary>
+		/// <summary>16 bit signed integer, normalized to [-1,1] on the GPU.</summary>
 		I16Normalized,
-		/// <summary>8 bit signed integer, normalized to -1-1 on the GPU.</summary>
+		/// <summary>8 bit signed integer, normalized to [-1,1] on the GPU.</summary>
 		I8Normalized,
 		/// <summary>32 bit unsigned integer.</summary>
 		U32,
@@ -879,9 +860,9 @@ namespace StereoKit
 		U16,
 		/// <summary>8 bit unsigned integer.</summary>
 		U8,
-		/// <summary>16 bit unsigned integer, normalized to 0-1 on the GPU.</summary>
+		/// <summary>16 bit unsigned integer, normalized to [0,1] on the GPU.</summary>
 		U16Normalized,
-		/// <summary>8 bit unsigned integer, normalized to 0-1 on the GPU. A color32 is
+		/// <summary>8 bit unsigned integer, normalized to [0,1] on the GPU. A color32 is
 		/// 4 of these.</summary>
 		U8Normalized,
 	}
@@ -939,8 +920,9 @@ namespace StereoKit
 		None         = 0,
 		/// <summary>Calculate mesh bounds from the provided vertices.</summary>
 		CalcBounds   = 1 << 0,
-		/// <summary>Upload mesh data asynchronously on a background thread. The mesh
-		/// will be skipped during rendering until the upload completes.</summary>
+		/// <summary>Upload mesh data asynchronously on a background thread. Your data is
+		/// copied first, so you can free it right away, and the mesh is skipped
+		/// during rendering until the upload completes.</summary>
 		Async        = 1 << 1,
 	}
 
@@ -951,7 +933,7 @@ namespace StereoKit
 	public enum TexType {
 		/// <summary>A standard color image, without any generated mip-maps.</summary>
 		ImageNomips  = 1 << 0,
-		/// <summary>A size sided texture that's used for things like skyboxes,
+		/// <summary>A six sided texture that's used for things like skyboxes,
 		/// environment maps, and reflection probes. It behaves like a texture
 		/// array with 6 textures.</summary>
 		Cubemap      = 1 << 1,
@@ -963,9 +945,7 @@ namespace StereoKit
 		/// not readable. This makes it great for zbuffers, but not shadowmaps or
 		/// other textures that need to be read from later on.</summary>
 		Depth        = 1 << 3,
-		/// <summary>This texture contains depth data, not color data! It is writeable, but
-		/// not readable. This makes it great for zbuffers, but not shadowmaps or
-		/// other textures that need to be read from later on.</summary>
+		/// <summary>Same as Depth, under another name.</summary>
 		Zbuffer      = 1 << 3,
 		/// <summary>This texture will generate mip-maps any time the contents
 		/// change. Mip-maps are a list of textures that are each half the
@@ -984,7 +964,7 @@ namespace StereoKit
 		Depthtarget  = 1 << 6,
 		/// <summary>This texture can be used as a RWTexture in compute shaders.
 		/// Create it with a format that supports storage images, such as
-		/// tex_format_rgba128.</summary>
+		/// `TexFormat.Rgba128`.</summary>
 		Compute      = 1 << 7,
 		/// <summary>A volumetric (3D) texture, sized with width, height, and depth.
 		/// Volume textures are mutually exclusive with Cubemap and array
@@ -1120,12 +1100,12 @@ namespace StereoKit
 
 	/// <summary>Also known as 'alpha' for those in the know. But there's
 	/// actually more than one type of transparency in rendering! The
-	/// horrors. We're keepin' it fairly simple for now, so you get three
+	/// horrors. We're keepin' it fairly simple for now, so you get four
 	/// options!</summary>
 	public enum Transparency {
 		/// <summary>Not actually transparent! This is opaque! Solid! It's
 		/// the default option, and it's the fastest option! Opaque objects
-		/// write to the z-buffer, the occlude pixels behind them, and they
+		/// write to the z-buffer, they occlude pixels behind them, and they
 		/// can be used as input to important Mixed Reality features like
 		/// Late Stage Reprojection that'll make your view more stable!</summary>
 		None         = 1,
@@ -1413,10 +1393,10 @@ namespace StereoKit
 		Depth        = 1 << 1,
 		/// <summary>Don't clear anything, draw on top of what's already there.</summary>
 		Keep         = 1 << 3,
-		/// <summary>Deprecated, use render_clear_keep.</summary>
+		/// <summary>Deprecated, use Keep instead.</summary>
 		None         = Keep,
-		/// <summary>Clear both color and depth data. A zero value also means this -
-		/// it's the default, so zero-initialized settings clear everything.</summary>
+		/// <summary>Clear both color and depth data. This is the default, so a zero value
+		/// means this too.</summary>
 		All          = Color | Depth,
 	}
 
@@ -1451,10 +1431,10 @@ namespace StereoKit
 
 	/// <summary>Controls whether a RenderList holds asset references for the items it
 	/// contains. Tracked lists are safe to keep around across frames at the cost
-	/// of an addref/releaseref pair per item.</summary>
+	/// of an addref/release pair per item.</summary>
 	public enum RenderListRefs {
 		/// <summary>The list calls addref on each item's mesh/material when added, and
-		/// releaseref when cleared. This keeps assets alive for as long as the
+		/// release when cleared. This keeps assets alive for as long as the
 		/// list holds them, and is the safe default.</summary>
 		Tracked      = 0,
 		/// <summary>The list does not addref or releaseref its items. The caller is
@@ -1480,16 +1460,17 @@ namespace StereoKit
 		World,
 	}
 
-	/// <summary>This determines what form scene lighting takes: all of it can fold into
+	/// <summary>This determines what form scene lighting takes. All of it can fold into
 	/// the ambient probe, or the dominant directional light can be separated
-	/// out from it. This shapes lighting derived from an environment: both the
-	/// world source's estimates, and what Lighting.SetEnvironment derives from
-	/// its cubemap. Changing the mode re-delivers the scene's most recent full
-	/// lighting in the new shape, replacing Ambient and MainLight.</summary>
+	/// out from it. This shapes lighting derived from an environment, which
+	/// covers both the world source's estimates and what
+	/// `Lighting.SetEnvironment` derives from its cubemap. Changing the mode
+	/// re-delivers the scene's most recent full lighting in the new shape,
+	/// replacing Ambient and MainLight.</summary>
 	public enum LightingMode {
 		/// <summary>All light folds into the Ambient probe. This is the default.
-		/// MainLight still reports the dominant directional light, but as
-		/// information only: its energy remains inside Ambient, so it suits
+		/// MainLight still reports the dominant directional light, but only as
+		/// information, since its energy remains inside Ambient. That suits
 		/// things like shadow direction, not additional shading.</summary>
 		Ambient,
 		/// <summary>The dominant directional light is separated out into MainLight, and
@@ -1521,9 +1502,9 @@ namespace StereoKit
 		/// data, and plays until stopped. Live streams ignore this, they already
 		/// wait for data forever.</summary>
 		Loop         = 1 << 0,
-		/// <summary>Skip spatialization entirely: no distance attenuation, panning, or
-		/// filtering. The sound follows the head, good for music, UI, or
-		/// pre-rendered binaural content.</summary>
+		/// <summary>Skip spatialization entirely, so there's no distance attenuation,
+		/// panning, or filtering. The sound follows the head, good for music, UI,
+		/// or pre-rendered binaural content.</summary>
 		HeadLocked   = 1 << 1,
 		/// <summary>Delay the sound's onset by its distance from the listener divided by
 		/// the speed of sound (343m/s), computed once when playback starts. Great
@@ -1545,7 +1526,7 @@ namespace StereoKit
 		Voice,
 	}
 
-	/// <summary>The channel format of a Sound's data. Only mono sounds spatialize -
+	/// <summary>The channel format of a Sound's data. Only mono sounds spatialize, so
 	/// playing a non-mono sound ignores its position entirely.</summary>
 	public enum SoundChannels {
 		/// <summary>One channel. Spatializes as a point or shaped source, the default
@@ -1556,15 +1537,15 @@ namespace StereoKit
 		Stereo,
 		/// <summary>Four interleaved first order (1) ambisonic channels in the ambiX
 		/// convention (ACN order W,Y,Z,X with SN3D normalization). The sound
-		/// field stays world-fixed, counter-rotating against the head - the
-		/// head-tracked generalization of a binaural render. Great for
-		/// recorded or simulated environmental beds.</summary>
+		/// field stays world-fixed, counter-rotating against the head, like a
+		/// head-tracked version of a binaural render. Great for recorded or
+		/// simulated environmental beds.</summary>
 		Ambisonic1,
 	}
 
 	/// <summary>Common audio sample rates, in Hz, for sound streams and microphone capture.
 	/// The enum value _is_ the rate in Hz, so you can cast any integer rate to this
-	/// type - these are just the well-supported ones, tagged with where each is
+	/// type, and these are just the well-supported ones, tagged with where each is
 	/// typically used. StereoKit mixes everything at 48kHz and resamples to and from
 	/// other rates as needed, so any positive rate works, but a rate a device
 	/// captures or plays natively avoids an extra resample.</summary>
@@ -1575,7 +1556,7 @@ namespace StereoKit
 		/// <summary>8kHz narrowband telephony, classic Bluetooth headset (HFP/SCO) quality.
 		/// Tiny data rate, intelligible speech only.</summary>
 		Telephony    = 8000,
-		/// <summary>16kHz wideband speech - the rate that speech-to-text, wake-word, and
+		/// <summary>16kHz wideband speech, the rate that speech-to-text, wake-word, and
 		/// VoIP pipelines typically expect. A good low-bandwidth choice for voice.</summary>
 		Speech       = 16000,
 		/// <summary>32kHz, seen in some broadcast audio and Bluetooth wideband (mSBC).</summary>
@@ -1659,11 +1640,11 @@ namespace StereoKit
 		Pinch        = 1 << 3,
 	}
 
-	/// <summary>This describes how an interactor commits an interaction with an element - does
-	/// it activate from the physical position of the interactor (like a finger poking
-	/// through a button), or from its activation/button state (like a pinch or a
-	/// trigger click)? This is independent of `InteractorType`, which describes the
-	/// interactor's shape rather than what triggers it.</summary>
+	/// <summary>This describes how an interactor commits an interaction with an element.
+	/// Does it activate from the physical position of the interactor (like a finger
+	/// poking through a button), or from its activation/button state (like a pinch
+	/// or a trigger click)? This is independent of `InteractorType`, which describes
+	/// the interactor's shape rather than what triggers it.</summary>
 	public enum InteractorActivation {
 		/// <summary>This interactor uses its `active` state to determine element
 		/// activation.</summary>
@@ -1675,8 +1656,8 @@ namespace StereoKit
 
 	/// <summary>A bit-flag describing the physical source an interactor's input comes from,
 	/// such as a specific hand, controller, or the mouse. Interactors that share a
-	/// source are mutually exclusive: while one is actively interacting, the others
-	/// won't begin a new interaction. This is how the poke, pinch, and aim
+	/// source are mutually exclusive, so while one is actively interacting, the
+	/// others won't begin a new interaction. This is how the poke, pinch, and aim
 	/// interactors of a single hand avoid fighting over the same element. The bits
 	/// at and above `InteractorSource.Max` are free for your own custom sources.</summary>
 	[Flags]
@@ -1716,9 +1697,12 @@ namespace StereoKit
 		JustInactive = 1 << 1,
 		/// <summary>Has the button just been pressed? Only true for a single frame.</summary>
 		JustActive   = 1 << 2,
-		/// <summary>Was a button activation just canceled this frame, ending without firing because the interactor moved too far away? Only true for a single frame.</summary>
+		/// <summary>Was a button activation just canceled this frame? A pinch or ray that's
+		/// pulled too far from a pressed UI button cancels it, so it ends without
+		/// firing. Only true for a single frame.</summary>
 		JustCanceled = 1 << 3,
-		/// <summary>Has the button just changed state this frame? Includes presses, releases, and canceled activations.</summary>
+		/// <summary>Has the button just changed state this frame? Includes presses,
+		/// releases, and canceled activations.</summary>
 		Changed      = JustInactive | JustActive | JustCanceled,
 		/// <summary>Matches with all states!</summary>
 		Any          = 0x7FFFFFFF,
@@ -1872,9 +1856,9 @@ namespace StereoKit
 		Hidden,
 		/// <summary>The cursor is invisible and locked in place, which is what you want for
 		/// mouse-look style camera control. The mouse's position stops moving, and
-		/// its position change becomes the only source of motion - reported in
-		/// pixel-equivalent units, free of pointer acceleration, and never running
-		/// out of room at the edge of the screen.</summary>
+		/// its position change becomes the only source of motion. That change is
+		/// in the mouse's raw device units, free of pointer acceleration, and never
+		/// runs out of room at the edge of the screen.</summary>
 		Relative,
 	}
 
@@ -1906,8 +1890,8 @@ namespace StereoKit
 		Ctrl         = 0x11,
 		/// <summary>Left or right Alt key.</summary>
 		Alt          = 0x12,
-		/// <summary>This behaves a little differently! This tells the toggle
-		/// state of caps lock, rather than the key state itself.</summary>
+		/// <summary>Caps lock. This is the key's pressed state, not whether caps lock
+		/// is toggled on.</summary>
 		CapsLock     = 0x14,
 		/// <summary>Escape</summary>
 		Esc          = 0x1B,
@@ -2216,16 +2200,20 @@ namespace StereoKit
 	/// them.</summary>
 	public enum InputFloat {
 		/// <summary>The trigger on the left controller, where the user's index finger
-		/// typically rests.</summary>
+		/// typically rests. With the hand interaction extension, this carries
+		/// the hand's pinch value instead.</summary>
 		LTrigger,
 		/// <summary>The grip button on the left controller, usually where the remaining
-		/// fingers sit.</summary>
+		/// fingers sit. With the hand interaction extension, this carries the
+		/// hand's grasp value instead.</summary>
 		LGrip,
 		/// <summary>The trigger on the right controller, where the user's index finger
-		/// typically rests.</summary>
+		/// typically rests. With the hand interaction extension, this carries
+		/// the hand's pinch value instead.</summary>
 		RTrigger,
 		/// <summary>The grip button on the right controller, usually where the remaining
-		/// fingers sit.</summary>
+		/// fingers sit. With the hand interaction extension, this carries the
+		/// hand's grasp value instead.</summary>
 		RGrip,
 		/// <summary>Total number of input float types.</summary>
 		Max,
@@ -2371,7 +2359,7 @@ namespace StereoKit
 	/// request what you need, and StereoKit will maintain a list of the
 	/// spatial entities the system discovers.
 	/// The top 4 bits of this flag are reserved for vendor and experimental
-	/// capabilities.</summary>
+	/// capabilities. New capabilities are only ever added as new bits.</summary>
 	[Flags]
 	public enum SpatialCapability {
 		/// <summary>No spatial capabilities.</summary>
@@ -2400,7 +2388,7 @@ namespace StereoKit
 	/// a set of components, and each component has a matching accessor on
 	/// the entity.
 	/// The top 4 bits of this flag are reserved for vendor and experimental
-	/// components.</summary>
+	/// components. New components are only ever added as new bits.</summary>
 	[Flags]
 	public enum SpatialComponent {
 		/// <summary>No components.</summary>
@@ -2450,7 +2438,8 @@ namespace StereoKit
 	/// and healthy ones positive, so `status &lt; 0` catches every failure.
 	/// This is separate from tracking, so an entity can be tracked and usable
 	/// while a persist is still Pending. Entities the system discovers on its
-	/// own, like planes, are Ready unless you ask something of them.</summary>
+	/// own, like planes, are Ready unless you ask something of them. New values
+	/// are only ever appended, and new failure states will stay negative.</summary>
 	public enum SpatialStatus {
 		/// <summary>The entity couldn't be created, or storage doesn't have the id it
 		/// was looked up by. It shows up in the removed list with this status
@@ -2471,7 +2460,8 @@ namespace StereoKit
 		Ready        = 2,
 	}
 
-	/// <summary>The general orientation of a detected plane.</summary>
+	/// <summary>The general orientation of a detected plane. New values are only ever
+	/// appended.</summary>
 	public enum PlaneAlign {
 		/// <summary>Alignment is not known.</summary>
 		None         = 0,
@@ -2507,7 +2497,7 @@ namespace StereoKit
 		Table        = 5,
 	}
 
-	/// <summary>The type of a detected marker.</summary>
+	/// <summary>The type of a detected marker. New values are only ever appended.</summary>
 	public enum MarkerType {
 		/// <summary>Not a marker.</summary>
 		None         = 0,
@@ -2599,11 +2589,12 @@ namespace StereoKit
 	public enum OcclusionCaps {
 		/// <summary>No occlusion is active.</summary>
 		None         = 0,
-		/// <summary>Scene Understanding mesh-based occlusion (e.g. HoloLens).</summary>
+		/// <summary>Scene Understanding mesh-based occlusion, from the
+		/// XR_MSFT_scene_understanding extension.</summary>
 		Mesh         = 1 << 0,
 		/// <summary>Depth texture-based occlusion (e.g. META environment depth).</summary>
 		Depth        = 1 << 1,
-		/// <summary>When combined with Depth: hands will also occlude virtual
+		/// <summary>When combined with Depth, hands will also occlude virtual
 		/// content. Without this flag, hands are removed from the depth
 		/// buffer and will not occlude.</summary>
 		Hands        = 1 << 2,
@@ -2692,7 +2683,7 @@ namespace StereoKit
 	public enum BackendVulkanQueue {
 		/// <summary>The primary graphics queue. This is the queue StereoKit submits all of
 		/// its rendering work to, and the only queue with a handle currently
-		/// available via backend_vulkan_get_queue.</summary>
+		/// available via `Backend.Vulkan.Queue`.</summary>
 		Graphics,
 		/// <summary>A queue family suitable for transfer operations. StereoKit does not yet
 		/// use a dedicated transfer queue, so no queue handle is available here yet,
@@ -2760,12 +2751,13 @@ namespace StereoKit
 		/// user's head instead of just using the hand's rotation.</summary>
 		FaceUser,
 		/// <summary>This element follows the hand's position only, completely discarding any
-		/// rotation information.</summary>
+		/// rotation information. This also never scales the element, even when a scale
+		/// value is provided.</summary>
 		PosOnly,
 		/// <summary>Do not allow user input to change the element's pose at all! You may also be
 		/// interested in UI.Push/PopSurface.</summary>
 		None,
-		/// <summary>Behaves just like ui_move_exact, but opts out of uniform scaling. Use this
+		/// <summary>Behaves just like Exact, but opts out of uniform scaling. Use this
 		/// when a Handle is provided a scale value, but should only ever be translated
 		/// and rotated by multiple interactors, never scaled.</summary>
 		ExactNoscale,
@@ -2809,11 +2801,12 @@ namespace StereoKit
 	public enum UIGesture {
 		/// <summary>Default zero state, no gesture at all.</summary>
 		None         = 0,
-		/// <summary>A pinching action, calculated by taking the distance between the tip of the
-		/// thumb and the index finger.</summary>
+		/// <summary>A pinching action. This accepts interactors that send pinch events, like
+		/// StereoKit's default pinch and ray interactors.</summary>
 		Pinch        = 1 << 0,
-		/// <summary>A gripping or grasping motion meant to represent a full hand grab. This is
-		/// calculated using the distance between the root and the tip of the ring finger.</summary>
+		/// <summary>A gripping or grasping motion meant to represent a full hand grab. This
+		/// accepts interactors that send grip events, and none of StereoKit's default
+		/// interactors currently do, so this only responds to custom interactors.</summary>
 		Grip         = 1 << 1,
 		/// <summary>This is a bit flag combination of both Pinch and Grip.</summary>
 		PinchGrip    = Pinch | Grip,
@@ -2821,7 +2814,7 @@ namespace StereoKit
 
 	/// <summary>Determines when this UI function returns true.</summary>
 	public enum UINotify {
-		/// <summary>This function returns true any time the values has changed!</summary>
+		/// <summary>This function returns true any time the value has changed!</summary>
 		Change,
 		/// <summary>This function returns true when the user has finished interacting with it.
 		/// This does not guarantee the value has changed.</summary>
@@ -2877,8 +2870,7 @@ namespace StereoKit
 		Panel,
 		/// <summary>Refers to the text position indicator caret on text input elements.</summary>
 		Caret,
-		/// <summary>Deprecated misspelling of `ui_vis_caret`, kept for backwards
-		/// compatibility.</summary>
+		/// <summary>Deprecated misspelling of `Caret`, kept for backwards compatibility.</summary>
 		Carat        = Caret,
 		/// <summary>Refers to the grabbable area indicator outside a window.</summary>
 		Aura,
@@ -2897,7 +2889,8 @@ namespace StereoKit
 		Background,
 		/// <summary>A normal UI element color, for elements like buttons and sliders.</summary>
 		Common,
-		/// <summary>Not really used anywhere at the moment, maybe for the UI.Panel.</summary>
+		/// <summary>A color that complements the common element color. UI.Panel elements use
+		/// this by default, and so does the text selection highlight in UI.Input.</summary>
 		Complement,
 		/// <summary>Text color! This should generally be really bright, and at the very least
 		/// contrast-ey.</summary>
@@ -2937,14 +2930,15 @@ namespace StereoKit
 	public enum UIBtnLayout {
 		/// <summary>Hide the image, and only show text.</summary>
 		None,
-		/// <summary>Image to the left, text to the right. Image will take up no more than half
-		/// the width.</summary>
+		/// <summary>Image to the left, text to the right. The image is one line of text tall,
+		/// centered in a square the height of the button at its left edge.</summary>
 		Left,
-		/// <summary>Image to the right, text to the left. Image will take up no more than half
-		/// the width.</summary>
+		/// <summary>Image to the right, text to the left. The image is one line of text tall,
+		/// centered in a square the height of the button at its right edge.</summary>
 		Right,
-		/// <summary>Image will be centered in the button, and fill up the button as though it was
-		/// the only element. Text will cram itself under the padding below the image.</summary>
+		/// <summary>Image stacked above the text, with the pair centered in the button. If the
+		/// button is too short for both, the image and text shrink together so both
+		/// stay visible.</summary>
 		Center,
 		/// <summary>Same as `Center`, but omitting the text.</summary>
 		CenterNoText,
@@ -2981,9 +2975,9 @@ namespace StereoKit
 	/// <summary>For UI elements that can be oriented horizontally or vertically, this specifies
 	/// that orientation.</summary>
 	public enum UIDir {
-		/// <summary>The element should be layed out along the horizontal axis.</summary>
+		/// <summary>The element should be laid out along the horizontal axis.</summary>
 		Horizontal,
-		/// <summary>The element should be layed out along the vertical axis.</summary>
+		/// <summary>The element should be laid out along the vertical axis.</summary>
 		Vertical,
 	}
 

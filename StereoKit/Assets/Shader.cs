@@ -9,9 +9,10 @@ namespace StereoKit
 	/// It's more likely that you'll work more directly with Materials, which 
 	/// shaders are a subset of.
 	/// 
-	/// With this particular class, you can mostly just look at it. It doesn't
-	/// do a whole lot. Maybe you can swap out the shader code or something 
-	/// sometimes!</summary>
+	/// In StereoKit, a Shader is precompiled shader code (a .sks file) that
+	/// gets loaded once, and then shared by any Materials and Computes that
+	/// use it. You'll mostly just load one and hand it to a Material, there
+	/// isn't much else to do with this class directly.</summary>
 	public class Shader : IAsset
 	{
 		internal IntPtr _inst;
@@ -62,8 +63,11 @@ namespace StereoKit
 		/// work. You can also compile with the command line app manually if
 		/// you're compiling/distributing a shader some other way! </summary>
 		/// <param name="file">Path to a precompiled StereoKit Shader file!
-		/// If no .sks extension is part of this path, StereoKit will 
-		/// automatically add it and check that first.</param>
+		/// If this doesn't end with .sks, StereoKit adds it for you, so
+		/// "shader.hlsl" loads "shader.hlsl.sks". This path is also the
+		/// Shader's id, and loading the same path again returns the Shader
+		/// that's already loaded, so this can't reload an edited file.
+		/// </param>
 		/// <returns>A shader from the given file, or null if it failed to 
 		/// load/compile.</returns>
 		public static Shader FromFile(string file)
@@ -72,11 +76,13 @@ namespace StereoKit
 			return inst == IntPtr.Zero ? null : new Shader(inst);
 		}
 		/// <summary>Looks for a Shader asset that's already loaded, matching 
-		/// the given id! Unless the id has been set manually, the id will be 
-		/// the same as the shader's name provided in the metadata.</summary>
+		/// the given id! Shaders loaded with `FromFile` use the filename you
+		/// passed as their id, and `FromMemory` gives them an auto-generated
+		/// one, unless you set the id yourself.</summary>
 		/// <param name="shaderId">For shaders loaded from file, this'll be 
-		/// the shader's metadata name!</param>
-		/// <returns>Link to a shader asset!</returns>
+		/// the filename passed to `FromFile`.</param>
+		/// <returns>The Shader with a matching id, or null if none is
+		/// found.</returns>
 		public static Shader Find(string shaderId)
 		{
 			IntPtr inst = NativeAPI.shader_find(shaderId);

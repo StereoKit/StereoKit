@@ -12,10 +12,15 @@
 /// Tools->Options->Debugging->General->Enable Just My Code, and uncheck it to
 /// make sure it's disabled.
 ///
-/// StereoKit is set up with Source Link as of v0.3.5, which allows you to
-/// inspect StereoKit's code directly from the relevant commit of the main
-/// repository on GitHub. Note that distributed binaries are in release format,
-/// and may not 'step through' as nicely as a normal debug binary would.
+/// StereoKit is set up with Source Link, which allows you to inspect
+/// StereoKit's code directly from the relevant commit of the main repository
+/// on GitHub. Note that distributed binaries are in release format, and may
+/// not 'step through' as nicely as a normal debug binary would.
+///
+/// Outside of Visual Studio, you can still debug StereoKit's native side by
+/// attaching a native debugger to your app's process, `gdb` on Linux or
+/// `lldb` on macOS. On Android, the NuGet package keeps StereoKit's debug
+/// symbols in a separate `libStereoKitC.so.dbg` file next to the library.
 ///
 /// ### Check the Logs!
 /// StereoKit outputs a lot of useful information in the logs, and there's a
@@ -23,8 +28,10 @@
 /// GitHub repository, including a copy of your logs can really help
 /// maintainers to understand what is or isn't happening.
 ///
-/// All platforms will output the log through the standard debug output window,
-/// but you can also tap into the debug logs via 
+/// All platforms will output the log through the standard debug output window
+/// (or the terminal on Linux and macOS). On Android, the log goes to
+/// `adb logcat`, tagged as `SK_` plus your app's name. You can also tap into
+/// the debug logs via 
 /// [`Log.Subscribe`]({{site.url}}/Pages/StereoKit/Log/Subscribe.html). Check
 /// the docs there for an easy Mixed Reality log window you can add to your
 /// project.
@@ -48,7 +55,7 @@
 ///
 /// ```xml
 /// <ItemGroup>
-/// 	<!-- <PackageReference Include="StereoKit" Version="0.3.10" /> -->
+/// 	<!-- <PackageReference Include="StereoKit" Version="[your version]" /> -->
 /// </ItemGroup>
 /// <Import Project="$(ProjectDir)..\StereoKit\StereoKit\BuildStereoKitSDK.targets" />
 /// ```

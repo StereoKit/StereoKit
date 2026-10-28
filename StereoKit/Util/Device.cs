@@ -29,8 +29,9 @@
 		/// Maybe it can't track at all!</summary>
 		public static DeviceTracking Tracking => NativeAPI.device_get_tracking();
 		/// <summary>This is the name of the active device! From OpenXR, this
-		/// is the same as systemName from XrSystemProperties. The simulator
-		/// will say "Simulator".</summary>
+		/// is the same as systemName from XrSystemProperties. The Simulator,
+		/// Window and Offscreen app modes say "Simulator", "Window" and
+		/// "Offscreen".</summary>
 		public static string Name => NativeHelper.FromUtf8(NativeAPI.device_get_name());
 		/// <summary>This is the name of the OpenXR runtime that powers the
 		/// current device! This can help you determine which implementation
@@ -45,18 +46,20 @@
 		/// integer packed into bits 31-0. On the simulator and other non-XR modes,
 		/// this will be 0.</summary>
 		public static ulong RuntimeVersion => NativeAPI.device_get_runtime_version();
-		/// <summary>The reported name of the GPU, this will differ between D3D
-		/// and GL.</summary>
+		/// <summary>The name of the GPU StereoKit is rendering with, as the
+		/// graphics driver reports it.</summary>
 		public static string GPU => NativeHelper.FromUtf8(NativeAPI.device_get_gpu());
-		/// <summary>The refresh rate of the display in Hz, derived from
-		/// OpenXR's predictedDisplayPeriod. Returns 0 if not available.
-		/// </summary>
+		/// <summary>The refresh rate of the display in Hz. In XR this comes
+		/// from OpenXR's predictedDisplayPeriod, and in the Simulator and
+		/// Window app modes it follows the monitor the window is on. Before
+		/// the first real value arrives, and always in Offscreen, this is a
+		/// placeholder 90.</summary>
 		public static float DisplayRefreshRate => NativeAPI.device_display_get_refresh_rate();
 
 		/// <summary>Does the device we're on have eye tracking support present
 		/// for input purposes? This is _not_ an indicator that the user has
 		/// given the application permission to access this information. See
-		/// `Input.Gaze` for how to use this data.</summary>
+		/// `Input.Eyes` for how to use this data.</summary>
 		public static bool HasEyeGaze => NativeAPI.device_has_eye_gaze();
 
 		/// <summary>Tells if the device is capable of tracking hands. This

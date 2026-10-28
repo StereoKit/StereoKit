@@ -99,10 +99,12 @@ namespace StereoKit
 			}
 		}
 
-		/// <summary>Read the full buffer back from the GPU! This blocks
-		/// until the data is ready, and allocates a new array each
-		/// call. For per-frame readbacks, prefer the GetData(ref T[])
-		/// overload to avoid GC pressure!</summary>
+		/// <summary>Read the full buffer back from the GPU! This copies
+		/// whatever the buffer holds right now, and does _not_ wait for
+		/// dispatched compute work to finish. Results from a dispatch show up
+		/// a frame or two later, see `Compute.DispatchNow`. This allocates a
+		/// new array each call, so for per-frame readbacks, prefer the
+		/// GetData(ref T[]) overload to avoid GC pressure!</summary>
 		/// <returns>A new array containing the full buffer contents.
 		/// </returns>
 		public T[] GetData()
@@ -121,10 +123,12 @@ namespace StereoKit
 			return data;
 		}
 
-		/// <summary>Read GPU data into a pre-allocated array! This is
-		/// the allocation-free version of GetData, great for calling
-		/// every frame without creating GC garbage. Reads
-		/// Math.Min(data.Length, Count) elements.</summary>
+		/// <summary>Read GPU data into a pre-allocated array! Like
+		/// GetData(), this copies whatever the buffer holds right now, and
+		/// does _not_ wait for dispatched compute work to finish. This is the
+		/// allocation-free version of GetData, great for calling every frame
+		/// without creating GC garbage. Reads Math.Min(data.Length, Count)
+		/// elements.</summary>
 		/// <param name="data">A pre-allocated array to fill. If it's
 		/// smaller than the buffer, only data.Length elements are
 		/// read.</param>

@@ -65,7 +65,7 @@ namespace StereoKit.Framework
 
 		/// <summary>Creates a hand menu from the provided array of menu 
 		/// layers! HandMenuRadial is an IStepper, so proper usage is to
-		/// add it to the Stepper list via `StereoKitApp.AddStepper`. If no
+		/// add it to the Stepper list via `SK.AddStepper`. If no
 		/// layers are provided to this constructor, a default root layer will
 		/// be automatically added.</summary>
 		/// <param name="menuLayers">Starting layer is always the first one
@@ -109,6 +109,9 @@ namespace StereoKit.Framework
 		/// This will close the hand menu if it was already open, and resets
 		/// it to the root menu layer. Also plays an opening sound.</summary>
 		/// <param name="at">A world space position for the hand menu.</param>
+		/// <param name="hand">The hand whose index finger will select items
+		/// from the menu. This should be Left or Right, since Handed.Max is how
+		/// the menu marks itself as closed.</param>
 		public void Show(Vec3 at, Handed hand)
 		{
 			if (activeHand != Handed.Max)

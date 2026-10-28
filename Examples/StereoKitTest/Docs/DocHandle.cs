@@ -26,11 +26,31 @@ class DocHandle : ITest
 	}
 	/// :End:
 
+	/// :CodeSample: UI.HandleBegin UI.HandleEnd
+	/// ### A Handle you can scale
+	/// Pass a `ref float` scale to `UI.HandleBegin`, and when the user
+	/// grabs it with two hands (or any two interactors), they can scale it
+	/// too! A Pose has no scale, so applying the scale to your content is up
+	/// to you. Give the handle your _unscaled_ bounds, and it scales those
+	/// for you.
+	/// 
+	Model scaleModel  = Model.FromFile("DamagedHelmet.gltf");
+	Pose  scalePose   = new Pose(1, 0, 0, Quat.Identity);
+	float scaleAmount = 0.15f;
+
+	public void StepScaleHandle() {
+		UI.HandleBegin("Scalable Handle", ref scalePose, scaleModel.Bounds, ref scaleAmount, true);
+		scaleModel.Draw(Matrix.S(scaleAmount));
+		UI.HandleEnd();
+	}
+	/// :End:
+
 	public void Initialize() { }
 	public void Shutdown() { }
 	public void Step()
 	{
 		StepHandle();
+		StepScaleHandle();
 
 		Tests.Screenshot("HandleBox.jpg", 500, 500, 60, V.XYZ(.2f,.2f,-.4f), Vec3.Zero);
 	}
