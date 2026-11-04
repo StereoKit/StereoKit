@@ -89,7 +89,8 @@ SK.Run(() => {
 
 Just like all software, StereoKit is built on the shoulders of incredible people! Here's a list of the libraries StereoKit uses to get things done.
 
-- [OpenXR](https://www.khronos.org/openxr/) - The OpenXR loader, for talking to XR runtimes.
+- [OpenXR](https://www.khronos.org/openxr/) - The standard for talking to XR runtimes.
+- [openxr_loader_nano](https://github.com/maluoi/openxr_loader_nano) - A small drop-in replacement for the Khronos OpenXR loader.
 - [sk_renderer](https://github.com/StereoKit/sk_renderer) - StereoKit's Vulkan renderer, texture compression, and the skshaderc shader compiler.
 - [sk_app](https://github.com/StereoKit/sk_app) - Cross platform windowing and input.
 - [SVSL](https://github.com/maluoi/SVSL) - Shader compilation, inside skshaderc.
