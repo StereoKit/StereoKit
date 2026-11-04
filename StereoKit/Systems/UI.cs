@@ -2199,8 +2199,8 @@ namespace StereoKit
 		/// <param name="cornerRadius">The radius of each rounded corner, in
 		/// meters.</param>
 		/// <param name="cornerResolution">How many slices/verts go into each
-		/// corner? More is smoother, but more expensive to render. Use 2 or
-		/// more.</param>
+		/// corner? More is smoother, but more expensive to render. 1 or less
+		/// makes every corner sharp.</param>
 		/// <param name="deleteFlatSides">If two adjacent corners are sharp, should
 		/// we skip connecting them with triangles? If this edge will always be
 		/// covered, then deleting these faces may save you some performance.</param>
@@ -2218,8 +2218,8 @@ namespace StereoKit
 		/// <param name="cornerRadius">The radius of each rounded corner, in
 		/// meters.</param>
 		/// <param name="cornerResolution">How many slices/verts go into each
-		/// corner? More is smoother, but more expensive to render. Use 2 or
-		/// more.</param>
+		/// corner? More is smoother, but more expensive to render. 1 or less
+		/// makes every corner sharp.</param>
 		/// <param name="deleteFlatSides">If two adjacent corners are sharp,
 		/// should we skip connecting them with triangles? If this edge will
 		/// always be covered, then deleting these faces may save you some

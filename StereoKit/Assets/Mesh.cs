@@ -33,7 +33,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.mesh_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.mesh_get_id(_inst));
 			set => NativeAPI.mesh_set_id(_inst, value);
 		}
 
@@ -76,10 +76,8 @@ namespace StereoKit
 
 		/// <summary>This event fires when the Mesh has finished loading
 		/// and has data ready for rendering. If the Mesh is already Loaded
-		/// when you subscribe, it fires right away. Currently it doesn't
-		/// fire for a Mesh that gets filled synchronously _after_ you
-		/// subscribe, so this is mostly useful for `Mesh.FromFile` and
-		/// `MeshData.Async` uploads.</summary>
+		/// when you subscribe, it fires right away. A Mesh you fill yourself
+		/// counts as loaded once its indices are set.</summary>
 		public event Action<Mesh> OnLoaded {
 			add {
 				if (_callbacks == null) _callbacks = new List<Assets.CallbackData>();
@@ -386,10 +384,10 @@ namespace StereoKit
 		/// facing away from the ray are skipped.
 		/// 
 		/// The collision data is built on the first call (an allocation
-		/// about the size of the index buffer), and currently isn't rebuilt
-		/// when you change the Mesh's data, so skinned Meshes test against
-		/// their rest pose. That first call isn't thread-safe, but later
-		/// calls are fine from any thread.</summary>
+		/// about the size of the index buffer), and built again on the next
+		/// call after the Mesh's vertices or indices change. Skinned Meshes
+		/// test against their rest pose. A call that builds collision data
+		/// isn't thread-safe, but the rest are fine from any thread.</summary>
 		/// <param name="modelSpaceRay">Ray must be in model space, the
 		/// intersection point will be in model space too. You can use the
 		/// inverse of the mesh's world transform matrix to bring the ray
@@ -411,10 +409,10 @@ namespace StereoKit
 		/// facing away from the ray are skipped.
 		/// 
 		/// The collision data is built on the first call (an allocation
-		/// about the size of the index buffer), and currently isn't rebuilt
-		/// when you change the Mesh's data, so skinned Meshes test against
-		/// their rest pose. That first call isn't thread-safe, but later
-		/// calls are fine from any thread.</summary>
+		/// about the size of the index buffer), and built again on the next
+		/// call after the Mesh's vertices or indices change. Skinned Meshes
+		/// test against their rest pose. A call that builds collision data
+		/// isn't thread-safe, but the rest are fine from any thread.</summary>
 		/// <param name="modelSpaceRay">Ray must be in model space, the
 		/// intersection point will be in model space too. You can use the
 		/// inverse of the mesh's world transform matrix to bring the ray
@@ -440,10 +438,10 @@ namespace StereoKit
 		/// facing away from the ray are skipped.
 		/// 
 		/// The collision data is built on the first call (an allocation
-		/// about the size of the index buffer), and currently isn't rebuilt
-		/// when you change the Mesh's data, so skinned Meshes test against
-		/// their rest pose. That first call isn't thread-safe, but later
-		/// calls are fine from any thread.</summary>
+		/// about the size of the index buffer), and built again on the next
+		/// call after the Mesh's vertices or indices change. Skinned Meshes
+		/// test against their rest pose. A call that builds collision data
+		/// isn't thread-safe, but the rest are fine from any thread.</summary>
 		/// <param name="modelSpaceRay">Ray must be in model space, the
 		/// intersection point will be in model space too. You can use the
 		/// inverse of the mesh's world transform matrix to bring the ray
@@ -526,8 +524,7 @@ namespace StereoKit
 		/// <param name="bonePalette">Each bone's transform for this frame,
 		/// in the Mesh's model space (the same space as the resting
 		/// transforms given to `SetSkin`). The length must match the bone
-		/// count supplied to `SetSkin`, and a longer array writes past the
-		/// end of the Mesh's bone data.</param>
+		/// count supplied to `SetSkin`.</param>
 		public void UpdateSkin(Matrix[] bonePalette)
 			=> NativeAPI.mesh_update_skin(_inst, bonePalette, bonePalette.Length);
 

@@ -50,7 +50,7 @@ button_state_ ui_volume_at_g(const C *id, bounds_t bounds, ui_confirm_ interact_
 	id_hash_t     id_hash = ui_stack_hash(id);
 	button_state_ result  = button_state_inactive;
 	button_state_ focus   = button_state_inactive;
-	interactor_t interactor = -1;
+	interactor_t interactor = 0;
 
 	vec3 start = bounds.center + bounds.dimensions / 2;
 	interaction_1h_box(id_hash, interact_type == ui_confirm_push ? interactor_event_poke : interactor_event_pinch, -2,
@@ -96,7 +96,7 @@ void ui_button_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, float
 	out_focus_state   = button_state_inactive;
 	out_finger_offset = button_depth;
 
-	int32_t       interactor = -1;
+	int32_t       interactor = 0;
 	vec3          interaction_at;
 	float         cancel_dist = 0;
 	button_state_ focus_candidacy = button_state_inactive;
@@ -162,7 +162,7 @@ void ui_slider_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, vec2*
 	// Set up for getting the state of the sliders.
 	out->focus_state   = button_state_inactive;
 	out->active_state  = button_state_inactive;
-	out->interactor    = -1;
+	out->interactor    = 0;
 	out->finger_offset = button_depth;
 	out->button_center = {
 		window_relative_pos.x - (percent.x * (size.x - button_size_visual.x) + button_size_visual.x/2.0f),

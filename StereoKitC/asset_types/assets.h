@@ -96,6 +96,7 @@ void        assets_on_load            (asset_header_t *asset, void (*on_load)(as
 void        assets_on_load_remove     (asset_header_t *asset, void (*on_load)(asset_header_t *asset, void *context));
 void        assets_on_load_remove_all (asset_header_t *asset);
 // For work that finishes an asset outside the task system.
+void        assets_set_loaded         (asset_header_t *asset);
 void        assets_notify_loaded      (asset_header_t *asset);
 bool        assets_on_asset_thread    ();
 

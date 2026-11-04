@@ -170,5 +170,9 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
 		public static extern bool spatial_entity_get_polygon(ulong entity, out Pose out_origin, out IntPtr out_verts, out int out_count);
+
+		// The generated binding takes the out stream as a raw pointer, this one returns it.
+		[DllImport(dll, CharSet = cSet, CallingConvention = call, EntryPoint = "mic_start")]
+		public static extern bool mic_start_stream([MarshalAs(UnmanagedType.LPUTF8Str)] string device_name, SoundSampleRate sample_rate, out IntPtr out_stream);
 	}
 }

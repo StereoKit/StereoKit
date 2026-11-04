@@ -1112,6 +1112,18 @@ asset_read_ assets_task_read_file(asset_task_t *task, const char *filename, asse
 
 ///////////////////////////////////////////
 
+// The asset this thread's current task is loading, its completion notifies.
+static thread_local asset_header_t *assets_task_asset = nullptr;
+
+void assets_set_loaded(asset_header_t *asset) {
+	asset_state_ before = asset->state;
+	asset->state = asset_state_loaded;
+	if (before < asset_state_loaded && asset != assets_task_asset)
+		assets_notify_loaded(asset);
+}
+
+///////////////////////////////////////////
+
 void assets_notify_loaded(asset_header_t *asset) {
 	ft_mutex_lock(assets_load_event_lock);
 	assets_load_events.add(asset);
@@ -1164,9 +1176,12 @@ asset_step_ asset_step_task(int32_t affinity_mask) {
 	// An errored dependency skips the action and takes the failure path.
 	// on_failure owns the resulting state: a refresh may want to stay loaded.
 	uint64_t             start  = stm_now();
+	asset_header_t *outer_task_asset = assets_task_asset;
+	assets_task_asset = task->asset;
 	asset_action_result_ result = task->dep_failed
 		? asset_action_fail
 		: task->actions[task->action_curr].fn(task, task->asset, task->load_data);
+	assets_task_asset = outer_task_asset;
 	task->time_working += stm_since(start);
 
 	if (result == asset_action_wait) {
@@ -1217,7 +1232,10 @@ static bool32_t assets_run_blocking_job(void* data) {
 
 	while (task->action_curr < task->action_count) {
 		uint64_t             start  = stm_now();
+		asset_header_t *outer_task_asset = assets_task_asset;
+		assets_task_asset = task->asset;
 		asset_action_result_ result = task->actions[task->action_curr].fn(task, task->asset, task->load_data);
+		assets_task_asset = outer_task_asset;
 		task->time_working += stm_since(start);
 		if (result == asset_action_wait) {
 			// Web work resolves after this stack unwinds, so the queue finishes it

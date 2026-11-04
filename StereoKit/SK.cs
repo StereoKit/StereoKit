@@ -39,7 +39,7 @@ namespace StereoKit
 
 		/// <summary>Human-readable version name embedded in the StereoKitC
 		/// DLL.</summary>
-		public static string VersionName => NativeHelper.FromUtf8(NativeAPI.sk_version_name());
+		public static string VersionName => Marshal.PtrToStringUTF8(NativeAPI.sk_version_name());
 		/// <summary>An integer version Id! This is defined using a hex value
 		/// with this format: `0xMMMMiiiiPPPPrrrr` in order of 
 		/// Major.mInor.Patch.pre-Release</summary>
@@ -166,7 +166,9 @@ namespace StereoKit
 			bool result = NativeAPI.sk_init(settings);
 			// Get the "resolved" settings from StereoKit, so we pick up some
 			// of the final defaults or calculated settings.
-			Settings = NativeAPI.sk_get_settings();
+			SKSettings resolved = NativeAPI.sk_get_settings();
+			resolved.OwnStrings();
+			Settings = resolved;
 
 			// Do a few things on success
 			if (result) {

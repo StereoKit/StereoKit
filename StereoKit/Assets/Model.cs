@@ -34,7 +34,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.model_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.model_get_id(_inst));
 			set => NativeAPI.model_set_id(_inst, value);
 		}
 
@@ -577,7 +577,7 @@ namespace StereoKit
 		/// Names are not required to be unique.</summary>
 		public string Name
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.model_node_get_name(_model._inst, _nodeId));
+			get => Marshal.PtrToStringUTF8(NativeAPI.model_node_get_name(_model._inst, _nodeId));
 			set => NativeAPI.model_node_set_name(_model._inst, _nodeId, value);
 		}
 
@@ -656,7 +656,7 @@ namespace StereoKit
 			IntPtr result = NativeAPI.model_node_info_get(_model._inst, _nodeId, key);
 			return result == IntPtr.Zero
 				? null
-				: NativeHelper.FromUtf8(result);
+				: Marshal.PtrToStringUTF8(result);
 		}
 
 		/// <summary>Set a Key/Value pair associated with this ModelNode. This
@@ -755,7 +755,7 @@ namespace StereoKit
 		/// <param name="key">Identifying key.</param>
 		/// <returns>Associated value, or null if not found.</returns>
 		public string this[string key] {
-			get => NativeHelper.FromUtf8(NativeAPI.model_node_info_get(_model, _nodeId, key));
+			get => Marshal.PtrToStringUTF8(NativeAPI.model_node_info_get(_model, _nodeId, key));
 			set => NativeAPI.model_node_info_set(_model, _nodeId, key, value);
 		}
 
@@ -764,7 +764,7 @@ namespace StereoKit
 			get {
 				int iterator = 0;
 				while (NativeAPI.model_node_info_iterate(_model, _nodeId, ref iterator, out IntPtr key, out _))
-					yield return NativeHelper.FromUtf8(key);
+					yield return Marshal.PtrToStringUTF8(key);
 			}
 		}
 		/// <summary>An enumerable for the values in this collection.</summary>
@@ -774,7 +774,7 @@ namespace StereoKit
 			{
 				int iterator = 0;
 				while (NativeAPI.model_node_info_iterate(_model, _nodeId, ref iterator, out _, out IntPtr val))
-					yield return NativeHelper.FromUtf8(val);
+					yield return Marshal.PtrToStringUTF8(val);
 			}
 		}
 
@@ -838,7 +838,7 @@ namespace StereoKit
 			{
 				if (NativeAPI.model_node_info_iterate(_model, _nodeId, ref _iterator, out IntPtr key, out IntPtr val))
 				{
-					_current = new KeyValuePair<string, string>(NativeHelper.FromUtf8(key), NativeHelper.FromUtf8(val));
+					_current = new KeyValuePair<string, string>(Marshal.PtrToStringUTF8(key), Marshal.PtrToStringUTF8(val));
 					return true;
 				}
 				return false;
@@ -997,7 +997,7 @@ namespace StereoKit
 
 		/// <summary>The name of the animation as provided by the original
 		/// asset.</summary>
-		public string Name => Marshal.PtrToStringAnsi(NativeAPI.model_anim_get_name(_model._inst, _animIndex));
+		public string Name => Marshal.PtrToStringUTF8(NativeAPI.model_anim_get_name(_model._inst, _animIndex));
 
 		/// <summary>The duration of the animation at normal playback speed, in
 		/// seconds.</summary>

@@ -860,7 +860,9 @@ typedef enum standby_mode_ {
 
 /*StereoKit initialization settings for `sk_init`! A zeroed struct is a
   good start, since StereoKit replaces zero fields with its defaults. The
-  string fields aren't copied, so keep them alive until `sk_shutdown`.*/
+  string fields are copied by `sk_init`, so yours can be freed right after.
+  Strings from `sk_get_settings` belong to StereoKit and are freed by
+  `sk_shutdown`.*/
 typedef struct sk_settings_t {
 	/*Name of the application, and also its identity, so pick something
 	  stable and filesystem-safe! It names the folder for saved data like
@@ -909,7 +911,8 @@ typedef struct sk_settings_t {
 	log_           log_filter;
 	/*If the runtime supports it, should this app run as an overlay on top
 	  of other apps? If `blend_preference` is None, an overlay app uses
-	  Blend. StereoKit doesn't currently report whether this worked.*/
+	  Blend. Check `system_info_t.overlay_app` after init to see whether
+	  it worked.*/
 	bool32_t       overlay_app;
 	/*For overlay apps, the order they're composited in. 0 is first, at the
 	  bottom of the stack, and UINT32_MAX is last, on top.*/
@@ -935,9 +938,10 @@ typedef struct sk_settings_t {
 	  can refuse it and browsers wait for a user gesture, so check
 	  `window_get_fullscreen` for the real state. Defaults to false.*/
 	bool32_t       fullscreen;
-	/*StereoKit doesn't currently read this setting.*/
+	/*Obsolete, this has no effect. StereoKit no longer opens a desktop input
+	  window.*/
 	bool32_t       disable_desktop_input_window;
-	/*Obsolete, set `standby_mode` to None instead.*/
+	/*Obsolete and ignored, set `standby_mode` to None instead.*/
 	bool32_t       disable_unfocused_sleep;
 	/*Sets `render_set_scaling` before initialization, so StereoKit doesn't
 	  create and then discard a swapchain at the wrong size. Defaults to 1.*/
@@ -983,17 +987,17 @@ typedef struct system_info_t {
 	`World.FromSpatialNode`. This allows OpenXR to talk with certain windows
 	APIs, such as the QR code API that provides Graph Node GUIDs for the pose.*/
 	bool32_t       spatial_bridge_present;
-	/*Can the device work with externally provided spatial anchors, like UWP's
-	`Windows.Perception.Spatial.SpatialAnchor`? StereoKit doesn't currently
-	set this, so it's always false.*/
+	/*Always false, StereoKit no longer works with externally provided
+	spatial anchors like UWP's `Windows.Perception.Spatial.SpatialAnchor`.
+	Obsolete: Always false, perception anchors are no longer supported.*/
 	bool32_t       perception_bridge_present;
 	/*Does the device we're on have eye tracking support present for input
 	purposes? This is _not_ an indicator that the user has given the
 	application permission to access this information. See `Input.Gaze` for how
 	to use this data.*/
 	bool32_t       eye_tracking_present;
-	/*This is meant to tell if the app was successfully started as an overlay
-	application, but StereoKit doesn't currently set it, so it's always false.*/
+	/*Did the app start as an overlay application? False when overlay wasn't
+	requested in the settings, or the runtime doesn't support it.*/
 	bool32_t       overlay_app;
 	/*Does this device support mesh based world occlusion of digital objects?
 	Only the XR_MSFT_scene_understanding extension provides this. Check
@@ -3074,9 +3078,9 @@ SK_API audio_env_t  audio_get_env           (void);
 
 SK_API int32_t      mic_device_count     (void);
 SK_API const char*  mic_device_name      (int32_t index);
-SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default));
+SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default), sound_t *out_opt_stream sk_default(nullptr));
 SK_API void         mic_stop             (void);
-SK_API sound_t      mic_get_stream       (void);
+SK_API SK_DEPRECATED sound_t mic_get_stream(void);
 SK_API bool32_t     mic_is_recording     (void);
 
 ///////////////////////////////////////////
@@ -3258,9 +3262,8 @@ typedef enum default_interactors_ {
 } default_interactors_;
 
 /*A handle to an interactor, from `interactor_create` or `interactor_get`.
-  Handles go stale once their interactor is destroyed. 0 and -1 are never
-  valid interactors, and StereoKit currently uses both to mean "none" in
-  different places.*/
+  Handles go stale once their interactor is destroyed. 0 means no
+  interactor, so a zeroed handle is "none".*/
 typedef int32_t interactor_t;
 
 SK_API interactor_t          interactor_create                  (interactor_type_ shape_type, interactor_event_ events, interactor_activation_ activation_type, interactor_source_ source, float capsule_radius, int32_t secondary_motion_dimensions);

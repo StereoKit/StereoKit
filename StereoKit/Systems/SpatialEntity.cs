@@ -241,7 +241,7 @@ namespace StereoKit
 		/// Marker component.</summary>
 		public string MarkerText { get {
 			IntPtr text = NativeAPI.spatial_entity_get_marker_text(_id);
-			return text == IntPtr.Zero ? null : NativeHelper.FromUtf8(text);
+			return Marshal.PtrToStringUTF8(text);
 		} }
 
 		/// <summary>The marker's raw decoded bytes, for markers with binary
@@ -313,7 +313,7 @@ namespace StereoKit
 		public bool TryGetName(out string name)
 		{
 			IntPtr text = NativeAPI.spatial_entity_get_name(_id);
-			name = text == IntPtr.Zero ? null : NativeHelper.FromUtf8(text);
+			name = Marshal.PtrToStringUTF8(text);
 			return name != null;
 		}
 

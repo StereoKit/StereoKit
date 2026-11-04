@@ -12,18 +12,17 @@ namespace StereoKit
 	{
 		/// <summary>The position or origin point of the Ray.</summary>
 		public Vec3 position;
-		/// <summary>The direction the ray is facing. Most functions don't
-		/// need this to be normalized, but `Intersect(Sphere)` does, and
-		/// distances along the ray are in multiples of its length.</summary>
+		/// <summary>The direction the ray is facing. This doesn't need to be
+		/// normalized, but distances along the ray are in multiples of its
+		/// length.</summary>
 		public Vec3 direction;
 
 		/// <summary>Basic initialization constructor! Just copies the 
 		/// parameters into the fields.</summary>
 		/// <param name="position">The position or origin point of the Ray.
 		/// </param>
-		/// <param name="direction">The direction the ray is facing. Most
-		/// functions don't need this to be normalized, but
-		/// `Intersect(Sphere)` does.</param>
+		/// <param name="direction">The direction the ray is facing. This
+		/// doesn't need to be normalized.</param>
 		public Ray(Vec3 position, Vec3 direction)
 		{
 			this.position  = position;
@@ -45,16 +44,15 @@ namespace StereoKit
 		public bool Intersect(Plane plane, out Vec3 at)
 			=> NativeAPI.plane_ray_intersect(plane, this, out at);
 
-		/// <summary>Checks the intersection of this ray with a sphere! The
-		/// Ray's direction **must be normalized** for this to give correct
-		/// results. Currently this tests the ray's whole line, so a sphere
-		/// behind the ray also counts as a hit.</summary>
+		/// <summary>Checks the intersection of this ray with a sphere! Only
+		/// hits in front of the ray's origin count.</summary>
 		/// <param name="sphere">Any Sphere you want to intersect with, in
 		/// the same coordinate space as the Ray.</param>
 		/// <param name="at">An out parameter that will hold the closest 
 		/// intersection point to the ray's origin. If there's no 
 		/// intersection, this will be (0,0,0). If the ray starts inside the
-		/// sphere, this is the surface point behind the ray.</param>
+		/// sphere, this is the ray's origin, matching `Intersect(Bounds)`.
+		/// </param>
 		/// <returns>True if intersection occurs, false if it doesn't. Refer 
 		/// to the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

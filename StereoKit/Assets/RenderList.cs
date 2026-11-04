@@ -20,7 +20,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.render_list_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.render_list_get_id(_inst));
 			set => NativeAPI.render_list_set_id(_inst, value);
 		}
 

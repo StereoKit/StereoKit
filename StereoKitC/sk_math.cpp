@@ -170,6 +170,9 @@ matrix pose_matrix(const pose_t &pose, vec3 scale) {
 matrix pose_matrix_inv(pose_t pose, vec3 scale) {
 	quat inv_rotation    = quat{-pose.orientation.x, -pose.orientation.y, -pose.orientation.z, pose.orientation.w}; // aka conjugate
 	vec3 inv_scale       = vec3{ 1.0f / scale.x, 1.0f / scale.y, 1.0f / scale.z };
+	// Non-uniform scale doesn't commute with rotation, so its inverse has shear and isn't a TRS.
+	if (scale.x != scale.y || scale.y != scale.z)
+		return matrix_t(-pose.position) * matrix_r(inv_rotation) * matrix_s(inv_scale);
 	vec3 inv_translation = inv_rotation * ((-pose.position) * inv_scale);
 	return matrix_trs(inv_translation, inv_rotation, inv_scale);
 }
@@ -540,13 +543,25 @@ vec3 plane_point_closest(plane_t plane, vec3 pt) {
 bool32_t sphere_ray_intersect(sphere_t sphere, ray_t ray, vec3 *out_pt) {
 	*out_pt = {};
 
-	vec3 oc = ray.pos - sphere.center;
-	float b = vec3_dot(oc, ray.dir);
-	float c = vec3_dot(oc, oc) - sphere.radius * sphere.radius;
-	float h = b * b - c;
-	if (h < 0.0) return false; // no intersection
+	vec3  oc = ray.pos - sphere.center;
+	float a  = vec3_dot(ray.dir, ray.dir);
+	float b  = vec3_dot(oc, ray.dir);
+	float c  = vec3_dot(oc, oc) - sphere.radius * sphere.radius;
+	if (a < 1e-12f) {
+		if (c > 0) return false;
+		*out_pt = ray.pos;
+		return true;
+	}
+
+	float h = b * b - a * c;
+	if (h < 0) return false;
 	h = sqrtf(h);
-	*out_pt = ray.pos + ray.dir * (-b - h);
+	float t_near = (-b - h) / a;
+	float t_far  = (-b + h) / a;
+	if (t_far < 0) return false;
+
+	// Like bounds_ray_intersect, a ray starting inside hits at its origin.
+	*out_pt = ray.pos + ray.dir * (t_near < 0 ? 0 : t_near);
 	return true;
 	//return vec2(-b - h, -b + h);
 }

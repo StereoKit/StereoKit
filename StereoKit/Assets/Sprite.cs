@@ -33,7 +33,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.sprite_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.sprite_get_id(_inst));
 			set => NativeAPI.sprite_set_id(_inst, value);
 		}
 		

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace StereoKit
@@ -6,9 +7,7 @@ namespace StereoKit
 	/// <summary>StereoKit initialization settings! Fill one out and pass it
 	/// to `SK.Initialize`. A default struct is a good start, since StereoKit
 	/// replaces zero fields with its defaults. `SK.Settings` gives you the
-	/// resolved values after initialization, but don't set strings on a
-	/// copy of it, since that copy shares memory StereoKit is still using.
-	/// </summary>
+	/// resolved values after initialization.</summary>
 	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
 	public struct SKSettings
 	{
@@ -56,8 +55,8 @@ namespace StereoKit
 		public LogLevel     logFilter;
 		/// <summary>If the runtime supports it, should this application run
 		/// as an overlay above existing applications? If `blendPreference`
-		/// is None, an overlay app uses Blend. StereoKit doesn't currently
-		/// report whether the runtime could comply with this.</summary>
+		/// is None, an overlay app uses Blend. Check `SK.System.overlayApp`
+		/// after initialization to see whether it worked.</summary>
 		public  bool        overlayApp { get { return _overlayApp > 0; } set { _overlayApp = value?1:0; } }
 		private int        _overlayApp;
 		/// <summary>For overlay applications, this is the order in which
@@ -92,15 +91,14 @@ namespace StereoKit
 		/// Default is false.</summary>
 		public  bool fullscreen { get { return _fullscreen > 0; } set { _fullscreen = value ? 1 : 0; } }
 		private int _fullscreen;
-		/// <summary>StereoKit doesn't currently read this setting, so it has
-		/// no effect.</summary>
+		/// <summary>This has no effect. StereoKit no longer opens a desktop
+		/// input window.</summary>
+		[Obsolete("No effect, StereoKit no longer opens a desktop input window.")]
 		public  bool disableDesktopInputWindow { get { return _disableDesktopInputWindow > 0; } set { _disableDesktopInputWindow = value ? 1 : 0; } }
 		private int _disableDesktopInputWindow;
-		/// <summary>By default, StereoKit will slow down when the
-		/// application is out of focus. This is useful for saving processing
-		/// power while the app is out-of-focus, but may not always be
-		/// desired. In particular, running multiple copies of a SK app for
-		/// testing networking code may benefit from this setting.</summary>
+		/// <summary>This is ignored. Use `standbyMode` with
+		/// `StandbyMode.None` to keep running while the app is out of focus.
+		/// </summary>
 		[Obsolete("Use SKSettings.standbyMode with StandbyMode.None instead.")]
 		public bool disableUnfocusedSleep { get { return _disableUnfocusedSleep > 0; } set { _disableUnfocusedSleep = value ? 1 : 0; } }
 		private int _disableUnfocusedSleep;
@@ -152,6 +150,29 @@ namespace StereoKit
 		/// features.</summary>
 		public IntPtr androidActivity;
 
+		// One native copy per distinct value for the life of the process, so
+		// no copy of this struct ever frees memory another copy still uses.
+		static readonly Dictionary<string, IntPtr> _strings = new Dictionary<string, IntPtr>();
+		static IntPtr InternString(string value)
+		{
+			if (string.IsNullOrEmpty(value)) return IntPtr.Zero;
+			lock (_strings)
+			{
+				if (_strings.TryGetValue(value, out IntPtr existing)) return existing;
+				IntPtr ptr = Marshal.StringToCoTaskMemUTF8(value);
+				_strings.Add(value, ptr);
+				return ptr;
+			}
+		}
+		// Settings from native point at StereoKit's own copies, which it
+		// frees at shutdown, so swap them for interned ones.
+		internal void OwnStrings()
+		{
+			appName           = appName;
+			assetsFolder      = assetsFolder;
+			defaultFontFamily = defaultFontFamily;
+		}
+
 		/// <summary>Name of the application, and also its identity, so pick
 		/// something stable and filesystem-safe! It names the folder for
 		/// saved data like the window position, the Wayland app_id and X11
@@ -160,39 +181,15 @@ namespace StereoKit
 		/// name, and it's submitted to OpenXR, which caps it at 128
 		/// characters. Defaults to the entry assembly's name.</summary>
 		public string appName {
-			set {
-				if (_appName != IntPtr.Zero) Marshal.FreeHGlobal(_appName);
-
-				if (string.IsNullOrEmpty(value))
-				{
-					_appName = IntPtr.Zero;
-					return;
-				}
-
-				byte[] str = NativeHelper.ToUtf8(value);
-				_appName = Marshal.AllocHGlobal(str.Length);
-				Marshal.Copy(str, 0, _appName, str.Length);
-			}
-			get => Marshal.PtrToStringAnsi(_appName);
+			set => _appName = InternString(value);
+			get => Marshal.PtrToStringUTF8(_appName);
 		}
 		/// <summary>Where to look for assets when loading files! Final path
 		/// will look like '[assetsFolder]/[file]', so a trailing '/' is
 		/// unnecessary.</summary>
 		public string assetsFolder {
-			set {
-				if (_assetsFolder != IntPtr.Zero) Marshal.FreeHGlobal(_assetsFolder);
-
-				if (string.IsNullOrEmpty(value))
-				{
-					_assetsFolder = IntPtr.Zero;
-					return;
-				}
-
-				byte[] str = NativeHelper.ToUtf8(value);
-				_assetsFolder = Marshal.AllocHGlobal(str.Length);
-				Marshal.Copy(str, 0, _assetsFolder, str.Length);
-			}
-			get => Marshal.PtrToStringAnsi(_assetsFolder);
+			set => _assetsFolder = InternString(value);
+			get => Marshal.PtrToStringUTF8(_assetsFolder);
 		}
 		/// <summary>A CSS-style comma-separated list of font families to use
 		/// for StereoKit's default font, e.g. "Segoe UI, Arial, sans-serif".
@@ -201,20 +198,8 @@ namespace StereoKit
 		/// empty, or unresolvable, StereoKit falls back to its built-in
 		/// per-platform default font selection.</summary>
 		public string defaultFontFamily {
-			set {
-				if (_defaultFontFamily != IntPtr.Zero) Marshal.FreeHGlobal(_defaultFontFamily);
-
-				if (string.IsNullOrEmpty(value))
-				{
-					_defaultFontFamily = IntPtr.Zero;
-					return;
-				}
-
-				byte[] str = NativeHelper.ToUtf8(value);
-				_defaultFontFamily = Marshal.AllocHGlobal(str.Length);
-				Marshal.Copy(str, 0, _defaultFontFamily, str.Length);
-			}
-			get => Marshal.PtrToStringAnsi(_defaultFontFamily);
+			set => _defaultFontFamily = InternString(value);
+			get => Marshal.PtrToStringUTF8(_defaultFontFamily);
 		}
 	}
 

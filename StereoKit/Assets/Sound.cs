@@ -19,7 +19,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.sound_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.sound_get_id(_inst));
 			set => NativeAPI.sound_set_id(_inst, value);
 		}
 
@@ -211,7 +211,7 @@ namespace StereoKit
 		/// samples are available to read.
 		/// 
 		/// Reads consume from a single cursor that every caller shares, so if
-		/// two parts of your app read the same stream (like Microphone.Sound),
+		/// two parts of your app read the same stream (like the Microphone's),
 		/// they'll steal samples from each other. This is thread-safe, and
 		/// playing voices aren't affected by it.</summary>
 		/// <param name="samples">A pre-allocated buffer to read the samples
@@ -228,7 +228,7 @@ namespace StereoKit
 		/// samples are available to read.
 		/// 
 		/// Reads consume from a single cursor that every caller shares, so if
-		/// two parts of your app read the same stream (like Microphone.Sound),
+		/// two parts of your app read the same stream (like the Microphone's),
 		/// they'll steal samples from each other. This is thread-safe, and
 		/// playing voices aren't affected by it.</summary>
 		/// <param name="sampleBuffer">A pointer to a pre-allocated native

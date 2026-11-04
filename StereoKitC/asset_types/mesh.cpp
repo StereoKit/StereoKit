@@ -6,6 +6,7 @@
 #include "assets.h"
 #include "../systems/render.h"
 #include "../systems/vert_format.h"
+#include "../libraries/atomic_util.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -50,6 +51,10 @@ void mesh_set_keep_data(mesh_t mesh, bool32_t keep_data) {
 	if (mesh->discard_data) {
 		sk_free(mesh->verts);
 		sk_free(mesh->inds );
+		mesh->verts               = nullptr;
+		mesh->inds                = nullptr;
+		mesh->vert_capacity_bytes = 0;
+		mesh->ind_capacity        = 0;
 	}
 }
 
@@ -57,6 +62,21 @@ void mesh_set_keep_data(mesh_t mesh, bool32_t keep_data) {
 
 bool32_t mesh_get_keep_data(mesh_t mesh) {
 	return !mesh->discard_data;
+}
+
+///////////////////////////////////////////
+
+// Collision data and the BVH rebuild lazily, so data changes just drop them.
+// Not thread-safe yet, a raycast still reading the old data reads freed memory.
+static void _mesh_clear_collision(mesh_t mesh) {
+	mesh_bvh_t       *bvh  = (mesh_bvh_t      *)atomic_exchange_ptr(&mesh->bvh_data,       nullptr);
+	mesh_collision_t *coll = (mesh_collision_t*)atomic_exchange_ptr(&mesh->collision_data, nullptr);
+	if (bvh) mesh_bvh_destroy(bvh);
+	if (coll) {
+		sk_free(coll->pts);
+		sk_free(coll->planes);
+		sk_free(coll);
+	}
 }
 
 ///////////////////////////////////////////
@@ -94,6 +114,8 @@ static void _mesh_set_verts(mesh_t mesh, const void *vertices, uint32_t vertex_c
 		}
 		memcpy(mesh->verts, vertices, bytes);
 	}
+	if (update_original)
+		_mesh_clear_collision(mesh);
 
 	// skr_mesh_set_verts handles static-to-dynamic conversion and resizing internally
 	bool first_set = !skr_mesh_is_valid(&mesh->gpu_mesh);
@@ -229,6 +251,7 @@ void _mesh_set_inds (mesh_t mesh, const vind_t *indices, uint32_t index_count) {
 		}
 		memcpy(mesh->inds, indices, sizeof(vind_t) * index_count);
 	}
+	_mesh_clear_collision(mesh);
 
 	// skr_mesh_set_inds handles static-to-dynamic conversion and resizing internally
 	bool first_set = mesh->ind_count == 0;
@@ -241,7 +264,7 @@ void _mesh_set_inds (mesh_t mesh, const vind_t *indices, uint32_t index_count) {
 
 	mesh->ind_count    = index_count;
 	mesh->ind_draw     = index_count;
-	mesh->header.state = asset_state_loaded;
+	assets_set_loaded(&mesh->header);
 }
 
 ///////////////////////////////////////////
@@ -257,7 +280,7 @@ void mesh_set_inds(mesh_t mesh, const vind_t *indices,  int32_t index_count) {
 	assets_execute_blocking([](void *data) {
 		ind_upload_job_t *job_data = (ind_upload_job_t *)data;
 		_mesh_set_inds(job_data->mesh, job_data->indices, job_data->index_count);
-		
+
 		return (bool32_t)true;
 	}, &job_data);
 }
@@ -301,6 +324,8 @@ asset_action_result_ mesh_load_upload(asset_task_t*, asset_header_t* asset, void
 	if (load->ind_count  > 0) _mesh_set_inds     (mesh, load->inds,  load->ind_count);
 
 	if (!mesh->discard_data) {
+		sk_free(mesh->verts);
+		sk_free(mesh->inds );
 		mesh->verts               = (vert_t*)load->verts;
 		mesh->vert_capacity_bytes = load->vert_count * vert_format_get_stride(load->vert_format);
 		mesh->inds                = load->inds;
@@ -309,6 +334,7 @@ asset_action_result_ mesh_load_upload(asset_task_t*, asset_header_t* asset, void
 		load->verts = nullptr;
 		load->inds  = nullptr;
 	}
+	_mesh_clear_collision(mesh);
 
 	return asset_action_done;
 }
@@ -897,8 +923,9 @@ mesh_t mesh_copy(mesh_t mesh) {
 ///////////////////////////////////////////
 
 const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
-	if (mesh->collision_data.pts != nullptr)
-		return &mesh->collision_data;
+	mesh_collision_t *existing = (mesh_collision_t*)atomic_load_ptr_acq(&mesh->collision_data);
+	if (existing != nullptr)
+		return existing;
 	if (mesh->discard_data)
 		return nullptr;
 
@@ -914,7 +941,8 @@ const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
 	const uint8_t* pos    = (const uint8_t*)mesh->verts + pos_off;
 	uint32_t       stride = mesh->vert_stride;
 
-	mesh_collision_t &coll = mesh->collision_data;
+	mesh_collision_t *result = sk_malloc_t(mesh_collision_t, 1);
+	mesh_collision_t &coll   = *result;
 	coll.pts    = sk_malloc_t(vec3   , mesh->ind_count);
 	coll.planes = sk_malloc_t(plane_t, mesh->ind_count/3);
 
@@ -929,22 +957,36 @@ const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
 		coll.planes[i/3] = plane;
 	}
 
-	return &mesh->collision_data;
+	// Two threads can build at once, the first to publish wins.
+	if (!atomic_cas_ptr(&mesh->collision_data, nullptr, result)) {
+		sk_free(coll.pts);
+		sk_free(coll.planes);
+		sk_free(result);
+		result = (mesh_collision_t*)atomic_load_ptr_acq(&mesh->collision_data);
+	}
+	return result;
 }
 
 ///////////////////////////////////////////
 
 const mesh_bvh_t *mesh_get_bvh_data(mesh_t mesh) {
-	if (mesh->bvh_data != nullptr)
-		return mesh->bvh_data;
+	mesh_bvh_t *existing = (mesh_bvh_t*)atomic_load_ptr_acq(&mesh->bvh_data);
+	if (existing != nullptr)
+		return existing;
 	if (mesh->discard_data)
 		return nullptr;
 
 	// The BVH builds from mesh_get_collision_data, so this handles custom
 	// vertex formats too, and comes back null when there's no position.
-	mesh->bvh_data = mesh_bvh_create(mesh, 16);
+	mesh_bvh_t *result = mesh_bvh_create(mesh, 16);
+	if (result == nullptr) return nullptr;
 
-	return mesh->bvh_data;
+	// Two threads can build at once, the first to publish wins.
+	if (!atomic_cas_ptr(&mesh->bvh_data, nullptr, result)) {
+		mesh_bvh_destroy(result);
+		result = (mesh_bvh_t*)atomic_load_ptr_acq(&mesh->bvh_data);
+	}
+	return result;
 }
 
 ///////////////////////////////////////////
@@ -964,10 +1006,7 @@ void mesh_destroy(mesh_t mesh) {
 	vert_format_release(mesh->vert_format);
 	sk_free(mesh->verts);
 	sk_free(mesh->inds);
-	sk_free(mesh->collision_data.pts   );	// XXX doesn't this fail when no colldata has been created?
-	sk_free(mesh->collision_data.planes);
-	if (mesh->bvh_data)
-		mesh_bvh_destroy(mesh->bvh_data);
+	_mesh_clear_collision(mesh);
 
 	sk_free(mesh->skin_data.bone_data);
 	sk_free(mesh->skin_data.bone_inverse_transforms);

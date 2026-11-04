@@ -19,6 +19,7 @@
 #include "libraries/ferr_thread.h"
 #include "libraries/ferr_hash.h"
 #include "libraries/profiler.h"
+#include "libraries/stref.h"
 #include "utils/random.h"
 #include "platforms/platform.h"
 #include "device.h"
@@ -87,10 +88,22 @@ bool32_t sk_step_end  ();
 
 ///////////////////////////////////////////
 
+// sk_init copies these strings, so callers don't have to keep theirs alive.
+static void sk_free_settings_strings() {
+	const char* strings[] = { local.settings.app_name, local.settings.assets_folder, local.settings.default_font_family };
+	for (int32_t i = 0; i < 3; i++) {
+		void* str = (void*)strings[i];
+		sk_free(str);
+	}
+}
+
+///////////////////////////////////////////
+
 bool32_t sk_init(sk_settings_t settings) {
 	profiler_thread_name("StereoKit Main", 0);
 	profiler_zone();
 
+	sk_free_settings_strings();
 	local = {};
 	local.timev_scale = 1;
 	local.quit_reason = quit_reason_none;
@@ -112,18 +125,14 @@ bool32_t sk_init(sk_settings_t settings) {
 	// Set some default values
 	if (local.settings.app_name           == nullptr) local.settings.app_name           = "StereoKit App";
 	if (local.settings.assets_folder      == nullptr) local.settings.assets_folder      = "Assets";
+	local.settings.app_name            = string_copy(local.settings.app_name);
+	local.settings.assets_folder       = string_copy(local.settings.assets_folder);
+	local.settings.default_font_family = local.settings.default_font_family ? string_copy(local.settings.default_font_family) : nullptr;
 	if (local.settings.flatscreen_width   == 0      ) local.settings.flatscreen_width   = 1280;
 	if (local.settings.flatscreen_height  == 0      ) local.settings.flatscreen_height  = 720;
 	if (local.settings.render_scaling     == 0      ) local.settings.render_scaling     = 1;
 	if (local.settings.mode               == app_mode_none) local.settings.mode         = app_mode_xr;
-#if SK_VERSION_MINOR >= 4
-	if (local.settings.standby_mode == standby_mode_default) local.settings.standby_mode = standby_mode_pause;
-#else
-	if (local.settings.standby_mode == standby_mode_default)
-		local.settings.standby_mode = local.settings.disable_unfocused_sleep
-			? standby_mode_none
-			: standby_mode_slow;
-#endif
+	if (local.settings.standby_mode       == standby_mode_default) local.settings.standby_mode = standby_mode_pause;
 
 	// Default to 4x MSAA! Near free on tiled renderers, and easily affordable
 	// on desktop.
@@ -192,6 +201,7 @@ void sk_shutdown_unsafe(void) {
 	vert_format_sys_shutdown();
 	texture_compression_gpu_shutdown();
 	skr_shutdown          (); // I'd prefer to do this in Platform, but refactoring may be needed to make that happen
+	sk_free_settings_strings();
 	sk_mem_log_allocations();
 	log_clear_subscribers ();
 

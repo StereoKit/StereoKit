@@ -2,6 +2,7 @@
 // directly :) Instead, modify the header file, and run the StereoKitAPIGen
 // project.
 
+using System;
 using System.Runtime.InteropServices;
 
 namespace StereoKit
@@ -21,17 +22,17 @@ namespace StereoKit
 		/// `World.FromSpatialNode`. This allows OpenXR to talk with certain windows
 		/// APIs, such as the QR code API that provides Graph Node GUIDs for the pose.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool spatialBridgePresent;
-		/// <summary>Can the device work with externally provided spatial anchors, like UWP's
-		/// `Windows.Perception.Spatial.SpatialAnchor`? StereoKit doesn't currently
-		/// set this, so it's always false.</summary>
+		/// <summary>Always false, StereoKit no longer works with externally provided
+		/// spatial anchors like UWP's `Windows.Perception.Spatial.SpatialAnchor`.</summary>
+		[Obsolete("Always false, perception anchors are no longer supported.")]
 		[MarshalAs(UnmanagedType.Bool)] public bool perceptionBridgePresent;
 		/// <summary>Does the device we're on have eye tracking support present for input
 		/// purposes? This is _not_ an indicator that the user has given the
 		/// application permission to access this information. See `Input.Gaze` for how
 		/// to use this data.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool eyeTrackingPresent;
-		/// <summary>This is meant to tell if the app was successfully started as an overlay
-		/// application, but StereoKit doesn't currently set it, so it's always false.</summary>
+		/// <summary>Did the app start as an overlay application? False when overlay wasn't
+		/// requested in the settings, or the runtime doesn't support it.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool overlayApp;
 		/// <summary>Does this device support mesh based world occlusion of digital objects?
 		/// Only the XR_MSFT_scene_understanding extension provides this. Check

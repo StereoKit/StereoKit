@@ -501,6 +501,8 @@ inline vec2 text_char_at_g(const C *text, text_style_t style_id, int32_t char_in
 		float scale = fminf(scale_xy.x, scale_xy.y)*0.999f;
 		if (fit & text_fit_squeeze)
 			scale = fminf(1, scale);
+		// Text squeezed into a zero sized box has no layout, dividing by it below gives NaNs.
+		if (!(scale > 0)) return vec2{};
 
 		// Apply the scale to the transform matrix
 		//XMMATRIX scale_m = XMMatrixScaling(scale, scale, 1);
@@ -665,6 +667,8 @@ float text_add_in_g(const C* text, const matrix& transform, vec2 size, text_fit_
 		float scale = fminf(scale_xy.x, scale_xy.y)*0.999f;
 		if (fit & text_fit_squeeze)
 			scale = fminf(1, scale);
+		// Text squeezed into a zero sized box is invisible, dividing by it below gives NaNs.
+		if (!(scale > 0)) return 0;
 
 		// Apply the scale to the transform matrix
 		XMMATRIX scale_m = XMMatrixTranslation(-off_x, -off_y, -off_z) * XMMatrixScaling(scale, scale, 1) * XMMatrixTranslation(off_x, off_y, off_z);

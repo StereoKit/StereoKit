@@ -289,7 +289,7 @@ static void tex_land(tex_t tex, skr_tex_t gpu, int32_t width, int32_t height, in
 		tex_set_meta(tex, width, height, depth, (int32_t)gpu.layer_count, format);
 	tex_update_label(tex);
 	tex_set_fallback(tex, nullptr);
-	tex->header.state = asset_state_loaded;
+	assets_set_loaded(&tex->header);
 }
 
 ///////////////////////////////////////////

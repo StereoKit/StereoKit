@@ -151,7 +151,7 @@ void interaction_block(bounds_t bounds, int32_t priority) {
 ///////////////////////////////////////////
 
 void interaction_1h_plate(id_hash_t id, interactor_event_ event_mask, int32_t priority, vec3 plate_start, vec3 plate_size, button_state_ *out_focus_candidacy, interactor_t* out_interactor, vec3 *out_interaction_at_local, float* out_cancel_dist) {
-	*out_interactor           = -1;
+	*out_interactor           = GEN_EMPTY_ID;
 	*out_focus_candidacy      = button_state_inactive;
 	*out_interaction_at_local = vec3_zero;
 	*out_cancel_dist          = 0;
@@ -214,7 +214,7 @@ void interaction_1h_plate(id_hash_t id, interactor_event_ event_mask, int32_t pr
 ///////////////////////////////////////////
 
 void interaction_1h_box(id_hash_t id, interactor_event_ event_mask, int32_t priority, vec3 box_unfocused_start, vec3 box_unfocused_size, vec3 box_focused_start, vec3 box_focused_size, button_state_ *out_focus_candidacy, interactor_t* out_interactor) {
-	*out_interactor      = -1;
+	*out_interactor      = GEN_EMPTY_ID;
 	*out_focus_candidacy = button_state_inactive;
 	
 	local.last_element = id;

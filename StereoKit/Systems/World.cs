@@ -73,9 +73,8 @@ namespace StereoKit
 		/// <summary>This is relative to the base reference point and is NOT
 		/// in world space! The origin StereoKit uses is actually a base
 		/// reference point combined with an offset! You can use this to read
-		/// or set the offset from the OriginMode reference point. Setting
-		/// this only works in XR and the Simulator, and currently crashes in
-		/// the Window and Offscreen app modes!</summary>
+		/// or set the offset from the OriginMode reference point. This works
+		/// in every app mode.</summary>
 		public static Pose OriginOffset
 		{
 			get => NativeAPI.world_get_origin_offset();
@@ -152,8 +151,7 @@ namespace StereoKit
 		/// into SteroKit's coordinate system. This can be great for
 		/// interacting with some of the UWP spatial APIs such as WorldAnchors.
 		/// 
-		/// This method only works on UWP platforms, check 
-		/// SK.System.perceptionBridgePresent to see if this is available.
+		/// UWP is no longer supported, so this no longer finds the anchor.
 		/// </summary>
 		/// <param name="perceptionSpatialAnchor">A valid
 		/// Windows.Perception.Spatial.SpatialAnchor.</param>
@@ -173,8 +171,7 @@ namespace StereoKit
 		/// into SteroKit's coordinate system. This can be great for
 		/// interacting with some of the UWP spatial APIs such as WorldAnchors.
 		/// 
-		/// This method only works on UWP platforms, check 
-		/// SK.System.perceptionBridgePresent to see if this is available.
+		/// UWP is no longer supported, so this no longer finds the anchor.
 		/// </summary>
 		/// <param name="perceptionSpatialAnchor">A valid
 		/// Windows.Perception.Spatial.SpatialAnchor.</param>

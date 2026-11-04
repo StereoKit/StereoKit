@@ -110,9 +110,9 @@ namespace StereoKit
 
 		/// <summary>Converts this pose into the inverse of the Pose's
 		/// transform matrix. This takes points from the space the Pose is
-		/// in (usually world space) into the Pose's local space. Currently
-		/// this is only correct for a uniform scale, so use
-		/// `ToMatrix(scale).Inverse` when x, y and z differ.</summary>
+		/// in (usually world space) into the Pose's local space. A uniform
+		/// scale takes a cheaper path than one where x, y and z differ.
+		/// </summary>
 		/// <param name="scale">A scale vector! Vec3.One would be an identity
 		/// scale.</param>
 		/// <returns>A Matrix that transforms from the given pose.</returns>
@@ -121,6 +121,9 @@ namespace StereoKit
 		{
 			Quaternion invOrientation = Quaternion.Conjugate(orientation.q);
 			Vector3    invScale       = new Vector3( 1.0f / scale.v.X, 1.0f / scale.v.Y, 1.0f / scale.v.Z );
+			// Non-uniform scale doesn't commute with rotation, so its inverse has shear and isn't a TRS.
+			if (scale.v.X != scale.v.Y || scale.v.Y != scale.v.Z)
+				return Matrix.T(-position) * Matrix.R(invOrientation) * Matrix.S(invScale);
 			Vector3    invTransform   = Vector3.Transform((-position.v)*invScale, invOrientation);
 			return Matrix.TRS(invTransform, invOrientation, invScale);
 		}

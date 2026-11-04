@@ -96,6 +96,12 @@ class TestMath : ITest
 		if (Vec3.Distance(matPose.Transform(Vec3.Zero), matTRS.Transform(Vec3.Zero)) > tolerance) return false;
 		if (Vec3.Distance(matPose.Transform(pt),        matTRS.Transform(pt)       ) > tolerance) return false;
 
+		Vec3 scale = new Vec3(1, 2, 3);
+		matPose = pose.ToMatrixInv(scale);
+		matTRS  = Matrix.TRS(pose.position, pose.orientation, scale).Inverse;
+		if (Vec3.Distance(matPose.Transform(Vec3.Zero), matTRS.Transform(Vec3.Zero)) > tolerance) return false;
+		if (Vec3.Distance(matPose.Transform(pt),        matTRS.Transform(pt)       ) > tolerance) return false;
+
 		return true;
 	}
 
@@ -167,6 +173,21 @@ class TestMath : ITest
 		return true;
 	}
 
+	bool TestSphereRay()
+	{
+		Sphere sphere = new Sphere(Vec3.Zero, 2.0f);
+		Vec3   at;
+
+		if (!sphere.Intersect(new Ray(V.XYZ(0,0,5), V.XYZ(0,0,-1)),  out at) || Vec3.Distance(at, V.XYZ(0,0,1)) > 0.0001f) return false;
+		if (!sphere.Intersect(new Ray(V.XYZ(0,0,5), V.XYZ(0,0,-10)), out at) || Vec3.Distance(at, V.XYZ(0,0,1)) > 0.0001f) return false;
+		if (!sphere.Intersect(new Ray(Vec3.Zero,    V.XYZ(0,0,-1)),  out at) || Vec3.Distance(at, Vec3.Zero)      > 0.0001f) return false;
+
+		if ( sphere.Intersect(new Ray(V.XYZ(0,0,5), V.XYZ(0,0, 1)),  out at)) return false;
+		if ( sphere.Intersect(new Ray(V.XYZ(0,2,5), V.XYZ(0,0,-1)),  out at)) return false;
+
+		return true;
+	}
+
 	bool TestMatrixOrder()
 	{
 		// StereoKit is Row-Major, this test verifies that matrix
@@ -219,6 +240,7 @@ class TestMath : ITest
 		Tests.Test(TestVector3Angles);
 		Tests.Test(TestQuaternionRotation);
 		Tests.Test(TestSphereContains);
+		Tests.Test(TestSphereRay);
 		Tests.Test(TestPoseMatrix);
 	}
 

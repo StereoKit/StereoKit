@@ -22,13 +22,13 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.shader_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.shader_get_id(_inst));
 			set => NativeAPI.shader_set_id(_inst, value);
 		}
 
 		/// <summary>The name of the shader, provided in the shader file 
 		/// itself. Not the filename or id.</summary>
-		public string Name => Marshal.PtrToStringAnsi(NativeAPI.shader_get_name(_inst));
+		public string Name => Marshal.PtrToStringUTF8(NativeAPI.shader_get_name(_inst));
 
 		internal Shader(IntPtr shader)
 		{

@@ -7,7 +7,9 @@ class TestMesh : ITest
 	Mesh meshAsync;
 	Mesh meshAsyncBounds;
 	Mesh meshGenerated;
+	Mesh meshSyncLater;
 	bool onLoadedFired   = false;
+	bool syncLaterFired  = false;
 	bool asyncChecked    = false;
 	int  framesSinceRequest = 0;
 	int  frameToLoaded      = -1;
@@ -36,10 +38,33 @@ class TestMesh : ITest
 
 		meshGenerated = Mesh.GenerateSphere(0.5f);
 
+		// Filled synchronously after subscribing, OnLoaded should still fire.
+		meshSyncLater = new Mesh();
+		meshSyncLater.OnLoaded += m => syncLaterFired = true;
+		meshSyncLater.SetData(MakeQuadVerts(), MakeQuadInds());
+
 		// Synchronous tests can run immediately
 		Tests.Test(TestEmptyMeshState);
 		Tests.Test(TestSyncUpload);
 		Tests.Test(TestGeneratedMeshState);
+		Tests.Test(TestCollisionAfterEdit);
+	}
+
+	bool TestCollisionAfterEdit()
+	{
+		Mesh mesh = new Mesh(MakeQuadVerts(), MakeQuadInds());
+		Ray  ray  = new Ray(V.XYZ(0, 0, -1), V.XYZ(0, 0, 1));
+		if (!mesh.Intersect(ray, out Vec3 at) || Vec3.Distance(at, V.XYZ(0, 0, 0)) > 0.001f)
+			return false;
+
+		// Collision data was built by the first intersect, moving the verts
+		// has to rebuild it.
+		Vertex[] moved = MakeQuadVerts();
+		for (int i = 0; i < moved.Length; i++) moved[i].pos.z = -0.5f;
+		mesh.SetVerts(moved);
+		if (!mesh.Intersect(ray, out at) || Vec3.Distance(at, V.XYZ(0, 0, -0.5f)) > 0.001f)
+			return false;
+		return true;
 	}
 
 	bool TestEmptyMeshState()
@@ -114,6 +139,7 @@ class TestMesh : ITest
 			Tests.Test(TestAsyncUpload);
 			Tests.Test(TestAsyncBounds);
 			Tests.Test(TestOnLoadedCallback);
+			Tests.Test(() => syncLaterFired);
 		}
 
 		float spacing = 0.15f;

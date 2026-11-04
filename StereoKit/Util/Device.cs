@@ -1,4 +1,6 @@
-﻿namespace StereoKit
+﻿using System.Runtime.InteropServices;
+
+namespace StereoKit
 {
 	/// <summary>This class describes the device that is running this
 	/// application! It contains identifiers, capabilities, and a few
@@ -32,13 +34,13 @@
 		/// is the same as systemName from XrSystemProperties. The Simulator,
 		/// Window and Offscreen app modes say "Simulator", "Window" and
 		/// "Offscreen".</summary>
-		public static string Name => NativeHelper.FromUtf8(NativeAPI.device_get_name());
+		public static string Name => Marshal.PtrToStringUTF8(NativeAPI.device_get_name());
 		/// <summary>This is the name of the OpenXR runtime that powers the
 		/// current device! This can help you determine which implementation
 		/// quirks to expect based on the codebase used. On the simulator, this
 		/// will be "Simulator", and in other non-XR modes this will be "None".
 		/// </summary>
-		public static string Runtime => NativeHelper.FromUtf8(NativeAPI.device_get_runtime());
+		public static string Runtime => Marshal.PtrToStringUTF8(NativeAPI.device_get_runtime());
 		/// <summary>This is the multi-part version of the active OpenXR runtime
 		/// packed into a 64-bit integer. The major version number is a 16-bit
 		/// integer packed into bits 63-48. The minor version number is a 16-bit
@@ -48,7 +50,7 @@
 		public static ulong RuntimeVersion => NativeAPI.device_get_runtime_version();
 		/// <summary>The name of the GPU StereoKit is rendering with, as the
 		/// graphics driver reports it.</summary>
-		public static string GPU => NativeHelper.FromUtf8(NativeAPI.device_get_gpu());
+		public static string GPU => Marshal.PtrToStringUTF8(NativeAPI.device_get_gpu());
 		/// <summary>The refresh rate of the display in Hz. In XR this comes
 		/// from OpenXR's predictedDisplayPeriod, and in the Simulator and
 		/// Window app modes it follows the monitor the window is on. Before

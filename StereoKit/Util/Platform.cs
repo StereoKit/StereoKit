@@ -21,34 +21,35 @@ namespace StereoKit
 	{
 		#region Keyboard
 		/// <summary>Makes `Platform.KeyboardShow` always open StereoKit's
-		/// built-in soft keyboard, skipping the checks that normally keep it
-		/// closed on flatscreen and after recent physical keyboard use. Handy
-		/// for testing! StereoKit doesn't currently show OS-provided soft
-		/// keyboards, so this doesn't switch between keyboards. Defaults to
-		/// false.</summary>
+		/// built-in soft keyboard instead of the OS's, and skips the checks
+		/// that normally keep it closed on flatscreen and after recent
+		/// physical keyboard use. Handy for testing! Defaults to false.
+		/// </summary>
 		public static bool ForceFallbackKeyboard
 		{
 			get => NativeAPI.platform_keyboard_get_force_fallback();
 			set => NativeAPI.platform_keyboard_set_force_fallback(value);
 		}
 
-		/// <summary>Is StereoKit's built-in soft keyboard currently open?
-		/// This doesn't indicate the presence of a physical keyboard.
-		/// </summary>
+		/// <summary>Is a soft keyboard currently open, either the OS's or
+		/// StereoKit's built-in one? This doesn't indicate the presence of a
+		/// physical keyboard.</summary>
 		public static bool KeyboardVisible
 			=> NativeAPI.platform_keyboard_visible();
 
-		/// <summary>Request or hide StereoKit's built-in soft keyboard for the
-		/// user to type on. Showing it is skipped on flatscreen displays
-		/// (including the Simulator), and for 5 minutes after the user last
-		/// pressed a key on a physical keyboard, unless
-		/// `Platform.ForceFallbackKeyboard` is on. StereoKit doesn't
-		/// currently show OS-provided soft keyboards.</summary>
+		/// <summary>Request or hide a soft keyboard for the user to type on.
+		/// StereoKit shows the OS's soft keyboard where the platform provides
+		/// one, and its own built-in keyboard everywhere else. Showing is
+		/// skipped on flatscreen displays (including the Simulator), and for
+		/// 5 minutes after the user last pressed a key on a physical
+		/// keyboard, unless `Platform.ForceFallbackKeyboard` is on.</summary>
 		/// <param name="show">True to open the soft keyboard, false to close
 		/// it. Closing always works.</param>
 		/// <param name="inputType">Picks the keyboard layout that best fits
 		/// the text you need, like a number pad for `TextContext.Number`.
-		/// `Platform.KeyboardSetLayout` can replace these layouts.</param>
+		/// The OS's keyboard gets this as a hint, and
+		/// `Platform.KeyboardSetLayout` can replace the built-in keyboard's
+		/// layouts.</param>
 		public static void KeyboardShow(bool show, TextContext inputType = TextContext.Text)
 			=> NativeAPI.platform_keyboard_show(show, inputType);
 
@@ -73,7 +74,7 @@ namespace StereoKit
 		static PickerCallback       _filePickerCallback;
 		private static void FilePickerCallback(IntPtr data, int confirmed, IntPtr file, int fileLength)
 		{
-			string filename = NativeHelper.FromUtf8(file, fileLength);
+			string filename = Marshal.PtrToStringUTF8(file);
 
 			if (confirmed > 0) {
 				_filePickerOnSelect?.Invoke(filename);
@@ -198,7 +199,7 @@ namespace StereoKit
 			if (!NativeAPI.platform_read_file(filename, out IntPtr fileData, out UIntPtr length))
 				return false;
 
-			data = NativeHelper.FromUtf8(fileData, (int)length);
+			data = Marshal.PtrToStringUTF8(fileData, (int)length);
 			return true;
 		}
 

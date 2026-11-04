@@ -20,7 +20,7 @@ class DemoMicrophone : ITest
 		micMaterial = Default.MaterialUnlit.Copy();
 		micMaterial.Transparency = Transparency.Blend;
 
-		Microphone.Start();
+		Microphone.Start(null, SoundSampleRate.Default, out micStream);
 
 		Tests.RunForFrames(2);
 	}
@@ -30,28 +30,30 @@ class DemoMicrophone : ITest
 		Microphone.Stop();
 	}
 
-	/// :CodeSample: Microphone Sound Microphone.Sound Microphone.IsRecording Sound.UnreadSamples Sound.ReadSamples
+	/// :CodeSample: Microphone Sound Microphone.Start Microphone.IsRecording Sound.UnreadSamples Sound.ReadSamples
 	/// ### Getting streaming sound intensity
 	/// This example shows how to read data from a Sound stream such as the
 	/// microphone! In this case, we're just finding the average 'intensity'
 	/// of the audio, and returning it as a value approximately between 0 and 1.
-	/// Microphone.Start() should be called before this example :)
+	/// `Microphone.Start` should be called before this example, with the
+	/// stream it hands back stored in `micStream` :)
+	Sound   micStream;
 	float[] micBuffer    = new float[0];
 	float   micIntensity = 0;
 	float GetMicIntensity()
 	{
-		if (!Microphone.IsRecording) return 0;
+		if (!Microphone.IsRecording || micStream == null) return 0;
 
 		// Ensure our buffer of samples is large enough to contain all the
 		// data the mic has ready for us this frame
-		if (Microphone.Sound.UnreadSamples > micBuffer.Length)
-			micBuffer = new float[Microphone.Sound.UnreadSamples];
+		if (micStream.UnreadSamples > micBuffer.Length)
+			micBuffer = new float[micStream.UnreadSamples];
 
 		// Read data from the microphone stream into our buffer, and track 
 		// how much was actually read. Since the mic data collection runs in
 		// a separate thread, this will often be a little inconsistent. Some
 		// frames will have nothing ready, and others may have a lot!
-		int samples = Microphone.Sound.ReadSamples(ref micBuffer);
+		int samples = micStream.ReadSamples(ref micBuffer);
 
 		// This is a cumulative moving average over the last 1000 samples! We
 		// Abs() the samples since audio waveforms are half negative.
@@ -95,14 +97,14 @@ class DemoMicrophone : ITest
 		if (UI.Radio("Default", micDeviceActive == null, size))
 		{
 			micDeviceActive = null;
-			Microphone.Start(micDeviceActive);
+			Microphone.Start(micDeviceActive, SoundSampleRate.Default, out micStream);
 		}
 		foreach (string device in micDevices)
 		{
 			if (UI.Radio(device, micDeviceActive == device, size))
 			{
 				micDeviceActive = device;
-				Microphone.Start(micDeviceActive);
+				Microphone.Start(micDeviceActive, SoundSampleRate.Default, out micStream);
 			}
 		}
 

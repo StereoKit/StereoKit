@@ -22,7 +22,7 @@ namespace StereoKit
 		/// assets, or finding them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.compute_buffer_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.compute_buffer_get_id(_inst));
 			set => NativeAPI.compute_buffer_set_id(_inst, value);
 		}
 

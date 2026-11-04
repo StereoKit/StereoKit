@@ -31,7 +31,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.tex_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.tex_get_id(_inst));
 			set => NativeAPI.tex_set_id(_inst, value);
 		}
 

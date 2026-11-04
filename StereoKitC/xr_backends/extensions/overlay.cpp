@@ -26,6 +26,8 @@ namespace sk {
 ///////////////////////////////////////////
 
 xr_system_ xr_ext_overlay_pre_session(void*, XrBaseHeader* session_create_info);
+xr_system_ xr_ext_overlay_initialize (void*);
+void       xr_ext_overlay_shutdown   (void*);
 
 ///////////////////////////////////////////
 
@@ -33,6 +35,8 @@ void xr_ext_overlay_register() {
 	xr_system_t sys = {};
 	sys.request_exts[sys.request_ext_count++] = XR_EXTX_OVERLAY_EXTENSION_NAME;
 	sys.evt_pre_session = { xr_ext_overlay_pre_session };
+	sys.evt_initialize  = { xr_ext_overlay_initialize  };
+	sys.evt_shutdown    = { xr_ext_overlay_shutdown    };
 
 	if (sk_get_settings_ref()->overlay_app)
 		ext_management_sys_register(sys);
@@ -63,6 +67,22 @@ xr_system_ xr_ext_overlay_pre_session(void*, XrBaseHeader* session_create_info) 
 		device_data.display_blend = display_blend_blend;
 	}
 	return xr_system_succeed;
+}
+
+///////////////////////////////////////////
+
+// Session creation succeeded by now, so the overlay request took effect.
+xr_system_ xr_ext_overlay_initialize(void*) {
+	if (!backend_openxr_ext_enabled(XR_EXTX_OVERLAY_EXTENSION_NAME))
+		return xr_system_fail;
+	sk_get_info_ref()->overlay_app = true;
+	return xr_system_succeed;
+}
+
+///////////////////////////////////////////
+
+void xr_ext_overlay_shutdown(void*) {
+	sk_get_info_ref()->overlay_app = false;
 }
 
 } // namespace sk

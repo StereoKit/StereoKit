@@ -11,16 +11,15 @@ namespace StereoKit
 	{
 		private static Sound micSound;
 
-		/// <summary>This is the sound stream of the Microphone when it is
-		/// recording. This Asset is created the first time it is accessed 
-		/// via this property, or during Start, and will persist. It is 
-		/// re-used for the Microphone stream if you start/stop/switch 
-		/// devices. ReadSamples consumes from one cursor shared by everyone,
-		/// so only one part of your app should read from it.</summary>
-		public static Sound Sound { get { 
-			if (micSound == null) 
-				micSound = new Sound(NativeAPI.mic_get_stream()); 
-			return micSound; 
+		/// <summary>The stream from the most recent successful `Start`, or
+		/// null before the first one.</summary>
+		[Obsolete("Use the stream that Microphone.Start(deviceName, sampleRate, out stream) hands back.")]
+		public static Sound Sound { get {
+			IntPtr stream = NativeAPI.mic_get_stream();
+			if (stream == IntPtr.Zero) return null;
+			if (micSound == null || micSound._inst != stream) micSound = new Sound(stream);
+			else NativeAPI.sound_release(stream);
+			return micSound;
 		} }
 		/// <summary>Tells if the Microphone is currently recording audio.
 		/// </summary>
@@ -41,15 +40,16 @@ namespace StereoKit
 			int      count  = NativeAPI.mic_device_count();
 			string[] result = new string[count];
 			for (int i = 0; i < count; i++)
-				result[i] = NativeHelper.FromUtf8(NativeAPI.mic_device_name(i));
+				result[i] = Marshal.PtrToStringUTF8(NativeAPI.mic_device_name(i));
 
 			return result;
 		}
 
 		/// <summary>This begins recording audio from the Microphone! Audio
-		/// is stored in Microphone.Sound as a stream of audio. If the
-		/// Microphone is already recording with a different device, it will
-		/// stop the previous recording and start again with the new device.
+		/// goes into a Sound stream, which the `out stream` overload hands
+		/// back. If the Microphone is already recording with a different
+		/// device or rate, it will stop the previous recording and start
+		/// again.
 		/// 
 		/// If null is provided as the device, then they system's default
 		/// input device will be used. Some systems may not provide access
@@ -69,15 +69,28 @@ namespace StereoKit
 		/// uses StereoKit's native 48,000, and speech pipelines often want
 		/// Speech (16,000). The enum value is the rate in Hz, so cast any
 		/// integer rate to it for something off this list, and the device is
-		/// resampled as needed. Note that the mic's Sound stream keeps the rate
-		/// it was first created with, by Start or by reading Microphone.Sound,
-		/// so later rates are ignored.</param>
+		/// resampled as needed. Each rate gets its own stream, so starting at
+		/// a new rate makes a new stream, and an older one stops filling.
+		/// </param>
 		/// <returns>True if recording started successfully, false for failure.
 		/// This could fail if the app does not have mic permissions. Note that
 		/// a deviceName that doesn't match any current device falls back to the
 		/// default device, rather than failing.</returns>
 		public static bool Start(string deviceName = null, SoundSampleRate sampleRate = SoundSampleRate.Default)
-			=> NativeAPI.mic_start(deviceName, sampleRate);
+			=> NativeAPI.mic_start(deviceName, sampleRate, IntPtr.Zero);
+
+		/// <inheritdoc cref="Start(string, SoundSampleRate)"/>
+		/// <param name="stream">The stream the Microphone records into, at
+		/// `sampleRate`. Read it with `Sound.ReadSamples`. This is null if
+		/// Start fails. Its read cursor is shared with every other holder of
+		/// the same stream, so only one part of your app should read it.
+		/// </param>
+		public static bool Start(string deviceName, SoundSampleRate sampleRate, out Sound stream)
+		{
+			bool result = NativeAPI.mic_start_stream(deviceName, sampleRate, out IntPtr inst);
+			stream = inst == IntPtr.Zero ? null : new Sound(inst);
+			return result;
+		}
 
 		/// <summary>If the Microphone is recording, this will stop it.
 		/// </summary>

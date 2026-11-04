@@ -108,6 +108,10 @@ bool gltf_parseskin(mesh_t sk_mesh, cgltf_node *node, int primitive_id, const ch
 		const cgltf_size      component_size = cgltf_component_size  (accessor->component_type);
 
 		if (attr->type == cgltf_attribute_type_joints && attr->index == 0) {
+			if (component_num > 4) {
+				log_errf("[%s] JOINTS_0 must have at most 4 components, skipping skin", filename);
+				continue;
+			}
 			bone_id_ct = (int32_t)accessor->count;
 			bone_ids   = sk_malloc_t(uint16_t, (size_t)bone_id_ct * 4);
 			memset(bone_ids, 0, sizeof(uint16_t) * bone_id_ct * 4);
@@ -193,8 +197,18 @@ bool gltf_parseskin(mesh_t sk_mesh, cgltf_node *node, int primitive_id, const ch
 		return false;
 	}
 
-	// Find the skeleton for the mesh
+	// Skinning trusts its data at runtime, so weighted bad joint ids stop here.
 	bone_tr_ct = (int32_t)node->skin->joints_count;
+	for (int32_t i = 0; i < bone_id_ct * 4; i++) {
+		if (bone_ids[i] < bone_tr_ct) continue;
+		if (i/4 < weight_ct && (&weights[i/4].x)[i%4] == 0) { bone_ids[i] = 0; continue; }
+		log_errf("[%s] joint id %d is outside the skin's %d joints, skipping skin", filename, (int32_t)bone_ids[i], bone_tr_ct);
+		sk_free(bone_ids);
+		sk_free(weights);
+		return false;
+	}
+
+	// Find the skeleton for the mesh
 	bone_trs   = sk_malloc_t(matrix, bone_tr_ct);
 	if (node->skin->inverse_bind_matrices != nullptr) {
 		// Through cgltf rather than the raw buffer: EXT_meshopt_compression
@@ -1139,6 +1153,11 @@ bool modelfmt_gltf_meshes(model_t model, const char *filename, shader_t shader, 
 		if (skin_node_ptr == nullptr) continue;
 
 		for (cgltf_size p = 0; node->mesh && p < node->mesh->primitives_count; p++) {
+			// Skip primitives whose skin was rejected, animation would skin them anyway.
+			int32_t vis = model->nodes[*skin_node_ptr + (int)p].visual;
+			if (vis < 0 || model->visuals[vis].mesh == nullptr || !mesh_has_skin(model->visuals[vis].mesh))
+				continue;
+
 			anim_skeleton_t skel = {};
 			skel.bone_count       = (int32_t)skin->joints_count;
 			skel.bone_to_node_map = sk_malloc_t(int32_t, skel.bone_count);

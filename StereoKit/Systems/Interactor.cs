@@ -27,7 +27,7 @@ namespace StereoKit
 		/// building blocks like `UI.ButtonBehavior` and `UI.VolumeAt` report
 		/// this when nothing is interacting with them, so you can test their
 		/// result against `Interactor.None`.</summary>
-		public static Interactor None => new Interactor(-1);
+		public static Interactor None => default;
 
 		/// <summary>The distance from `Start`, in meters, at which a ray
 		/// starts being interactive. For

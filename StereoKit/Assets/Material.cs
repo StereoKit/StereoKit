@@ -210,7 +210,7 @@ namespace StereoKit
 		/// This can be helpful for debugging, managing your assets, or finding
 		/// them later on!</summary>
 		public string Id { 
-			get => Marshal.PtrToStringAnsi(NativeAPI.material_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.material_get_id(_inst));
 			set => NativeAPI.material_set_id(_inst, value); }
 
 		/// <summary>Creates a material from a shader, and uses the shader's
@@ -343,7 +343,7 @@ namespace StereoKit
 			for (int i = 0; i < count; i++)
 			{
 				NativeAPI.material_get_param_info(_inst, i, out IntPtr name, out MaterialParam type);
-				yield return new MatParamInfo(Marshal.PtrToStringAnsi(name), type);
+				yield return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 			}
 		}
 
@@ -360,7 +360,7 @@ namespace StereoKit
 				throw new IndexOutOfRangeException();
 
 			NativeAPI.material_get_param_info(_inst, index, out IntPtr name, out MaterialParam type);
-			return new MatParamInfo(Marshal.PtrToStringAnsi(name), type);
+			return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 		}
 
 		/// <summary>Creates a new Material asset with the same shader and

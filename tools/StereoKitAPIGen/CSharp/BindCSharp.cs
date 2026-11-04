@@ -77,6 +77,7 @@ public static class BindCSharp {
 		// Generate structs
 		var structText = new StringBuilder();
 		structText.AppendLine(FileHeader);
+		structText.AppendLine("using System;");
 		structText.AppendLine("using System.Runtime.InteropServices;");
 		structText.AppendLine();
 		structText.AppendLine("namespace StereoKit");
@@ -140,14 +141,7 @@ public static class BindCSharp {
 				BuildXmlComment(sb, cleanComment, indent + 1);
 			}
 
-			// [Obsolete] attribute if found in comment
-			if (obsoleteMessage != null) {
-				if (string.IsNullOrEmpty(obsoleteMessage)) {
-					sb.AppendLine($"{prefix}\t[Obsolete]");
-				} else {
-					sb.AppendLine($"{prefix}\t[Obsolete(\"{obsoleteMessage}\")]");
-				}
-			}
+			AppendObsolete(sb, prefix, obsoleteMessage);
 
 			string itemName = SnakeToPascal(item.Name, valuePrefix.Length);
 			string valueStr = BuildEnumValueExpr(item.ValueExpr, valuePrefix);
@@ -194,10 +188,13 @@ public static class BindCSharp {
 
 		int fieldOffset = 0;
 		foreach (var field in module.Fields) {
+			string fieldComment = ExtractObsolete(field.Comment, out string? fieldObsolete);
+
 			// XML doc comment for field
-			if (!string.IsNullOrWhiteSpace(field.Comment)) {
-				BuildXmlComment(sb, field.Comment, indent + 1);
+			if (!string.IsNullOrWhiteSpace(fieldComment)) {
+				BuildXmlComment(sb, fieldComment, indent + 1);
 			}
+			AppendObsolete(sb, prefix, fieldObsolete);
 
 			// Union fields need FieldOffset
 			if (module.Type == SKModuleType.Union) {
@@ -271,6 +268,13 @@ public static class BindCSharp {
 		}
 
 		return string.Join('\n', resultLines);
+	}
+
+	static void AppendObsolete(StringBuilder sb, string prefix, string? message) {
+		if (message == null) return;
+		sb.AppendLine(message == ""
+			? $"{prefix}\t[Obsolete]"
+			: $"{prefix}\t[Obsolete(\"{message.Replace("\"", "\\\"")}\")]");
 	}
 
 	static void BuildXmlComment(StringBuilder sb, string comment, int indent) {
@@ -590,7 +594,7 @@ public static class BindCSharp {
 			return "IntPtr";
 		}
 
-		// Handle char pointer return types -> IntPtr (wrapper uses NativeHelper.FromUtf8 / Marshal.PtrToString)
+		// Handle char pointer return types -> IntPtr (wrapper uses Marshal.PtrToStringUTF8)
 		// The marshaller tries to free returned strings which crashes on static native strings.
 		// For parameters, handled in BuildParameter with proper MarshalAs.
 		if ((type.Name == "char" || type.Name == "char16_t") && type.PointerLevel == 1 && isReturn) {

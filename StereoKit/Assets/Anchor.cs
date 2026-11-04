@@ -32,7 +32,7 @@ namespace StereoKit {
 		/// unique Name for the anchor.</summary>
 		public string Id
 		{
-			get => NativeHelper.FromUtf8(NativeAPI.anchor_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.anchor_get_id(_inst));
 			set => NativeAPI.anchor_set_id(_inst, value);
 		}
 		/// <summary>The most recently identified Pose of the Anchor. While an
@@ -51,7 +51,7 @@ namespace StereoKit {
 		/// <summary>A name StereoKit generates to identify this Anchor. It's
 		/// only stable across sessions once the Anchor is persisted, since
 		/// that's when StereoKit saves it.</summary>
-		public string Name => NativeHelper.FromUtf8(NativeAPI.anchor_get_name(_inst));
+		public string Name => Marshal.PtrToStringUTF8(NativeAPI.anchor_get_name(_inst));
 		
 		/// <summary>Tries to get the underlying perception spatial anchor 
 		/// for platforms using Microsoft spatial anchors.</summary>

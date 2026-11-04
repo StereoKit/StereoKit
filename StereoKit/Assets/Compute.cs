@@ -23,7 +23,7 @@ namespace StereoKit
 		/// them later on!</summary>
 		public string Id
 		{
-			get => Marshal.PtrToStringAnsi(NativeAPI.compute_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.compute_get_id(_inst));
 			set => NativeAPI.compute_set_id(_inst, value);
 		}
 
@@ -305,7 +305,7 @@ namespace StereoKit
 			for (int i = 0; i < count; i++)
 			{
 				NativeAPI.compute_get_param_info(_inst, i, out IntPtr name, out MaterialParam type);
-				yield return new MatParamInfo(Marshal.PtrToStringAnsi(name), type);
+				yield return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 			}
 		}
 
@@ -321,7 +321,7 @@ namespace StereoKit
 				throw new IndexOutOfRangeException();
 
 			NativeAPI.compute_get_param_info(_inst, index, out IntPtr name, out MaterialParam type);
-			return new MatParamInfo(Marshal.PtrToStringAnsi(name), type);
+			return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 		}
 
 		/// <summary>Looks for a Compute object that has already been

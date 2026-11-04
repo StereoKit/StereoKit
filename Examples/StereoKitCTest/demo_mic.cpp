@@ -28,9 +28,18 @@ size_t sample_count    = 0;
 
 ///////////////////////////////////////////
 
+void start_mic(const char *device_name) {
+	sound_t stream = nullptr;
+	if (mic_start(device_name, sound_sample_rate_default, &stream)) {
+		sound_release(mic_input);
+		mic_input = stream;
+	}
+}
+
+///////////////////////////////////////////
+
 void demo_mic_init() {
-	mic_start();
-	mic_input = mic_get_stream();
+	start_mic(nullptr);
 
 	mic_device_names.clear();
 	for (int32_t i = 0; i < mic_device_count(); i++) {
@@ -49,8 +58,7 @@ void demo_mic_init() {
 
 void switch_mic(string mic) {
 	mic_active = mic;
-	if (mic == "") mic_start(nullptr);
-	else           mic_start(mic.c_str());
+	start_mic(mic == "" ? nullptr : mic.c_str());
 }
 
 ///////////////////////////////////////////
@@ -69,7 +77,7 @@ void demo_mic_update() {
 	ui_window_end();
 
 	// Show a mic intensity bubble
-	if (mic_is_recording()) {
+	if (mic_is_recording() && mic_input != nullptr) {
 		// Allocate a buffer to hold the audio samples from the mic
 		size_t unread = sound_unread_samples(mic_input);
 		if (unread > sample_capacity) {
