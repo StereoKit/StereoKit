@@ -456,9 +456,7 @@ void material_set_shader(material_t material, shader_t shader) {
 	material->buffers             = nullptr;
 	material->resource_count      = 0;
 
-	// Update shader and fully recreate the gpu material — unlike
-	// material_recreate_gpu (pipeline-only), changing shaders requires
-	// reallocating the param buffer and bind pool.
+	// A new shader needs a new param buffer and bind pool, not just a pipeline.
 	material->shader = shader;
 
 	// Prune spec overrides to constants present in the new shader, re-pointing
@@ -483,8 +481,9 @@ void material_set_shader(material_t material, shader_t shader) {
 		material->spec_override_count = kept_count;
 	}
 
-	skr_material_destroy(&material->gpu_mat);
+	// Destroy zeroes the pipeline state that build_info reads.
 	skr_material_info_t info = material_build_info(material);
+	skr_material_destroy(&material->gpu_mat);
 	skr_material_create(info, &material->gpu_mat);
 
 	// Allocate new texture array and set defaults
