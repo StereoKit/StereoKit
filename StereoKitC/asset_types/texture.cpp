@@ -62,7 +62,7 @@ void   tex_update_label   (tex_t texture);
 size_t tex_format_pitch   (tex_format_ format, int32_t width);
 void  _tex_set_options    (skr_tex_t* texture, tex_sample_ sample, tex_address_ address_mode, tex_sample_comp_ compare, int32_t anisotropy_level);
 void   tex_compute_sh     (tex_t texture);
-static void* tex_flatten_layers(tex_format_ format, int32_t width, int32_t height, void** array_data, int32_t array_count, int32_t mip_count);
+static void* tex_flatten_layers(tex_format_ format, int32_t width, int32_t height, const void* const* array_data, int32_t array_count, int32_t mip_count);
 
 const char *tex_msg_load_failed           = "Texture file failed to load: %s";
 const char *tex_msg_invalid_fmt           = "Texture invalid format: %s";
@@ -616,7 +616,7 @@ end:
 
 // array_data[layer] holds that layer's whole mip chain, and the GPU wants the
 // transpose of that, so this gathers across layers into one allocation.
-static void* tex_flatten_layers(tex_format_ format, int32_t width, int32_t height, void** array_data, int32_t array_count, int32_t mip_count) {
+static void* tex_flatten_layers(tex_format_ format, int32_t width, int32_t height, const void* const* array_data, int32_t array_count, int32_t mip_count) {
 	skr_vec3i_t base_size  = { width, height, 1 };
 	size_t      total_size = 0;
 	for (int32_t mip = 0; mip < mip_count; mip++)
@@ -915,7 +915,7 @@ tex_t tex_create_file(const char *file, tex_data_ flags, int32_t priority) {
 
 ///////////////////////////////////////////
 
-tex_t tex_create_mem_type(tex_type_ type, void *data, size_t data_size, tex_data_ flags, int32_t priority) {
+tex_t tex_create_mem_type(tex_type_ type, const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
 	tex_t result = tex_create(type);
 
 	tex_load_t *load_data = tex_load_create(result, flags, 1);
@@ -953,7 +953,7 @@ tex_t tex_create_mem_type(tex_type_ type, void *data, size_t data_size, tex_data
 
 ///////////////////////////////////////////
 
-tex_t tex_create_mem(void *data, size_t data_size, tex_data_ flags, int32_t priority) {
+tex_t tex_create_mem(const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
 	return tex_create_mem_type(tex_type_image, data, data_size, flags, priority);
 }
 
@@ -994,7 +994,7 @@ tex_t tex_create_rendertarget(int32_t width, int32_t height, int32_t msaa, tex_f
 
 ///////////////////////////////////////////
 
-tex_t tex_create_color32(color32 *data, int32_t width, int32_t height, tex_data_ flags) {
+tex_t tex_create_color32(const color32 *data, int32_t width, int32_t height, tex_data_ flags) {
 	tex_t result = tex_create(tex_type_image, (flags & tex_data_srgb) ? tex_format_rgba32 : tex_format_rgba32_linear);
 	tex_set_colors(result, width, height, data, flags);
 
@@ -1003,7 +1003,7 @@ tex_t tex_create_color32(color32 *data, int32_t width, int32_t height, tex_data_
 
 ///////////////////////////////////////////
 
-tex_t tex_create_color128(color128 *data, int32_t width, int32_t height, tex_data_ flags) {
+tex_t tex_create_color128(const color128 *data, int32_t width, int32_t height, tex_data_ flags) {
 	tex_t result = tex_create(tex_type_image, tex_format_rgba128);
 	if (!(flags & tex_data_srgb)) {
 		tex_set_colors(result, width, height, data, flags);
@@ -1848,7 +1848,7 @@ void tex_set_size(tex_t texture, int32_t width, int32_t height, int32_t depth, i
 ///////////////////////////////////////////
 
 // Settles the GPU format up front, so Tex.Format is final on return.
-static tex_upload_t* tex_upload_create(tex_t tex, int32_t width, int32_t height, int32_t depth, void** layers, int32_t array_count, int32_t mip_count, int32_t multisample, tex_format_ format, tex_data_ flags) {
+static tex_upload_t* tex_upload_create(tex_t tex, int32_t width, int32_t height, int32_t depth, const void* const* layers, int32_t array_count, int32_t mip_count, int32_t multisample, tex_format_ format, tex_data_ flags) {
 	tex_upload_t* upload = sk_malloc_zero_t(tex_upload_t, 1);
 	upload->write       = tex_write_issue(tex);
 	upload->flags       = flags;
@@ -1954,7 +1954,7 @@ static void tex_upload_submit(tex_t tex, tex_upload_t* upload, int32_t priority)
 
 ///////////////////////////////////////////
 
-void tex_set_color_arr_mips(tex_t texture, int32_t width, int32_t height, void** array_data, int32_t array_count, int32_t mip_count, int32_t multisample, tex_data_ flags, tex_format_ data_format, int32_t priority) {
+void tex_set_color_arr_mips(tex_t texture, int32_t width, int32_t height, const void* const* array_data, int32_t array_count, int32_t mip_count, int32_t multisample, tex_data_ flags, tex_format_ data_format, int32_t priority) {
 	profiler_zone();
 
 	if (texture->type & tex_type_volume) {
@@ -1969,13 +1969,13 @@ void tex_set_color_arr_mips(tex_t texture, int32_t width, int32_t height, void**
 
 ///////////////////////////////////////////
 
-void tex_set_color_arr(tex_t texture, int32_t width, int32_t height, void** array_data, int32_t array_count, int32_t multisample, tex_data_ flags, tex_format_ data_format, int32_t priority) {
+void tex_set_color_arr(tex_t texture, int32_t width, int32_t height, const void* const* array_data, int32_t array_count, int32_t multisample, tex_data_ flags, tex_format_ data_format, int32_t priority) {
 	tex_set_color_arr_mips(texture, width, height, array_data, array_count, 1, multisample, flags, data_format, priority);
 }
 
 ///////////////////////////////////////////
 
-void tex_set_mem(tex_t texture, void* data, size_t data_size, tex_data_ flags, int32_t priority) {
+void tex_set_mem(tex_t texture, const void* data, size_t data_size, tex_data_ flags, int32_t priority) {
 	profiler_zone();
 
 	tex_load_t* load_data = tex_load_create(texture, flags, 1);
@@ -2091,14 +2091,14 @@ void tex_lighting_dirty(tex_t texture) {
 
 ///////////////////////////////////////////
 
-void tex_set_colors(tex_t texture, int32_t width, int32_t height, void *data, tex_data_ flags, tex_format_ data_format, int32_t priority) {
-	void *data_arr[1] = { data };
+void tex_set_colors(tex_t texture, int32_t width, int32_t height, const void *data, tex_data_ flags, tex_format_ data_format, int32_t priority) {
+	const void *data_arr[1] = { data };
 	tex_set_color_arr(texture, width, height, data_arr, 1, 1, flags, data_format, priority);
 }
 
 ///////////////////////////////////////////
 
-void tex_set_colors_3d(tex_t texture, int32_t width, int32_t height, int32_t depth, void *data, tex_data_ flags, tex_format_ data_format, int32_t priority) {
+void tex_set_colors_3d(tex_t texture, int32_t width, int32_t height, int32_t depth, const void *data, tex_data_ flags, tex_format_ data_format, int32_t priority) {
 	profiler_zone();
 
 	if (!(texture->type & tex_type_volume)) {
@@ -2644,7 +2644,7 @@ tex_t tex_gen_cubemap(const gradient_t gradient_bot_to_top, vec3 gradient_dir, i
 
 		float    pct = (vec3_dot(dir, gradient_dir) + 1.0f) * 0.5f;
 		color128 c   = gradient_get(gradient_bot_to_top, pct);
-		sh_add(sh, dir, { c.r, c.g, c.b });
+		sh_add(&sh, dir, { c.r, c.g, c.b });
 	}
 
 	for (int32_t i = 0; i < 9; i++)

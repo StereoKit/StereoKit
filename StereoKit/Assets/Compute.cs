@@ -14,7 +14,7 @@ namespace StereoKit
 	/// compute shader to make it run. You may need to be a bit cautious about
 	/// compute data, since the GPU can be picky about what and when it reads
 	/// and writes to!</summary>
-	public class Compute : IAsset
+	public unsafe class Compute : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -304,8 +304,7 @@ namespace StereoKit
 			int count = ParamCount;
 			for (int i = 0; i < count; i++)
 			{
-				NativeAPI.compute_get_param_info(_inst, i, out IntPtr name, out MaterialParam type);
-				yield return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
+				yield return ParamInfo(i);
 			}
 		}
 
@@ -320,7 +319,14 @@ namespace StereoKit
 			if (index < 0 || index >= ParamCount)
 				throw new IndexOutOfRangeException();
 
-			NativeAPI.compute_get_param_info(_inst, index, out IntPtr name, out MaterialParam type);
+			return ParamInfo(index);
+		}
+
+		MatParamInfo ParamInfo(int index)
+		{
+			MaterialParam type;
+			IntPtr        name;
+			NativeAPI.compute_get_param_info(_inst, index, &name, &type);
 			return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 		}
 

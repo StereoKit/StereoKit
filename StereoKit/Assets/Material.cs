@@ -122,7 +122,7 @@ namespace StereoKit
 	/// Items drawn with the same Material can be batched together into a 
 	/// single, fast operation on the graphics card, so re-using materials 
 	/// can be extremely beneficial for performance!</summary>
-	public class Material : IAsset
+	public unsafe class Material : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -342,8 +342,7 @@ namespace StereoKit
 			int count = ParamCount;
 			for (int i = 0; i < count; i++)
 			{
-				NativeAPI.material_get_param_info(_inst, i, out IntPtr name, out MaterialParam type);
-				yield return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
+				yield return ParamInfo(i);
 			}
 		}
 
@@ -359,7 +358,14 @@ namespace StereoKit
 			if (index < 0 || index >= ParamCount)
 				throw new IndexOutOfRangeException();
 
-			NativeAPI.material_get_param_info(_inst, index, out IntPtr name, out MaterialParam type);
+			return ParamInfo(index);
+		}
+
+		MatParamInfo ParamInfo(int index)
+		{
+			MaterialParam type;
+			IntPtr        name;
+			NativeAPI.material_get_param_info(_inst, index, &name, &type);
 			return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 		}
 

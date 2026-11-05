@@ -14,7 +14,7 @@ namespace StereoKit
 	/// StereoKit does provide a number of interactors by default, you can
 	/// replace StereoKit's defaults, add additional interactors, or generally
 	/// just customize your interactions!</summary>
-	public struct Interactor : IEquatable<Interactor>
+	public unsafe struct Interactor : IEquatable<Interactor>
 	{
 		internal int _inst;
 
@@ -161,7 +161,7 @@ namespace StereoKit
 		/// <param name="atLocal">The intersection point relative to the Bounds, NOT relative to the Pose!</param>
 		/// <returns>True if bounds data is available.</returns>
 		public bool TryGetFocusBounds(out Pose poseWorld, out Bounds boundsLocal, out Vec3 atLocal)
-			=> NativeAPI.interactor_get_focus_bounds(this, out poseWorld, out boundsLocal, out atLocal);
+			{ fixed (Pose* p = &poseWorld) fixed (Bounds* b = &boundsLocal) fixed (Vec3* a = &atLocal) return NativeAPI.interactor_get_focus_bounds(this, p, b, a); }
 
 		/// <summary>Create a new custom Interactor. You'll need to call
 		/// `Interactor.Update` on it every frame, and `Interactor.Destroy`

@@ -46,7 +46,7 @@ inline bounds_t size_box(vec3 top_left, vec3 dimensions) {
 ///////////////////////////////////////////
 
 template<typename C>
-button_state_ ui_volume_at_g(const C *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *out_opt_interactor, button_state_ *out_opt_focus_state) {
+button_state_ ui_volume_at_g(const C *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *opt_out_interactor, button_state_ *opt_out_focus_state) {
 	id_hash_t     id_hash = ui_stack_hash(id);
 	button_state_ result  = button_state_inactive;
 	button_state_ focus   = button_state_inactive;
@@ -66,12 +66,12 @@ button_state_ ui_volume_at_g(const C *id, bounds_t bounds, ui_confirm_ interact_
 			             ((actor->pinch_state & button_state_active) != 0 && actor->active_prev == id_hash)));
 	}
 
-	if (out_opt_interactor  != nullptr) *out_opt_interactor  = interactor;
-	if (out_opt_focus_state != nullptr) *out_opt_focus_state = focus;
+	if (opt_out_interactor  != nullptr) *opt_out_interactor  = interactor;
+	if (opt_out_focus_state != nullptr) *opt_out_focus_state = focus;
 	return result;
 }
-button_state_ ui_volume_at   (const char     *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *out_opt_interactor, button_state_ *out_opt_focus_state) { return ui_volume_at_g<char    >(id, bounds, interact_type, out_opt_interactor, out_opt_focus_state); }
-button_state_ ui_volume_at_16(const char16_t *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *out_opt_interactor, button_state_ *out_opt_focus_state) { return ui_volume_at_g<char16_t>(id, bounds, interact_type, out_opt_interactor, out_opt_focus_state); }
+button_state_ ui_volume_at   (const char     *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *opt_out_interactor, button_state_ *opt_out_focus_state) { return ui_volume_at_g<char    >(id, bounds, interact_type, opt_out_interactor, opt_out_focus_state); }
+button_state_ ui_volume_at_16(const char16_t *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *opt_out_interactor, button_state_ *opt_out_focus_state) { return ui_volume_at_g<char16_t>(id, bounds, interact_type, opt_out_interactor, opt_out_focus_state); }
 
 ///////////////////////////////////////////
 
@@ -85,16 +85,16 @@ void ui_block_at(bounds_t bounds) {
 // interactor moves more than this far from the button.
 static const float skui_button_cancel_dist = 15 * cm2m;
 
-void ui_button_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, float button_depth, float button_activation_depth, ui_btn_flag_ flags, float &out_finger_offset, button_state_ &out_button_state, button_state_ &out_focus_state, interactor_t* out_opt_interactor) {
+void ui_button_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, float button_depth, float button_activation_depth, ui_btn_flag_ flags, float* out_finger_offset, button_state_* out_button_state, button_state_* out_focus_state, interactor_t* opt_out_interactor) {
 	// A depth of 0 falls back to the current theme's default button depth.
 	if (button_depth == 0) {
 		button_depth            = skui_settings.depth;
 		button_activation_depth = skui_settings.depth / 2;
 	}
 
-	out_button_state  = button_state_inactive;
-	out_focus_state   = button_state_inactive;
-	out_finger_offset = button_depth;
+	*out_button_state  = button_state_inactive;
+	*out_focus_state   = button_state_inactive;
+	*out_finger_offset = button_depth;
 
 	int32_t       interactor = 0;
 	vec3          interaction_at;
@@ -111,29 +111,29 @@ void ui_button_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, float
 			bool pressed;
 			bool canceled = false;
 			if (actor->activation_type == interactor_activation_position) {
-				out_finger_offset = -(interaction_at.z + actor->capsule_radius) - window_relative_pos.z;
-				pressed = out_finger_offset < button_activation_depth;
+				*out_finger_offset = -(interaction_at.z + actor->capsule_radius) - window_relative_pos.z;
+				pressed = *out_finger_offset < button_activation_depth;
 			} else {
 				pressed = (actor->pinch_state & button_state_just_active) ||
 				          (actor->pinch_state & button_state_active && actor->active_prev == id);
-				if (pressed) out_finger_offset = 0;
+				if (pressed) *out_finger_offset = 0;
 				// A pinch/ray pulled too far cancels: the activation ends and won't
 				// fire on release. Opt-out via ui_btn_flag_no_cancel.
 				canceled = pressed && (flags & ui_btn_flag_no_cancel) == 0 && cancel_dist > skui_button_cancel_dist;
-				if (canceled) out_finger_offset = button_depth;
+				if (canceled) *out_finger_offset = button_depth;
 			}
 			const float min_press_depth = 2 * mm2m;
-			out_finger_offset = fminf(fmaxf(min_press_depth, out_finger_offset), button_depth);
-			out_button_state  = interactor_set_active(actor, id, pressed && !canceled);
-			if (canceled) out_button_state = button_state_just_canceled;
+			*out_finger_offset = fminf(fmaxf(min_press_depth, *out_finger_offset), button_depth);
+			*out_button_state  = interactor_set_active(actor, id, pressed && !canceled);
+			if (canceled) *out_button_state = button_state_just_canceled;
 		} else if (focus_candidacy & button_state_just_inactive) {
-			out_button_state = interactor_set_active(actor, id, false);
+			*out_button_state = interactor_set_active(actor, id, false);
 		}
-		out_focus_state = button_make_state(actor->focused_prev_prev == id, actor->focused_prev == id);
+		*out_focus_state = button_make_state(actor->focused_prev_prev == id, actor->focused_prev == id);
 	}
 
-	if (out_opt_interactor)
-		*out_opt_interactor = interactor;
+	if (opt_out_interactor)
+		*opt_out_interactor = interactor;
 }
 
 ///////////////////////////////////////////
@@ -189,7 +189,7 @@ void ui_slider_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, vec2*
 	}
 
 	if (confirm_method == ui_confirm_push) {
-		ui_button_behavior(activation_start, { activation_size.x, activation_size.y }, id, button_depth, button_depth / 2, ui_btn_flag_no_cancel, out->finger_offset, out->active_state, out->focus_state, &out->interactor);
+		ui_button_behavior(activation_start, { activation_size.x, activation_size.y }, id, button_depth, button_depth / 2, ui_btn_flag_no_cancel, &out->finger_offset, &out->active_state, &out->focus_state, &out->interactor);
 
 		actor = _interactor_get(out->interactor);
 		
@@ -241,7 +241,7 @@ void ui_slider_behavior(vec3 window_relative_pos, vec2 size, id_hash_t id, vec2*
 			vec3 local_end   = hierarchy_to_local_point(actor->capsule_end_world);
 			ray_t ray = { local_start, local_end - local_start };
 			float t;
-			if (ray_intersect_plane(ray, {0,0,window_relative_pos.z}, { 0,0,1 }, t)) {
+			if (ray_intersect_plane(ray, {0,0,window_relative_pos.z}, { 0,0,1 }, &t)) {
 				vec3 pt = ray.pos + ray.dir * t;
 				finger_at = { pt.x, pt.y };
 			}
@@ -301,11 +301,11 @@ bool32_t _ui_handle_begin(id_hash_t id, pose_t* handle_pose, float* opt_ref_scal
 
 ///////////////////////////////////////////
 
-bool32_t ui_handle_begin(const char *text, pose_t& movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type, ui_gesture_ allowed_gestures) {
-	return _ui_handle_begin(ui_stack_hash(text), &movement, opt_ref_scale, handle, draw, move_type, allowed_gestures);
+bool32_t ui_handle_begin(const char *text, pose_t* ref_movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type, ui_gesture_ allowed_gestures) {
+	return _ui_handle_begin(ui_stack_hash(text), ref_movement, opt_ref_scale, handle, draw, move_type, allowed_gestures);
 }
-bool32_t ui_handle_begin_16(const char16_t *text, pose_t& movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type, ui_gesture_ allowed_gestures) {
-	return _ui_handle_begin(ui_stack_hash_16(text), &movement, opt_ref_scale, handle, draw, move_type, allowed_gestures);
+bool32_t ui_handle_begin_16(const char16_t *text, pose_t* ref_movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type, ui_gesture_ allowed_gestures) {
+	return _ui_handle_begin(ui_stack_hash_16(text), ref_movement, opt_ref_scale, handle, draw, move_type, allowed_gestures);
 }
 
 ///////////////////////////////////////////

@@ -185,21 +185,21 @@ void mesh_set_verts_fmt(mesh_t mesh, const vert_component_t *format, int32_t com
 
 ///////////////////////////////////////////
 
-void mesh_get_verts(mesh_t mesh, vert_t *&out_vertices, int32_t &out_vertex_count, memory_ reference_mode) {
-	out_vertex_count = 0;
-	out_vertices     = nullptr;
+void mesh_get_verts(mesh_t mesh, vert_t** out_vertices, int32_t* out_vertex_count, memory_ reference_mode) {
+	*out_vertex_count = 0;
+	*out_vertices     = nullptr;
 
 	if (mesh->vert_format != VERT_FORMAT_DEFAULT) {
 		log_warn("mesh_get_verts: this mesh uses a custom vertex format, use mesh_get_verts_fmt instead");
 		return;
 	}
-	out_vertex_count = mesh->verts == nullptr ? 0 : mesh->vert_count;
+	*out_vertex_count = mesh->verts == nullptr ? 0 : mesh->vert_count;
 
 	if (reference_mode == memory_copy && mesh->verts != nullptr && mesh->vert_count > 0) {
-		out_vertices = sk_malloc_t(vert_t, mesh->vert_count);
-		memcpy(out_vertices, mesh->verts, sizeof(vert_t) * mesh->vert_count);
+		*out_vertices = sk_malloc_t(vert_t, mesh->vert_count);
+		memcpy(*out_vertices, mesh->verts, sizeof(vert_t) * mesh->vert_count);
 	} else if (reference_mode == memory_reference) {
-		out_vertices = mesh->verts;
+		*out_vertices = mesh->verts;
 	}
 }
 
@@ -448,15 +448,15 @@ void mesh_set_data_fmt(mesh_t mesh, const vert_component_t* format, int32_t comp
 
 ///////////////////////////////////////////
 
-void mesh_get_inds(mesh_t mesh, vind_t *&out_indices, int32_t &out_index_count, memory_ reference_mode) {
-	out_index_count = mesh->inds == nullptr ? 0 : (int32_t)mesh->ind_count;
-	out_indices     = nullptr;
+void mesh_get_inds(mesh_t mesh, vind_t** out_indices, int32_t* out_index_count, memory_ reference_mode) {
+	*out_index_count = mesh->inds == nullptr ? 0 : (int32_t)mesh->ind_count;
+	*out_indices     = nullptr;
 	
 	if (reference_mode == memory_copy && mesh->inds != nullptr && mesh->ind_count > 0) {
-		out_indices = sk_malloc_t(vind_t, mesh->ind_count);
-		memcpy(out_indices, mesh->inds, sizeof(vind_t) * mesh->ind_count);
+		*out_indices = sk_malloc_t(vind_t, mesh->ind_count);
+		memcpy(*out_indices, mesh->inds, sizeof(vind_t) * mesh->ind_count);
 	} else if (reference_mode == memory_reference) {
-		out_indices = mesh->inds;
+		*out_indices = mesh->inds;
 	}
 }
 
@@ -1025,9 +1025,9 @@ void mesh_draw(mesh_t mesh, material_t material, matrix transform, color128 colo
 
 ///////////////////////////////////////////
 
-bool32_t mesh_ray_intersect(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, uint32_t* out_opt_start_inds) {
+bool32_t mesh_ray_intersect(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, uint32_t* opt_out_start_inds) {
 	*out_pt = {};
-	if (out_opt_start_inds) *out_opt_start_inds = 0;
+	if (opt_out_start_inds) *opt_out_start_inds = 0;
 
 	vec3 result = {};
 
@@ -1095,7 +1095,7 @@ bool32_t mesh_ray_intersect(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode,
 			float dist = vec3_magnitude_sq(pt - model_space_ray.pos);
 			if (nearest_dist > dist) {
 				nearest_dist = dist;
-				if (out_opt_start_inds) *out_opt_start_inds = i;
+				if (opt_out_start_inds) *opt_out_start_inds = i;
 				*out_pt = {pt, data->planes[i / 3].normal};
 			}
 		}

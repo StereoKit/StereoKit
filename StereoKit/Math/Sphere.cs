@@ -7,7 +7,7 @@ namespace StereoKit
 	/// and a radius, can be used for raycasting, collision, visibility, and
 	/// other things!</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public struct Sphere
+	public unsafe struct Sphere
 	{
 		/// <summary>Center of the sphere.</summary>
 		public Vec3  center;
@@ -47,7 +47,7 @@ namespace StereoKit
 		/// parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Ray ray, out Vec3 at)
-			=> NativeAPI.sphere_ray_intersect(this, ray, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.sphere_ray_intersect(this, ray, p); }
 
 		/// <summary>A fast check to see if the given point is contained in or on 
 		/// a sphere!</summary>

@@ -31,7 +31,7 @@ namespace StereoKit
 	///
 	/// Matrices are prominently used within shaders for mesh transforms!
 	/// </summary>
-	public struct Matrix
+	public unsafe struct Matrix
 	{
 		/// <summary>The internal, wrapped System.Numerics type. This can be
 		/// nice to have around so you can pass its fields as 'ref', which you
@@ -126,17 +126,20 @@ namespace StereoKit
 		/// <summary>Returns the scale embedded in this transform matrix. Not
 		/// exactly cheap, requires 3 sqrt calls, but is cheaper than calling
 		/// Decompose.</summary>
-		public Vec3 Scale => NativeAPI.matrix_extract_scale(m);
+		public Vec3 Scale => new Vec3(
+			new Vector3(m.M11, m.M12, m.M13).Length(),
+			new Vector3(m.M21, m.M22, m.M23).Length(),
+			new Vector3(m.M31, m.M32, m.M33).Length());
 		/// <summary>A slow function that returns the rotation quaternion 
 		/// embedded in this transform matrix. This is backed by Decompose,
 		/// so if you need any additional info, it's better to just call
 		/// Decompose instead.</summary>
-		public Quat Rotation => NativeAPI.matrix_extract_rotation(m);
+		public Quat Rotation { get { fixed (Matrix* p = &this) return NativeAPI.matrix_extract_rotation(p); } }
 		/// <summary>Extracts translation and rotation information from the
 		/// transform matrix, and makes a Pose from it! Not exactly fast.
 		/// This is backed by Decompose, so if you need any additional info,
 		/// it's better to just call Decompose instead.</summary>
-		public Pose Pose => NativeAPI.matrix_extract_pose(m);
+		public Pose Pose { get { fixed (Matrix* p = &this) return NativeAPI.matrix_extract_pose(p); } }
 
 		/// <summary>Creates an inverse matrix! If the matrix takes a point 
 		/// from a -> b, then its inverse takes the point from b -> a.
@@ -195,7 +198,10 @@ namespace StereoKit
 		/// <param name="pose">The original pose.</param>
 		/// <returns>The transformed pose.</returns>
 		public Pose Transform(Pose pose)
-			=> NativeAPI.matrix_transform_pose(m, pose);
+		{
+			Matrix4x4.Decompose(m, out _, out Quaternion rotation, out _);
+			return new Pose(Vector3.Transform(pose.position, m), Quaternion.Concatenate(pose.orientation, rotation));
+		}
 
 		/// <summary>Returns this transformation matrix to its original 
 		/// translation, rotation and scale components. Not exactly a cheap

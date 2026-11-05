@@ -438,7 +438,7 @@ namespace StereoKit
 		public Pose Pose => new Pose(ray.position, orientation);
 	}
 
-	public partial struct Mouse
+	public unsafe partial struct Mouse
 	{
 		/// <summary>Ray representing the position and orientation that the
 		/// current Input.Mouse.pos is pointing in.</summary>
@@ -446,7 +446,8 @@ namespace StereoKit
 		{
 			get
 			{
-				NativeAPI.ray_from_mouse(pos, out Ray ray);
+				Ray ray;
+				NativeAPI.ray_from_mouse(pos, &ray);
 				return ray;
 			}
 		}

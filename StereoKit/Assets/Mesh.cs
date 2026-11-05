@@ -23,7 +23,7 @@ namespace StereoKit
 	/// Mesh indices are stored as unsigned ints, so you can have a mesh with
 	/// a fudgeton of verts! 4 billion or so :)
 	/// </summary>
-	public class Mesh : IAsset
+	public unsafe class Mesh : IAsset
 	{
 		internal IntPtr                    _inst;
 		private  List<Assets.CallbackData> _callbacks;
@@ -43,7 +43,7 @@ namespace StereoKit
 		/// you can also override this to suit your needs.</summary>
 		public Bounds Bounds { 
 			get => NativeAPI.mesh_get_bounds(_inst);
-			set => NativeAPI.mesh_set_bounds(_inst, value);
+			set => NativeAPI.mesh_set_bounds(_inst, &value);
 		}
 
 		/// <summary>Should StereoKit keep the mesh data on the CPU for later
@@ -269,7 +269,9 @@ namespace StereoKit
 		/// </returns>
 		public Vertex[] GetVerts()
 		{
-			NativeAPI.mesh_get_verts(_inst, out IntPtr ptr, out int size, Memory.Reference);
+			IntPtr ptr;
+			int    size;
+			NativeAPI.mesh_get_verts(_inst, &ptr, &size, Memory.Reference);
 			if (ptr == IntPtr.Zero)
 				return null;
 
@@ -316,7 +318,9 @@ namespace StereoKit
 		/// KeepData is false.</returns>
 		public T[] GetVerts<T>() where T : unmanaged
 		{
-			NativeAPI.mesh_get_verts_fmt(_inst, out IntPtr fmtPtr, out int fmtCount, out IntPtr dataPtr, out int count, Memory.Reference);
+			int    fmtCount, count;
+			IntPtr fmtPtr, dataPtr;
+			NativeAPI.mesh_get_verts_fmt(_inst, &fmtPtr, &fmtCount, &dataPtr, &count, Memory.Reference);
 			if (dataPtr == IntPtr.Zero)
 				return null;
 
@@ -366,7 +370,9 @@ namespace StereoKit
 		/// KeepData is false.</returns>
 		public uint[] GetInds()
 		{
-			NativeAPI.mesh_get_inds(_inst, out IntPtr ptr, out int size, Memory.Reference);
+			IntPtr ptr;
+			int    size;
+			NativeAPI.mesh_get_inds(_inst, &ptr, &size, Memory.Reference);
 			if (ptr == IntPtr.Zero)
 				return null;
 
@@ -401,7 +407,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurs, false otherwise!
 		/// </returns>
 		public bool Intersect(Ray modelSpaceRay, out Ray modelSpaceAt)
-			=> NativeAPI.mesh_ray_intersect(_inst, modelSpaceRay, Cull.Back, out modelSpaceAt, IntPtr.Zero);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.mesh_ray_intersect(_inst, modelSpaceRay, Cull.Back, p, null); }
 
 		/// <summary>Checks the intersection point of a ray and this Mesh,
 		/// using collision data on the CPU. That needs `KeepData` and a float3
@@ -430,7 +436,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurs, false otherwise!
 		/// </returns>
 		public bool Intersect(Ray modelSpaceRay, out Ray modelSpaceAt, out uint outStartInds)
-			=> NativeAPI.mesh_ray_intersect_bvh(_inst, modelSpaceRay, Cull.Back, out modelSpaceAt, out outStartInds);
+			{ fixed (Ray* p = &modelSpaceAt) fixed (uint* i = &outStartInds) return NativeAPI.mesh_ray_intersect_bvh(_inst, modelSpaceRay, Cull.Back, p, i); }
 
 		/// <summary>Checks the intersection point of a ray and this Mesh,
 		/// using collision data on the CPU. That needs `KeepData` and a float3
@@ -453,7 +459,8 @@ namespace StereoKit
 		/// </returns>
 		public bool Intersect(Ray modelSpaceRay, out Vec3 modelSpaceAt)
 		{
-			bool result = NativeAPI.mesh_ray_intersect(_inst, modelSpaceRay, Cull.Back, out Ray intersection, IntPtr.Zero);
+			Ray  intersection;
+			bool result = NativeAPI.mesh_ray_intersect(_inst, modelSpaceRay, Cull.Back, &intersection, null);
 			modelSpaceAt = intersection.position;
 			return result;
 		}
@@ -537,7 +544,7 @@ namespace StereoKit
 		/// <param name="c">The third vertex of the found triangle</param>
 		/// <returns>Returns true if triangle index was valid</returns>
 		public bool GetTriangle(uint triangleIndex, out Vertex a, out Vertex b, out Vertex c)
-			=> NativeAPI.mesh_get_triangle(_inst, triangleIndex, out a, out b, out c);
+			{ fixed (Vertex* pa = &a) fixed (Vertex* pb = &b) fixed (Vertex* pc = &c) return NativeAPI.mesh_get_triangle(_inst, triangleIndex, pa, pb, pc); }
 
 		/// <inheritdoc cref="Mesh.Draw(Material, Matrix)"/>
 		/// <param name="material">A Material to apply to the Mesh.</param>
@@ -555,7 +562,7 @@ namespace StereoKit
 		/// head from a 3rd person perspective, but filtering it out from the
 		/// 1st person perspective.</param>
 		public void Draw(Material material, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
-			=> NativeAPI.render_add_mesh(_inst, material._inst, transform, colorLinear, layer);
+			=> NativeAPI.render_add_mesh(_inst, material._inst, &transform, colorLinear, layer);
 
 		/// <summary>Adds a mesh to the render queue for this frame! If the
 		/// Hierarchy has a transform on it, that transform is combined with
@@ -564,7 +571,7 @@ namespace StereoKit
 		/// <param name="transform">A Matrix that will transform the mesh 
 		/// from Model Space into the current Hierarchy Space.</param>
 		public void Draw(Material material, Matrix transform)
-			=> NativeAPI.render_add_mesh(_inst, material._inst, transform, Color.White, RenderLayer.Layer0);
+			=> NativeAPI.render_add_mesh(_inst, material._inst, &transform, Color.White, RenderLayer.Layer0);
 
 		/// <summary>Loads a single Mesh from a .stl, .ply (ASCII or binary
 		/// little-endian), or .svg file. These are formats that hold one

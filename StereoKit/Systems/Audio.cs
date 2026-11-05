@@ -5,7 +5,7 @@ namespace StereoKit
 	/// <summary>Global audio system controls: the master volume, per-bus
 	/// category volumes, listener overrides, and an output meter for
 	/// checking your mix.</summary>
-	public static class Audio
+	public unsafe static class Audio
 	{
 		/// <summary>The master volume, a 0-1 trim over everything StereoKit
 		/// plays. Values outside 0-1 are clamped. This is an app level control,
@@ -65,10 +65,10 @@ namespace StereoKit
 				if (value.HasValue)
 				{
 					Pose pose = value.Value;
-					NativeAPI.audio_set_listener(in pose);
+					NativeAPI.audio_set_listener(&pose);
 				}
 				else
-					NativeAPI.audio_set_listener(IntPtr.Zero);
+					NativeAPI.audio_set_listener(null);
 			}
 		}
 	}

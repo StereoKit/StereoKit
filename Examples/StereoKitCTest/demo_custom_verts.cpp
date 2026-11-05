@@ -84,7 +84,7 @@ void demo_custom_verts_init() {
 ///////////////////////////////////////////
 
 void demo_custom_verts_update() {
-	ui_handle_begin("CustomVerts", custom_verts_pose, nullptr, mesh_get_bounds(custom_verts_mesh), false);
+	ui_handle_begin("CustomVerts", &custom_verts_pose, nullptr, mesh_get_bounds(custom_verts_mesh), false);
 	mesh_draw      (custom_verts_mesh, custom_verts_material, matrix_r(quat_from_angles(0, time_totalf() * 45, 0)));
 	ui_handle_end  ();
 }

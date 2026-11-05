@@ -5,7 +5,7 @@ namespace StereoKit
 {
 	/// <summary>The Sensor class provides access to device sensor data.
 	/// Currently this is depth sensing, see `Sensor.Depth`.</summary>
-	public static class Sensor
+	public unsafe static class Sensor
 	{
 		/// <summary>Provides access to real-time depth sensing from the
 		/// device, if available. Depth data is provided as a GPU texture
@@ -121,7 +121,7 @@ namespace StereoKit
 					data = new T[dataLength];
 
 				GCHandle pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
-				bool result = NativeAPI.sensor_depth_try_get_latest_data(out info, pinned.AddrOfPinnedObject(), out _, viewIndex);
+				bool result = NativeAPI.sensor_depth_try_get_latest_data(out info, pinned.AddrOfPinnedObject(), null, viewIndex);
 				pinned.Free();
 
 				return result;

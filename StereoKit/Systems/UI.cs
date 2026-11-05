@@ -19,7 +19,7 @@ namespace StereoKit
 	/// runtime! Ids are also scoped per-window, so different windows can
 	/// re-use the same id, but a window cannot use the same id twice.
 	/// </summary>
-	public static class UI
+	public unsafe static class UI
 	{
 		/// <summary>UI sizing and layout settings.</summary>
 		public static UISettings Settings { get => NativeAPI.ui_get_settings(); set { NativeAPI.ui_settings(value); } }
@@ -382,7 +382,7 @@ namespace StereoKit
 		/// <param name="focusState">The focus state tells if the element has an
 		/// interactor inside of the volume that qualifies for focus.</param>
 		public static BtnState VolumeAt(string id, Bounds bounds, UIConfirm interactType, out Interactor interactor, out BtnState focusState)
-			=> NativeAPI.ui_volume_at_16(id, bounds, interactType, out interactor, out focusState);
+			{ fixed (Interactor* i = &interactor) fixed (BtnState* f = &focusState) return NativeAPI.ui_volume_at_16(id, bounds, interactType, i, f); }
 
 		/// <inheritdoc cref="VolumeAt(string, Bounds, UIConfirm)"/>
 		/// <param name="id">An id for tracking element state. MUST be unique
@@ -413,7 +413,7 @@ namespace StereoKit
 		/// <returns>Based on the interactType, this is a BtnState that tells
 		/// the activation state of the interaction.</returns>
 		public static BtnState VolumeAt(string id, Bounds bounds, UIConfirm interactType)
-			=> NativeAPI.ui_volume_at_16(id, bounds, interactType, IntPtr.Zero, IntPtr.Zero);
+			=> NativeAPI.ui_volume_at_16(id, bounds, interactType, null, null);
 
 		/// <summary>This draws a line horizontally across the current
 		/// layout. Makes a good separator between sections of UI!</summary>
@@ -461,7 +461,7 @@ namespace StereoKit
 		/// within its bounds? Align.TopLeft is how most English text is
 		/// aligned.</param>
 		public static void Text(string text, Align textAlign = Align.TopLeft)
-			=> NativeAPI.ui_text_16(text, IntPtr.Zero, UIScroll.None, Vec2.Zero, textAlign, TextFit.Wrap);
+			=> NativeAPI.ui_text_16(text, null, UIScroll.None, Vec2.Zero, textAlign, TextFit.Wrap);
 
 		/// <summary>Displays a large chunk of text on the current layout.
 		/// This can include new lines and spaces, and will properly wrap
@@ -480,7 +480,7 @@ namespace StereoKit
 		/// zero X fills the rest of the current line, and a zero Y uses the
 		/// height of the text at that width.</param>
 		public static void Text(string text, Align textAlign, TextFit fit, Vec2 size)
-			=> NativeAPI.ui_text_16(text, IntPtr.Zero, UIScroll.None, size, textAlign, fit);
+			=> NativeAPI.ui_text_16(text, null, UIScroll.None, size, textAlign, fit);
 
 		/// <summary>Displays a large chunk of text on the current layout.
 		/// This can include new lines and spaces, and will properly wrap
@@ -501,7 +501,7 @@ namespace StereoKit
 		/// <param name="size">Size of the element in Hierarchy local meters.
 		/// This is used exactly, zero axes won't auto-size.</param>
 		public static void TextAt(string text, Align textAlign, TextFit fit, Vec3 topLeftCorner, Vec2 size)
-			=> NativeAPI.ui_text_at_16(text, IntPtr.Zero, UIScroll.None, textAlign, fit, topLeftCorner, size);
+			=> NativeAPI.ui_text_at_16(text, null, UIScroll.None, textAlign, fit, topLeftCorner, size);
 
 		/// <summary>A scrolling text element! This is for reading large chunks
 		/// of text that may be too long to fit in the available space. It
@@ -528,7 +528,7 @@ namespace StereoKit
 		/// <returns>Returns true if any of the scroll bars have changed this
 		/// frame.</returns>
 		public static bool Text(string text, ref Vec2 scroll, UIScroll scrollDirection, Vec2 size, Align textAlign = Align.TopLeft, TextFit fit = TextFit.Wrap)
-			=> NativeAPI.ui_text_16(text, ref scroll, scrollDirection, size, textAlign, fit);
+			{ fixed (Vec2* s = &scroll) return NativeAPI.ui_text_16(text, s, scrollDirection, size, textAlign, fit); }
 
 		/// <summary>A scrolling text element! This is for reading large chunks
 		/// of text that may be too long to fit in the available space. It
@@ -555,7 +555,7 @@ namespace StereoKit
 		/// <returns>Returns true if any of the scroll bars have changed this
 		/// frame.</returns>
 		public static bool Text(string text, ref Vec2 scroll, UIScroll scrollDirection, float height, Align textAlign = Align.TopLeft, TextFit fit = TextFit.Wrap)
-			=> NativeAPI.ui_text_16(text, ref scroll, scrollDirection, new Vec2(0, height), textAlign, fit);
+			{ fixed (Vec2* s = &scroll) return NativeAPI.ui_text_16(text, s, scrollDirection, new Vec2(0, height), textAlign, fit); }
 
 		/// <inheritdoc cref="Text(string, ref Vec2, UIScroll, Vec2, Align, TextFit)"/>
 		/// <param name="text">The text you wish to display, there's no
@@ -578,7 +578,7 @@ namespace StereoKit
 		/// <param name="size">Size of the element in Hierarchy local meters.
 		/// This is used exactly, zero axes won't auto-size.</param>
 		public static bool TextAt(string text, ref Vec2 scroll, UIScroll scrollDirection, Align textAlign, TextFit fit, Vec3 topLeftCorner, Vec2 size)
-			=> NativeAPI.ui_text_at_16(text, ref scroll, scrollDirection, textAlign, fit, topLeftCorner, size);
+			{ fixed (Vec2* s = &scroll) return NativeAPI.ui_text_at_16(text, s, scrollDirection, textAlign, fit, topLeftCorner, size); }
 
 		/// <summary>Adds an image to the UI!</summary>
 		/// <param name="image">A valid sprite.</param>
@@ -1475,7 +1475,7 @@ namespace StereoKit
 		/// return value.</param>
 		/// <returns>Returns true any time the value changes.</returns>
 		public static bool HSlider(string id, ref float value, float min, float max, float step = 0, float width = 0, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change) 
-			=> NativeAPI.ui_hslider_16(id, ref value, min, max, step, width, confirmMethod, notifyOn);
+			{ fixed (float* v = &value) return NativeAPI.ui_hslider_16(id, v, min, max, step, width, confirmMethod, notifyOn); }
 
 		/// <summary>A horizontal slider element! You can stick your finger 
 		/// in it, and slide the value up and down.</summary>
@@ -1501,7 +1501,7 @@ namespace StereoKit
 		public static bool HSlider(string id, ref double value, double min, double max, double step = 0, float width = 0, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change)
 		{
 			float v      = (float)value;
-			bool  result = NativeAPI.ui_hslider_16(id, ref v, (float)min, (float)max, (float)step, width, confirmMethod, notifyOn);
+			bool  result = NativeAPI.ui_hslider_16(id, &v, (float)min, (float)max, (float)step, width, confirmMethod, notifyOn);
 			value = v;
 			return result;
 		}
@@ -1531,7 +1531,7 @@ namespace StereoKit
 		/// return value.</param>
 		/// <returns>Returns true any time the value changes.</returns>
 		public static bool HSliderAt(string id, ref float value, float min, float max, float step, Vec3 topLeftCorner, Vec2 size, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change)
-			=> NativeAPI.ui_hslider_at_16(id, ref value, min, max, step, topLeftCorner, size, confirmMethod, notifyOn);
+			{ fixed (float* v = &value) return NativeAPI.ui_hslider_at_16(id, v, min, max, step, topLeftCorner, size, confirmMethod, notifyOn); }
 
 		/// <summary>A variant of UI.HSlider that doesn't use the layout
 		/// system, and instead goes exactly where you put it.</summary>
@@ -1560,7 +1560,7 @@ namespace StereoKit
 		public static bool HSliderAt(string id, ref double value, double min, double max, double step, Vec3 topLeftCorner, Vec2 size, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change)
 		{
 			float v      = (float)value;
-			bool  result = NativeAPI.ui_hslider_at_16(id, ref v, (float)min, (float)max, (float)step, topLeftCorner, size, confirmMethod, notifyOn);
+			bool  result = NativeAPI.ui_hslider_at_16(id, &v, (float)min, (float)max, (float)step, topLeftCorner, size, confirmMethod, notifyOn);
 			value = v;
 			return result;
 		}
@@ -1587,7 +1587,7 @@ namespace StereoKit
 		/// return value.</param>
 		/// <returns>Returns true any time the value changes.</returns>
 		public static bool VSlider(string id, ref float value, float min, float max, float step = 0, float height = 0, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change) 
-			=> NativeAPI.ui_vslider_16(id, ref value, min, max, step, height, confirmMethod, notifyOn);
+			{ fixed (float* v = &value) return NativeAPI.ui_vslider_16(id, v, min, max, step, height, confirmMethod, notifyOn); }
 
 		/// <summary>A vertical slider element! You can stick your finger
 		/// in it, and slide the value up and down.</summary>
@@ -1613,7 +1613,7 @@ namespace StereoKit
 		public static bool VSlider(string id, ref double value, double min, double max, double step = 0, float height = 0, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change)
 		{
 			float v      = (float)value;
-			bool  result = NativeAPI.ui_vslider_16(id, ref v, (float)min, (float)max, (float)step, height, confirmMethod, notifyOn);
+			bool  result = NativeAPI.ui_vslider_16(id, &v, (float)min, (float)max, (float)step, height, confirmMethod, notifyOn);
 			value = v;
 			return result;
 		}
@@ -1643,7 +1643,7 @@ namespace StereoKit
 		/// return value.</param>
 		/// <returns>Returns true any time the value changes.</returns>
 		public static bool VSliderAt(string id, ref float value, float min, float max, float step, Vec3 topLeftCorner, Vec2 size, UIConfirm confirmMethod = UIConfirm.Push, UINotify notifyOn = UINotify.Change)
-			=> NativeAPI.ui_vslider_at_16(id, ref value, min, max, step, topLeftCorner, size, confirmMethod, notifyOn);
+			{ fixed (float* v = &value) return NativeAPI.ui_vslider_at_16(id, v, min, max, step, topLeftCorner, size, confirmMethod, notifyOn); }
 
 		/// <summary>A variant of UI.VSlider that doesn't use the layout
 		/// system, and instead goes exactly where you put it.</summary>
@@ -1673,7 +1673,7 @@ namespace StereoKit
 			// See HSlider(ref double, ...) — the slider's visual mapping is
 			// float-bound, so we demote and roundtrip.
 			float v      = (float)value;
-			bool  result = NativeAPI.ui_vslider_at_16(id, ref v, (float)min, (float)max, (float)step, topLeftCorner, size, confirmMethod, notifyOn);
+			bool  result = NativeAPI.ui_vslider_at_16(id, &v, (float)min, (float)max, (float)step, topLeftCorner, size, confirmMethod, notifyOn);
 			value = v;
 			return result;
 		}
@@ -1702,7 +1702,7 @@ namespace StereoKit
 		/// <returns>Returns true for every frame the user is grabbing the
 		/// handle.</returns>
 		public static bool HandleBegin (string id, ref Pose pose, Bounds handle, bool drawHandle = false, UIMove moveType = UIMove.Exact, UIGesture allowedGestures = UIGesture.Pinch)
-			=> NativeAPI.ui_handle_begin_16(id, ref pose, IntPtr.Zero, handle, drawHandle, moveType, allowedGestures);
+			{ fixed (Pose* p = &pose) return NativeAPI.ui_handle_begin_16(id, p, null, handle, drawHandle, moveType, allowedGestures); }
 
 		/// <summary>This is a variant of `UI.HandleBegin` that additionally
 		/// supports uniform scaling when two or more interactors grab the handle
@@ -1736,7 +1736,7 @@ namespace StereoKit
 		/// <returns>Returns true for every frame the user is grabbing the
 		/// handle.</returns>
 		public static bool HandleBegin (string id, ref Pose pose, Bounds handle, ref float scale, bool drawHandle = false, UIMove moveType = UIMove.Exact, UIGesture allowedGestures = UIGesture.Pinch)
-			=> NativeAPI.ui_handle_begin_16(id, ref pose, ref scale, handle, drawHandle, moveType, allowedGestures);
+			{ fixed (Pose* p = &pose) fixed (float* sc = &scale) return NativeAPI.ui_handle_begin_16(id, p, sc, handle, drawHandle, moveType, allowedGestures); }
 
 		/// <summary>Finishes a handle! Must be called after UI.HandleBegin()
 		/// and all elements have been drawn. Pops the pose transform pushed
@@ -1766,7 +1766,8 @@ namespace StereoKit
 		/// handle.</returns>
 		public static bool Handle(string id, ref Pose pose, Bounds handle, bool drawHandle = false, UIMove moveType = UIMove.Exact, UIGesture allowedGestures = UIGesture.Pinch)
 		{
-			bool result = NativeAPI.ui_handle_begin_16(id, ref pose, IntPtr.Zero, handle, drawHandle, moveType, allowedGestures);
+			bool result;
+			fixed (Pose* p = &pose) result = NativeAPI.ui_handle_begin_16(id, p, null, handle, drawHandle, moveType, allowedGestures);
 			NativeAPI.ui_handle_end();
 			return result;
 		}
@@ -1802,7 +1803,8 @@ namespace StereoKit
 		/// handle.</returns>
 		public static bool Handle(string id, ref Pose pose, Bounds handle, ref float scale, bool drawHandle = false, UIMove moveType = UIMove.Exact, UIGesture allowedGestures = UIGesture.Pinch)
 		{
-			bool result = NativeAPI.ui_handle_begin_16(id, ref pose, ref scale, handle, drawHandle, moveType, allowedGestures);
+			bool result;
+			fixed (Pose* p = &pose) fixed (float* sc = &scale) result = NativeAPI.ui_handle_begin_16(id, p, sc, handle, drawHandle, moveType, allowedGestures);
 			NativeAPI.ui_handle_end();
 			return result;
 		}
@@ -1820,7 +1822,7 @@ namespace StereoKit
 		/// <param name="moveType">Describes how the window will move when 
 		/// dragged around.</param>
 		public static void WindowBegin(string text, UIWin windowType = UIWin.Normal, UIMove moveType = UIMove.FaceUser)
-			=> NativeAPI.ui_window_begin_16(text, IntPtr.Zero, Vec2.Zero, windowType, moveType);
+			=> NativeAPI.ui_window_begin_16(text, null, Vec2.Zero, windowType, moveType);
 
 		/// <summary>Begins a new window! This will push an automatically
 		/// determined pose onto the transform stack, and all UI elements will
@@ -1839,7 +1841,7 @@ namespace StereoKit
 		/// <param name="moveType">Describes how the window will move when 
 		/// dragged around.</param>
 		public static void WindowBegin(string text, Vec2 size, UIWin windowType = UIWin.Normal, UIMove moveType = UIMove.FaceUser)
-			=> NativeAPI.ui_window_begin_16(text, IntPtr.Zero, size, windowType, moveType);
+			=> NativeAPI.ui_window_begin_16(text, null, size, windowType, moveType);
 
 		/// <summary>Begins a new window! This will push a pose onto the 
 		/// transform stack, and all UI elements will be relative to that new 
@@ -1861,7 +1863,7 @@ namespace StereoKit
 		/// <param name="moveType">Describes how the window will move when 
 		/// dragged around.</param>
 		public static void WindowBegin(string text, ref Pose pose, Vec2 size, UIWin windowType = UIWin.Normal, UIMove moveType = UIMove.FaceUser)
-			=> NativeAPI.ui_window_begin_16(text, ref pose, size, windowType, moveType);
+			{ fixed (Pose* p = &pose) NativeAPI.ui_window_begin_16(text, p, size, windowType, moveType); }
 
 		/// <summary>Begins a new window! This will push a pose onto the 
 		/// transform stack, and all UI elements will be relative to that new 
@@ -1881,7 +1883,7 @@ namespace StereoKit
 		/// <param name="moveType">Describes how the window will move when 
 		/// dragged around.</param>
 		public static void WindowBegin(string text, ref Pose pose, UIWin windowType = UIWin.Normal, UIMove moveType = UIMove.FaceUser)
-			=> NativeAPI.ui_window_begin_16(text, ref pose, Vec2.Zero, windowType, moveType);
+			{ fixed (Pose* p = &pose) NativeAPI.ui_window_begin_16(text, p, Vec2.Zero, windowType, moveType); }
 
 		/// <summary>Finishes a window! Must be called after UI.WindowBegin()
 		/// and all elements have been drawn.</summary>
@@ -2269,7 +2271,7 @@ namespace StereoKit
 		/// <param name="focusState">This is the current frame's "focus" state
 		/// for the button.</param>
 		public static void ButtonBehavior(Vec3 windowRelativePos, Vec2 size, string id, out float fingerOffset, out BtnState buttonState, out BtnState focusState)
-			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), 0, 0, UIBtnFlag.None, out fingerOffset, out buttonState, out focusState, out _);
+			{ fixed (float* f = &fingerOffset) fixed (BtnState* b = &buttonState) fixed (BtnState* s = &focusState) NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), 0, 0, UIBtnFlag.None, f, b, s, null); }
 
 		/// <inheritdoc cref="ButtonBehavior(Vec3, Vec2, string, out float, out BtnState, out BtnState)"/>
 		/// <param name="windowRelativePos">The top left corner of the pressable
@@ -2294,7 +2296,7 @@ namespace StereoKit
 		/// button. If nothing is interacting, this will be `Interactor.None`.
 		/// </param>
 		public static void ButtonBehavior(Vec3 windowRelativePos, Vec2 size, string id, out float fingerOffset, out BtnState buttonState, out BtnState focusState, out Interactor interactor)
-			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), 0, 0, UIBtnFlag.None, out fingerOffset, out buttonState, out focusState, out interactor);
+			{ fixed (float* f = &fingerOffset) fixed (BtnState* b = &buttonState) fixed (BtnState* s = &focusState) fixed (Interactor* i = &interactor) NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), 0, 0, UIBtnFlag.None, f, b, s, i); }
 
 		/// <summary>This is the core functionality of StereoKit's buttons,
 		/// without any of the rendering parts! If you're trying to create your
@@ -2331,7 +2333,7 @@ namespace StereoKit
 		/// button. If nothing is interacting, this will be `Interactor.None`.
 		/// </param>
 		public static void ButtonBehavior(Vec3 windowRelativePos, Vec2 size, string id, float buttonDepth, float buttonActivationDepth, out float fingerOffset, out BtnState buttonState, out BtnState focusState, out Interactor interactor)
-			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), buttonDepth, buttonActivationDepth, UIBtnFlag.None, out fingerOffset, out buttonState, out focusState, out interactor);
+			{ fixed (float* f = &fingerOffset) fixed (BtnState* b = &buttonState) fixed (BtnState* s = &focusState) fixed (Interactor* i = &interactor) NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), buttonDepth, buttonActivationDepth, UIBtnFlag.None, f, b, s, i); }
 
 		/// <inheritdoc cref="ButtonBehavior(Vec3, Vec2, string, float, float, out float, out BtnState, out BtnState, out Interactor)"/>
 		/// <param name="windowRelativePos">The top left corner of the pressable
@@ -2364,7 +2366,7 @@ namespace StereoKit
 		/// button. If nothing is interacting, this will be
 		/// `Interactor.None`.</param>
 		public static void ButtonBehavior(Vec3 windowRelativePos, Vec2 size, string id, float buttonDepth, float buttonActivationDepth, UIBtnFlag flags, out float fingerOffset, out BtnState buttonState, out BtnState focusState, out Interactor interactor)
-			=> NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), buttonDepth, buttonActivationDepth, flags, out fingerOffset, out buttonState, out focusState, out interactor);
+			{ fixed (float* f = &fingerOffset) fixed (BtnState* b = &buttonState) fixed (BtnState* s = &focusState) fixed (Interactor* i = &interactor) NativeAPI.ui_button_behavior(windowRelativePos, size, NativeAPI.ui_stack_hash_16(id), buttonDepth, buttonActivationDepth, flags, f, b, s, i); }
 
 		/// <summary>This is the core functionality of StereoKit's slider
 		/// elements, without any of the rendering parts! If you're trying to
@@ -2397,7 +2399,7 @@ namespace StereoKit
 		/// can use this for visualizing the slider behavior, or reacting to
 		/// its events.</param>
 		public static void SliderBehavior(Vec3 windowRelativePos, Vec2 size, IdHash id, ref Vec2 value, Vec2 min, Vec2 max, Vec2 buttonSizeVisual, Vec2 buttonSizeInteract, UIConfirm confirmMethod, out UISliderData data)
-			=> NativeAPI.ui_slider_behavior(windowRelativePos, size, id, ref value, min, max, buttonSizeVisual, buttonSizeInteract, confirmMethod, out data);
+			{ fixed (Vec2* v = &value) fixed (UISliderData* d = &data) NativeAPI.ui_slider_behavior(windowRelativePos, size, id, v, min, max, buttonSizeVisual, buttonSizeInteract, confirmMethod, d); }
 
 		/// <summary>This will play the 'on' sound associated with the given
 		/// UIVisual at the local position. It will also play the 'off' sound

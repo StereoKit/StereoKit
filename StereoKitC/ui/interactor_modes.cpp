@@ -388,7 +388,7 @@ void interact_mode_mouse_step(interact_mode_mouse_t *ref_mouse) {
 
 	const mouse_t* m = input_mouse();
 	ray_t ray;
-	bool  tracked = ray_from_mouse(m->pos, ray);
+	bool  tracked = ray_from_mouse(m->pos, &ray);
 
 	vec3 end = ray.pos + ray.dir * 100;
 	interactor_update(ref_mouse->interactor,

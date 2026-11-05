@@ -9,10 +9,14 @@ namespace StereoKitAPIGen;
 public static class BindCSharp {
 	static NameOverrides _overrides = new();
 	static HashSet<string> _opaqueTypes = new();
+	static Dictionary<string, SKModule> _structs = new();
 
 	public static void Bind(SKHeaderData data, string outputFolder, NameOverrides overrides) {
 		_overrides   = overrides;
 		_opaqueTypes = data.OpaqueTypes;
+		_structs     = data.Modules
+			.Where (m => m.Type == SKModuleType.Struct || m.Type == SKModuleType.Union)
+			.ToDictionary(m => m.Name);
 
 		// Generate enums
 		var enumText = new StringBuilder();
@@ -61,7 +65,7 @@ public static class BindCSharp {
 		}
 		if (delegates.Count > 0) fnFileText.AppendLine();
 
-		fnFileText.AppendLine("\tinternal static partial class NativeAPI");
+		fnFileText.AppendLine("\tinternal static unsafe partial class NativeAPI");
 		fnFileText.AppendLine("\t{");
 		fnFileText.AppendLine("\t\tconst string            dll  = \"StereoKitC\";");
 		fnFileText.AppendLine("\t\tconst CharSet           cSet = CharSet.Ansi;");
@@ -358,7 +362,7 @@ public static class BindCSharp {
 		SKStringType textType = SKStringType.None;
 
 		foreach (var p in fn.Parameters) {
-			var (typeStr, paramTextType) = BuildParameter(p, delegates);
+			var (typeStr, paramTextType) = BuildParameter(p, delegates, asPointer: true);
 			if (paramTextType != SKStringType.None) textType = paramTextType;
 
 			// Escape reserved C# keywords
@@ -380,7 +384,8 @@ public static class BindCSharp {
 		sb.AppendLine($"{indent}[DllImport(dll{charSet}, CallingConvention = call)] public static extern {returnTypeStr,-12} {fn.Name}({paramsStr});");
 	}
 
-	static (string typeStr, SKStringType textType) BuildParameter(SKParameter p, Dictionary<string, string> delegates) {
+	// asPointer: P/Invoke with in/ref/out costs a marshalling stub per call, while a raw pointer can be inlined.
+	static (string typeStr, SKStringType textType) BuildParameter(SKParameter p, Dictionary<string, string> delegates, bool asPointer = false) {
 		var type = p.Type;
 		var textType = p.StringType;
 		var passType = p.PassType;
@@ -405,6 +410,9 @@ public static class BindCSharp {
 
 		string typeName = MapType(type, p.Name, delegates, isReturn: false);
 
+		// String and array outputs hand back a pointer the wrapper decodes.
+		string OutIntPtr() => asPointer ? "IntPtr*" : passType == SKPassType.Ref ? "ref IntPtr" : "out IntPtr";
+
 		// Handle char* and char** strings (UTF-8)
 		// char* (single pointer) -> string with LPUTF8Str marshalling
 		// char** (double pointer) -> string[] (array of strings) for input, out IntPtr for output
@@ -412,17 +420,15 @@ public static class BindCSharp {
 			// Double pointer char** - usually array of strings
 			if (type.PointerLevel >= 2) {
 				if (passType == SKPassType.Out) {
-					return ("out IntPtr", textType);
+					return (OutIntPtr(), textType);
 				}
 				// const char** is typically an array of strings (input)
 				// Even without arr_ prefix, treat as string array for const char**
 				return ("[In] string[]", textType);
 			}
-			// Single pointer char*
-			if (passType == SKPassType.Out) {
-				return ("out IntPtr", textType);
-			} else if (passType == SKPassType.Ref) {
-				return ("ref IntPtr", textType);
+			// Single pointer char*, written in place, so a raw UTF-8 buffer
+			if (passType == SKPassType.Out || passType == SKPassType.Ref) {
+				return (asPointer ? "byte*" : OutIntPtr(), textType);
 			}
 			return ("[MarshalAs(UnmanagedType.LPUTF8Str)] string", textType);
 		}
@@ -437,22 +443,10 @@ public static class BindCSharp {
 				return ("[MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder", SKStringType.UTF16);
 			}
 			// Single pointer const char16_t* - input string
-			if (passType == SKPassType.Out) {
-				return ("out IntPtr", SKStringType.UTF16);
-			} else if (passType == SKPassType.Ref) {
-				return ("ref IntPtr", SKStringType.UTF16);
+			if (passType == SKPassType.Out || passType == SKPassType.Ref) {
+				return (OutIntPtr(), SKStringType.UTF16);
 			}
 			return ("[MarshalAs(UnmanagedType.LPWStr)] string", SKStringType.UTF16);
-		}
-
-		// Handle sk_ref_arr - double pointer returning array pointer → out IntPtr
-		if (p.IsRefArr) {
-			string keyword = passType switch {
-				SKPassType.Out => "out ",
-				SKPassType.Ref => "ref ",
-				_              => "",
-			};
-			return ($"{keyword}IntPtr", textType);
 		}
 
 		// Handle arrays
@@ -464,12 +458,8 @@ public static class BindCSharp {
 			// A double pointer can't be a caller-allocated element array, the
 			// function is handing back a pointer to its own array → IntPtr
 			if (type.PointerLevel >= 2) {
-				string keyword = passType switch {
-					SKPassType.Out => "out ",
-					SKPassType.Ref => "ref ",
-					_              => "",
-				};
-				return ($"{keyword}IntPtr", textType);
+				bool byRef = passType == SKPassType.Out || passType == SKPassType.Ref;
+				return (byRef ? OutIntPtr() : "IntPtr", textType);
 			}
 			// Variable length array - use [In] or [Out] attribute
 			string attr = passType switch {
@@ -488,11 +478,11 @@ public static class BindCSharp {
 			return (typeName, textType);
 		}
 
-		// Optional pointer parameters (opt_ prefix) need to be IntPtr because
-		// C# ref/out can't be null and we need to pass IntPtr.Zero for null.
-		// This includes opt_ref_, opt_out_, and opt_ const pointers (like opt_box_transform).
-		// The wrapper or NativeAPI.ArrayOverloads.cs provides typed overloads for non-null cases.
+		// Optional pointers (opt_ prefix) can be null, which C# ref/out can't
+		// express, so they're a typed pointer when the layout allows, else IntPtr.
 		if (type.IsOptional && type.PointerLevel > 0) {
+			if (asPointer && type.PointerLevel == 1 && HasNativeLayout(type.Name))
+				return ($"{typeName}*", textType);
 			return ("IntPtr", textType);
 		}
 
@@ -504,7 +494,22 @@ public static class BindCSharp {
 			_              => type.IsConst && type.PointerLevel > 0 ? "in " : "",
 		};
 
+		if (asPointer && prefix != "" && HasNativeLayout(type.Name))
+			return ($"{typeName}*", textType);
 		return ($"{prefix}{typeName}", textType);
+	}
+
+	// Generated structs marshal bool, char, fixed array and callback fields, so their C# layout differs from C.
+	static bool HasNativeLayout(string cTypeName) {
+		if (!_structs.TryGetValue(cTypeName, out SKModule? module)) return true;
+		bool handWritten = _overrides.ShouldSkipImpl(module.Name); // These may lay out fixed arrays as plain fields.
+		foreach (var f in module.Fields) {
+			var t = f.Type;
+			if (t.Name == "bool32_t" || t.Name == "char" || t.Name == "char16_t") return false;
+			if (t.FunctionPtr != null || (!handWritten && t.ArraySize1 > 0))       return false;
+			if (t.PointerLevel == 0 && !HasNativeLayout(t.Name))                   return false;
+		}
+		return true;
 	}
 
 	static string BuildDelegate(SKFunction fn, string varName, Dictionary<string, string> delegates) {

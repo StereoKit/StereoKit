@@ -15,7 +15,7 @@ namespace StereoKit
 	/// `OnLoaded` to find out how it went. A failed load reads as
 	/// `AssetState.Error`, `ErrorNotFound`, or `ErrorUnsupported`, and draws
 	/// with StereoKit's error texture.</summary>
-	public class Tex : IAsset
+	public unsafe class Tex : IAsset
 	{
 		#region Fields and Properties
 
@@ -161,7 +161,7 @@ namespace StereoKit
 		/// the content, not before.</summary>
 		public SphericalHarmonics CubemapLighting {
 			get => NativeAPI.tex_get_cubemap_lighting(_inst);
-			set => NativeAPI.tex_set_cubemap_lighting(_inst, value); }
+			set => NativeAPI.tex_set_cubemap_lighting(_inst, &value); }
 
 		/// <summary>This allows you to attach or retreive a z/depth buffer
 		/// from a rendertarget texture. This texture _must_ be a rendertarget
@@ -1434,7 +1434,8 @@ namespace StereoKit
 		/// <returns>A procedurally generated cubemap texture!</returns>
 		public static Tex GenCubemap(in SphericalHarmonics lighting, int resolution = 16, float lightSpotSizePct = 0, float lightSpotIntensity = 6)
 		{
-			IntPtr tex = NativeAPI.tex_gen_cubemap_sh(lighting, resolution, lightSpotSizePct, lightSpotIntensity);
+			IntPtr tex;
+			fixed (SphericalHarmonics* l = &lighting) tex = NativeAPI.tex_gen_cubemap_sh(l, resolution, lightSpotSizePct, lightSpotIntensity);
 			return tex == IntPtr.Zero ? null : new Tex(tex);
 		}
 

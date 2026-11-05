@@ -557,11 +557,11 @@ bool32_t model_ray_intersect_bvh(model_t model, ray_t model_space_ray, cull_ cul
 ///////////////////////////////////////////
 
 // Same as model_ray_intersect_bvh, but returns mesh, mesh transform and start index if intersection found
-bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, mesh_t *out_opt_mesh, matrix *out_opt_matrix, uint32_t* out_opt_start_inds) {
+bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, mesh_t *opt_out_mesh, matrix *opt_out_matrix, uint32_t* opt_out_start_inds) {
 	*out_pt = {};
-	if (out_opt_mesh      ) *out_opt_mesh       = nullptr;
-	if (out_opt_matrix    ) *out_opt_matrix     = {};
-	if (out_opt_start_inds) *out_opt_start_inds = 0;
+	if (opt_out_mesh      ) *opt_out_mesh       = nullptr;
+	if (opt_out_matrix    ) *opt_out_matrix     = {};
+	if (opt_out_start_inds) *opt_out_start_inds = 0;
 	if (model->header.state < asset_state_loaded && model->header.state > asset_state_none)
 		return false;
 
@@ -583,9 +583,9 @@ bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, 
 			float d = vec3_distance_sq(local_ray.pos, at.pos);
 			if (closest > d) {
 				closest = d;
-				if (out_opt_mesh      ) *out_opt_mesh       = model->visuals[n->visual].mesh;
-				if (out_opt_start_inds) *out_opt_start_inds = local_start_inds;
-				if (out_opt_matrix    ) *out_opt_matrix     = n->transform_model;
+				if (opt_out_mesh      ) *opt_out_mesh       = model->visuals[n->visual].mesh;
+				if (opt_out_start_inds) *opt_out_start_inds = local_start_inds;
+				if (opt_out_matrix    ) *opt_out_matrix     = n->transform_model;
 				*out_pt = matrix_transform_ray(n->transform_model, at);
 			}
 		}

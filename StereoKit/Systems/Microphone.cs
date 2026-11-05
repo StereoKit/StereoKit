@@ -7,7 +7,7 @@ namespace StereoKit
 	/// stores it in a Sound stream. Start and Stop recording, and check the
 	/// Sound property for the results! Remember to ensure your application
 	/// has microphone permissions enabled!</summary>
-	public static class Microphone
+	public unsafe static class Microphone
 	{
 		private static Sound micSound;
 
@@ -77,7 +77,7 @@ namespace StereoKit
 		/// a deviceName that doesn't match any current device falls back to the
 		/// default device, rather than failing.</returns>
 		public static bool Start(string deviceName = null, SoundSampleRate sampleRate = SoundSampleRate.Default)
-			=> NativeAPI.mic_start(deviceName, sampleRate, IntPtr.Zero);
+			=> NativeAPI.mic_start(deviceName, sampleRate, null);
 
 		/// <inheritdoc cref="Start(string, SoundSampleRate)"/>
 		/// <param name="stream">The stream the Microphone records into, at
@@ -87,7 +87,8 @@ namespace StereoKit
 		/// </param>
 		public static bool Start(string deviceName, SoundSampleRate sampleRate, out Sound stream)
 		{
-			bool result = NativeAPI.mic_start_stream(deviceName, sampleRate, out IntPtr inst);
+			IntPtr inst;
+			bool   result = NativeAPI.mic_start(deviceName, sampleRate, &inst);
 			stream = inst == IntPtr.Zero ? null : new Sound(inst);
 			return result;
 		}

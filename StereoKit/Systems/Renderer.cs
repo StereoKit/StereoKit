@@ -7,7 +7,7 @@ namespace StereoKit
 	/// This static class includes a variety of different drawing methods, from rendering 
 	/// Models and Meshes, to setting rendering options and drawing to offscreen surfaces!
 	/// Even better, it's entirely a static class, so you can call it from anywhere :)</summary>
-	public static class Renderer
+	public unsafe static class Renderer
 	{
 		/// <summary>A queue is used to prevent premature garbage collection
 		/// of the user-defined callbacks.</summary>
@@ -218,7 +218,7 @@ namespace StereoKit
 		public static Matrix CameraRoot
 		{
 			get => NativeAPI.render_get_cam_root();
-			set => NativeAPI.render_set_cam_root(value);
+			set => NativeAPI.render_set_cam_root(&value);
 		}
 
 		/// <summary>For flatscreen applications only! This allows you to
@@ -262,7 +262,7 @@ namespace StereoKit
 		/// <param name="transform">A Matrix that will transform the mesh
 		/// from Model Space into the current Hierarchy Space.</param>
 		public static void Add(Mesh mesh, Material material, Matrix transform)
-			=> NativeAPI.render_add_mesh(mesh._inst, material._inst, transform, Color.White, RenderLayer.Layer0);
+			=> NativeAPI.render_add_mesh(mesh._inst, material._inst, &transform, Color.White, RenderLayer.Layer0);
 		/// <summary>Adds a mesh to the render queue for this frame! If the
 		/// Hierarchy has a transform on it, that transform is combined with
 		/// the Matrix provided here.</summary>
@@ -283,7 +283,7 @@ namespace StereoKit
 		/// a mesh over the user's head from a 3rd person perspective, but
 		/// filtering it out from the 1st person perspective.</param>
 		public static void Add(Mesh mesh, Material material, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
-			=> NativeAPI.render_add_mesh(mesh._inst, material._inst, transform, colorLinear, layer);
+			=> NativeAPI.render_add_mesh(mesh._inst, material._inst, &transform, colorLinear, layer);
 
 		/// <summary>Adds a Model to the render queue for this frame! If the
 		/// Hierarchy has a transform on it, that transform is combined with
@@ -292,7 +292,7 @@ namespace StereoKit
 		/// <param name="transform">A Matrix that will transform the Model
 		/// from Model Space into the current Hierarchy Space.</param>
 		public static void Add(Model model, Matrix transform)
-			=> NativeAPI.render_add_model(model._inst, transform, Color.White, RenderLayer.Layer0);
+			=> NativeAPI.render_add_model(model._inst, &transform, Color.White, RenderLayer.Layer0);
 		/// <summary>Adds a Model to the render queue for this frame! If the
 		/// Hierarchy has a transform on it, that transform is combined with
 		/// the Matrix provided here.</summary>
@@ -312,7 +312,7 @@ namespace StereoKit
 		/// a mesh over the user's head from a 3rd person perspective, but
 		/// filtering it out from the 1st person perspective.</param>
 		public static void Add(Model model, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
-			=> NativeAPI.render_add_model(model._inst, transform, colorLinear, layer);
+			=> NativeAPI.render_add_model(model._inst, &transform, colorLinear, layer);
 
 		/// <summary>Set the near and far clipping planes of the camera!
 		/// These are important to z-buffer quality, especially when using
@@ -347,7 +347,7 @@ namespace StereoKit
 		/// GPU discard pixel? This is not true distance, but rather Z-axis
 		/// distance from zero in View Space coordinates!</param>
 		public static void GetClip(out float nearPlane, out float farPlane)
-			=> NativeAPI.render_get_clip(out nearPlane, out farPlane);
+			{ fixed (float* n = &nearPlane) fixed (float* f = &farPlane) NativeAPI.render_get_clip(n, f); }
 
 		/// <summary>Only works for 2D windowed modes! This updates the
 		/// camera's projection matrix with a new vertical field of view.
@@ -670,7 +670,7 @@ namespace StereoKit
 		public static void RenderTo(Tex toRendertarget, int toTargetIndex, Matrix camera, Matrix projection, RenderSettings settings)
 		{
 			RenderSettingsNative native = settings.ToNative(out var pin);
-			NativeAPI.render_to(toRendertarget._inst, toTargetIndex, in camera, in projection, 1, in native);
+			NativeAPI.render_to(toRendertarget._inst, toTargetIndex, &camera, &projection, 1, &native);
 			if (pin.IsAllocated) pin.Free();
 		}
 

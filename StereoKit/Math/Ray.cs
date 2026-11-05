@@ -8,7 +8,7 @@ namespace StereoKit
 	/// This is a great tool for intersection testing with geometrical 
 	/// shapes.</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public struct Ray
+	public unsafe struct Ray
 	{
 		/// <summary>The position or origin point of the Ray.</summary>
 		public Vec3 position;
@@ -42,7 +42,7 @@ namespace StereoKit
 		/// the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Plane plane, out Vec3 at)
-			=> NativeAPI.plane_ray_intersect(plane, this, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.plane_ray_intersect(plane, this, p); }
 
 		/// <summary>Checks the intersection of this ray with a sphere! Only
 		/// hits in front of the ray's origin count.</summary>
@@ -57,7 +57,7 @@ namespace StereoKit
 		/// to the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Sphere sphere, out Vec3 at)
-			=> NativeAPI.sphere_ray_intersect(sphere, this, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.sphere_ray_intersect(sphere, this, p); }
 
 		/// <summary>Checks the intersection of this ray with a bounding box!
 		/// </summary>
@@ -72,7 +72,7 @@ namespace StereoKit
 		/// to the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Bounds bounds, out Vec3 at)
-			=> NativeAPI.bounds_ray_intersect(bounds, this, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.bounds_ray_intersect(bounds, this, p); }
 
 		/// <summary>Checks the intersection point of this ray and a Mesh 
 		/// with collision data stored on the CPU. A mesh without collision
@@ -91,7 +91,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurs, false otherwise!
 		/// </returns>
 		public bool Intersect(Mesh mesh, out Ray modelSpaceAt)
-			=> NativeAPI.mesh_ray_intersect(mesh._inst, this, Cull.Back, out modelSpaceAt, IntPtr.Zero);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.mesh_ray_intersect(mesh._inst, this, Cull.Back, p, null); }
 
 		/// <inheritdoc cref="Intersect(Mesh, out Ray)"/>
 		/// <param name="mesh">A mesh containing collision data on the CPU.
@@ -107,7 +107,7 @@ namespace StereoKit
 		/// that are facing away from the ray, or don't skip anything? A good
 		/// default would be Cull.Back.</param>
 		public bool Intersect(Mesh mesh, Cull cullFaces, out Ray modelSpaceAt)
-			=> NativeAPI.mesh_ray_intersect(mesh._inst, this, cullFaces, out modelSpaceAt, IntPtr.Zero);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.mesh_ray_intersect(mesh._inst, this, cullFaces, p, null); }
 
 		/// <summary>Checks the intersection point of this ray and a Mesh
 		/// with collision data stored on the CPU. A mesh without collision
@@ -134,7 +134,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurs, false otherwise!
 		/// </returns>
 		public bool Intersect(Mesh mesh, Cull cullFaces, out Ray modelSpaceAt, out uint outStartInds)
-			=> NativeAPI.mesh_ray_intersect_bvh(mesh._inst, this, cullFaces, out modelSpaceAt, out outStartInds);
+			{ fixed (Ray* p = &modelSpaceAt) fixed (uint* i = &outStartInds) return NativeAPI.mesh_ray_intersect_bvh(mesh._inst, this, cullFaces, p, i); }
 
 
 		/// <summary>Checks the intersection point of this ray and a Mesh
@@ -152,7 +152,8 @@ namespace StereoKit
 		/// </returns>
 		public bool Intersect(Mesh mesh, out Vec3 modelSpaceAt)
 		{
-			bool result = NativeAPI.mesh_ray_intersect(mesh._inst, this, Cull.Back, out Ray intersection, IntPtr.Zero);
+			Ray  intersection;
+			bool result = NativeAPI.mesh_ray_intersect(mesh._inst, this, Cull.Back, &intersection, null);
 			modelSpaceAt = intersection.position;
 			return result;
 		}
@@ -173,7 +174,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurs, false otherwise!
 		/// </returns>
 		public bool Intersect(Model model, out Ray modelSpaceAt)
-			=> NativeAPI.model_ray_intersect(model._inst, this, Cull.Back, out modelSpaceAt);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.model_ray_intersect(model._inst, this, Cull.Back, p); }
 
 		/// <inheritdoc cref="Intersect(Model, out Ray)"/>
 		/// <param name="model">Any Model that may or may not contain Solid
@@ -189,7 +190,7 @@ namespace StereoKit
 		/// that are facing away from the ray, or don't skip anything? A good
 		/// default would be Cull.Back.</param>
 		public bool Intersect(Model model, Cull cullFaces, out Ray modelSpaceAt)
-			=> NativeAPI.model_ray_intersect(model._inst, this, cullFaces, out modelSpaceAt);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.model_ray_intersect(model._inst, this, cullFaces, p); }
 
 		/// <summary>Calculates the point on the Ray that's closest to the
 		/// given point! This will be clamped if the point is behind the ray's

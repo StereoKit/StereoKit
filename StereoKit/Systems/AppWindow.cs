@@ -7,7 +7,7 @@ namespace StereoKit
 	/// available in XR or Offscreen modes, so if you're working with this
 	/// class, be prepared to gate against `AppWindow.Main` being null!
 	/// </summary>
-	public class AppWindow
+	public unsafe class AppWindow
 	{
 		internal IntPtr _inst;
 		AppWindow(IntPtr inst) => _inst = inst;
@@ -33,7 +33,8 @@ namespace StereoKit
 		/// pixels. This is the size the swapchain renders at, and it changes
 		/// whenever the window is resized.</summary>
 		public int Width { get {
-			NativeAPI.window_get_size(_inst, out int width, out int height);
+			int width, height;
+			NativeAPI.window_get_size(_inst, &width, &height);
 			return width;
 		} }
 
@@ -41,7 +42,8 @@ namespace StereoKit
 		/// pixels. This is the size the swapchain renders at, and it changes
 		/// whenever the window is resized.</summary>
 		public int Height { get {
-			NativeAPI.window_get_size(_inst, out int width, out int height);
+			int width, height;
+			NativeAPI.window_get_size(_inst, &width, &height);
 			return height;
 		} }
 

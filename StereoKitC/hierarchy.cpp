@@ -61,7 +61,7 @@ void hierarchy_push(const matrix &transform, hierarchy_parent_ parent_behavior) 
 
 	int32_t size = local->stack.count;
 	if (size > 1 && parent_behavior == hierarchy_parent_inherit)
-		matrix_mul(local->stack[size - 1].transform, local->stack[size - 2].transform, local->stack[size - 1].transform);
+		matrix_mul(local->stack[size - 1].transform, local->stack[size - 2].transform, &local->stack[size - 1].transform);
 }
 
 ///////////////////////////////////////////
@@ -72,7 +72,7 @@ void hierarchy_push_pose(pose_t transform, hierarchy_parent_ parent_behavior) {
 
 	int32_t size = local->stack.count;
 	if (size > 1 && parent_behavior == hierarchy_parent_inherit)
-		matrix_mul(local->stack[size - 1].transform, local->stack[size - 2].transform, local->stack[size - 1].transform);
+		matrix_mul(local->stack[size - 1].transform, local->stack[size - 2].transform, &local->stack[size - 1].transform);
 }
 
 ///////////////////////////////////////////
@@ -114,7 +114,7 @@ const matrix *hierarchy_to_local() {
 	if (local->enabled) {
 		hierarchy_item_t &item = local->stack.last();
 		if (!item.has_inverse) {
-			matrix_inverse(item.transform, item.transform_inv);
+			matrix_inverse(item.transform, &item.transform_inv);
 			item.has_inverse = true;
 		}
 		return &item.transform_inv;
@@ -125,19 +125,19 @@ const matrix *hierarchy_to_local() {
 
 ///////////////////////////////////////////
 
-vec3 hierarchy_to_local_point(const vec3 &world_pt) {
+vec3 hierarchy_to_local_point(vec3 world_pt) {
 	return matrix_transform_pt(*hierarchy_to_local(), world_pt);
 }
 
 ///////////////////////////////////////////
 
-vec3 hierarchy_to_local_direction(const vec3 &world_dir) {
+vec3 hierarchy_to_local_direction(vec3 world_dir) {
 	return matrix_transform_dir(*hierarchy_to_local(), world_dir);
 }
 
 ///////////////////////////////////////////
 
-quat hierarchy_to_local_rotation(const quat &world_orientation) {
+quat hierarchy_to_local_rotation(quat world_orientation) {
 	return matrix_transform_quat(*hierarchy_to_local(), world_orientation);
 }
 
@@ -155,19 +155,19 @@ ray_t hierarchy_to_local_ray(ray_t world_ray) {
 
 ///////////////////////////////////////////
 
-vec3 hierarchy_to_world_point(const vec3 &local_pt) {
+vec3 hierarchy_to_world_point(vec3 local_pt) {
 	return matrix_transform_pt(*hierarchy_to_world(), local_pt);
 }
 
 ///////////////////////////////////////////
 
-vec3 hierarchy_to_world_direction(const vec3 &local_dir) {
+vec3 hierarchy_to_world_direction(vec3 local_dir) {
 	return matrix_transform_dir(*hierarchy_to_world(), local_dir);
 }
 
 ///////////////////////////////////////////
 
-quat hierarchy_to_world_rotation(const quat &local_orientation) {
+quat hierarchy_to_world_rotation(quat local_orientation) {
 	return matrix_transform_quat(*hierarchy_to_world(), local_orientation);
 }
 

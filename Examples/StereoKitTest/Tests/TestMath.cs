@@ -30,6 +30,40 @@ class TestMath : ITest
 		return true;
 	}
 
+	bool TestMatrixRotation()
+	{
+		Vec3   translate = new Vec3(1, 2, 3);
+		Quat   rotate    = Quat.FromAngles(30, 60, 10);
+		Matrix mat       = Matrix.TRS(translate, rotate, new Vec3(1, 2, 3));
+		Vec3   expected  = rotate * Vec3.Forward;
+
+		// Compared by effect, since q and -q are the same rotation.
+		if (Vec3.Distance(mat.Rotation         * Vec3.Forward, expected) > tolerance) return false;
+		if (Vec3.Distance(mat.Pose.orientation * Vec3.Forward, expected) > tolerance) return false;
+		if (Vec3.Distance(mat.Pose.position, translate) > tolerance) return false;
+
+		// A skewed matrix can't decompose, and should fall back to identity.
+		Matrix skew = Matrix.Identity;
+		skew.m.M12 = 0.8f;
+		Quat skewRot = skew.Rotation;
+		if (skewRot.x != 0 || skewRot.y != 0 || skewRot.z != 0 || skewRot.w != 1) return false;
+		return true;
+	}
+
+	bool TestQuatDelta()
+	{
+		Quat from  = Quat.FromAngles(10, 20, 30);
+		Quat to    = Quat.FromAngles(-40, 90, 5);
+		Quat delta = Quat.Delta(from, to);
+
+		if (Vec3.Distance((delta * from) * Vec3.Up, to * Vec3.Up) > tolerance) return false;
+		Quat minus = from - to;
+		if (minus.x != delta.x || minus.y != delta.y || minus.z != delta.z || minus.w != delta.w) return false;
+
+		Quat zero = Quat.Delta(default, to);
+		return zero.x == 0 && zero.y == 0 && zero.z == 0 && zero.w == 0;
+	}
+
 	bool TestMatrixTransform()
 	{
 		Vec3 translate = new Vec3(10, 0, 0);
@@ -233,6 +267,8 @@ class TestMath : ITest
 	public void Initialize()
 	{
 		Tests.Test(TestMatrixDecompose);
+		Tests.Test(TestMatrixRotation);
+		Tests.Test(TestQuatDelta);
 		Tests.Test(TestMatrixTransform);
 		Tests.Test(TestMatrixOrder);
 		Tests.Test(TestAngleDist);

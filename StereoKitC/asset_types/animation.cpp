@@ -189,9 +189,9 @@ void _anim_inst_check_ready(model_t model) {
 		inst->node_transforms = sk_malloc_t(anim_transform_t, model->nodes.count);
 		for (int32_t i = 0; i < model->nodes.count; i++) {
 			matrix_decompose(model->nodes[i].transform_local,
-				inst->node_transforms[i].translation,
-				inst->node_transforms[i].scale,
-				inst->node_transforms[i].rotation);
+				&inst->node_transforms[i].translation,
+				&inst->node_transforms[i].scale,
+				&inst->node_transforms[i].rotation);
 		}
 	}
 	if (inst->skinned_meshes == nullptr) {

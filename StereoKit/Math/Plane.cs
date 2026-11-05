@@ -8,7 +8,7 @@ namespace StereoKit
 	///
 	/// This plane is stored using the ax + by + cz + d = 0 formula, where 
 	/// the normal is a,b,c, and the d is, well, d. </summary>
-	public struct Plane
+	public unsafe struct Plane
 	{
 		/// <summary>The internal, wrapped System.Numerics type. This can be
 		/// nice to have around so you can pass its fields as 'ref', which
@@ -81,7 +81,7 @@ namespace StereoKit
 		/// the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Ray ray, out Vec3 at)
-			=> NativeAPI.plane_ray_intersect(this, ray, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.plane_ray_intersect(this, ray, p); }
 
 		/// <summary>Checks the intersection of a line segment with this
 		/// plane! This only hits if the plane is between the start and end
@@ -99,7 +99,7 @@ namespace StereoKit
 		/// the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Vec3 lineStart, Vec3 lineEnd, out Vec3 at)
-			=> NativeAPI.plane_line_intersect(this, lineStart, lineEnd, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.plane_line_intersect(this, lineStart, lineEnd, p); }
 
 		/// <summary>Finds the closest point on this plane to the given 
 		/// point! This assumes the plane's normal is unit length, and

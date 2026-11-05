@@ -330,7 +330,7 @@ namespace StereoKit
 
 	/// <summary>Input from the system come from this class! Hands, eyes,
 	/// heads, mice and pointers!</summary>
-	public static class Input
+	public unsafe static class Input
 	{
 		static Hand[]       hands       = new Hand[2] { new Hand(), new Hand() };
 		static Controller[] controllers = new Controller[2] { new Controller(), new Controller() };
@@ -676,7 +676,7 @@ namespace StereoKit
 		/// cancels any current playback and starts the new buffer
 		/// immediately.</param>
 		public static void HapticWaveform(InputHaptic output, float[] samples, float sampleRateHz, bool append = false)
-			=> NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, out _);
+			=> NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, null);
 
 		/// <summary>Plays a PCM waveform and reports how many samples the
 		/// runtime had drained from the previously-submitted chunk by the time
@@ -696,7 +696,7 @@ namespace StereoKit
 		/// single HapticWaveform call may span multiple internal chunks.
 		/// </param>
 		public static void HapticWaveform(InputHaptic output, float[] samples, float sampleRateHz, bool append, out int prevSamplesConsumed)
-			=> NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, out prevSamplesConsumed);
+			{ fixed (int* p = &prevSamplesConsumed) NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, p); }
 
 		/// <summary>Plays an amplitude envelope on the given output. Each
 		/// element is an unsigned amplitude in [0, 1] sampled at

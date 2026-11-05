@@ -33,7 +33,7 @@ namespace StereoKit
 	/// Offscreen app modes, `Spatial.Capabilities` is None, no entities ever
 	/// appear, `CreateAnchor` returns an invalid entity with a logged
 	/// warning, and `FindAnchor` finds nothing.</summary>
-	public readonly struct SpatialEntity : IEquatable<SpatialEntity>
+	public unsafe readonly struct SpatialEntity : IEquatable<SpatialEntity>
 	{
 		internal readonly ulong _id;
 
@@ -111,7 +111,7 @@ namespace StereoKit
 		/// the center pose's X and Y axes.</param>
 		/// <returns>False if this entity has no bounds2d component.</returns>
 		public bool TryGetBounds2D(out Pose center, out Vec2 size)
-			=> NativeAPI.spatial_entity_get_bounds2d(_id, out center, out size);
+			{ fixed (Pose* c = &center) fixed (Vec2* s = &size) return NativeAPI.spatial_entity_get_bounds2d(_id, c, s); }
 
 		/// <summary>The oriented 3D bounding volume of this entity. When
 		/// the entity has a front, like a screen or table top, the center
@@ -123,7 +123,7 @@ namespace StereoKit
 		/// center pose's axes.</param>
 		/// <returns>False if this entity has no bounds3d component.</returns>
 		public bool TryGetBounds3D(out Pose center, out Vec3 size)
-			=> NativeAPI.spatial_entity_get_bounds3d(_id, out center, out size);
+			{ fixed (Pose* c = &center) fixed (Vec3* s = &size) return NativeAPI.spatial_entity_get_bounds3d(_id, c, s); }
 
 		/// <summary>The general orientation of a detected plane, like
 		/// horizontal or vertical. Plane tracking always provides this, so
@@ -134,7 +134,7 @@ namespace StereoKit
 		/// <returns>False if this entity has no plane alignment component.
 		/// </returns>
 		public bool TryGetPlaneAlign(out PlaneAlign alignment)
-			=> NativeAPI.spatial_entity_get_plane_align(_id, out alignment);
+			{ fixed (PlaneAlign* a = &alignment) return NativeAPI.spatial_entity_get_plane_align(_id, a); }
 
 		/// <summary>A semantic category for this entity, like floor or
 		/// table. Not all devices provide labels, so check
@@ -145,7 +145,7 @@ namespace StereoKit
 		/// <returns>False if this entity has no label component.
 		/// </returns>
 		public bool TryGetLabel(out SpatialLabel label)
-			=> NativeAPI.spatial_entity_get_label(_id, out label);
+			{ fixed (SpatialLabel* l = &label) return NativeAPI.spatial_entity_get_label(_id, l); }
 
 		/// <summary>The entity's 3D mesh! Mesh vertices are relative to the
 		/// origin pose, which the system keeps aligned with the physical
@@ -158,7 +158,7 @@ namespace StereoKit
 		/// <param name="origin">Pose the mesh's vertices are relative to.</param>
 		/// <returns>False if this entity has no mesh component.</returns>
 		public bool TryGetMesh(Mesh mesh, out Pose origin)
-			=> NativeAPI.spatial_entity_get_mesh(_id, mesh?._inst ?? IntPtr.Zero, out origin);
+			{ fixed (Pose* o = &origin) return NativeAPI.spatial_entity_get_mesh(_id, mesh?._inst ?? IntPtr.Zero, o); }
 
 		/// <summary>The entity's 2D surface mesh, on the XY plane of the
 		/// origin pose. Works just like `TryGetMesh`, so pass null to fetch
@@ -169,7 +169,7 @@ namespace StereoKit
 		/// <param name="origin">Pose the mesh's vertices are relative to.</param>
 		/// <returns>False if this entity has no mesh2d component.</returns>
 		public bool TryGetMesh2D(Mesh mesh, out Pose origin)
-			=> NativeAPI.spatial_entity_get_mesh2d(_id, mesh?._inst ?? IntPtr.Zero, out origin);
+			{ fixed (Pose* o = &origin) return NativeAPI.spatial_entity_get_mesh2d(_id, mesh?._inst ?? IntPtr.Zero, o); }
 
 		/// <summary>The boundary polygon outlining the entity's surface, on
 		/// the XY plane of the origin pose. This allocates a new array each
@@ -182,8 +182,11 @@ namespace StereoKit
 		public bool TryGetPolygon(out Pose origin, out Vec2[] polygon)
 		{
 			polygon = null;
-			if (!NativeAPI.spatial_entity_get_polygon(_id, out origin, out IntPtr verts, out int count))
-				return false;
+			IntPtr verts;
+			int    count;
+			fixed (Pose* o = &origin)
+				if (!NativeAPI.spatial_entity_get_polygon(_id, o, &verts, &count))
+					return false;
 
 			polygon = new Vec2[count];
 			CopyPolygon(verts, polygon, count);
@@ -203,7 +206,10 @@ namespace StereoKit
 		/// <returns>False if this entity has no polygon component.</returns>
 		public bool TryGetPolygon(out Pose origin, ref Vec2[] polygon, out int count)
 		{
-			if (!NativeAPI.spatial_entity_get_polygon(_id, out origin, out IntPtr verts, out count)) {
+			IntPtr verts;
+			bool   found;
+			fixed (Pose* o = &origin) fixed (int* c = &count) found = NativeAPI.spatial_entity_get_polygon(_id, o, &verts, c);
+			if (!found) {
 				count = 0;
 				return false;
 			}
@@ -233,7 +239,7 @@ namespace StereoKit
 		/// dictionaries like ArUco and AprilTag. 0 for QR codes.</param>
 		/// <returns>False if this entity has no marker component.</returns>
 		public bool TryGetMarker(out MarkerType type, out uint markerId)
-			=> NativeAPI.spatial_entity_get_marker(_id, out type, out markerId);
+			{ fixed (MarkerType* t = &type) fixed (uint* m = &markerId) return NativeAPI.spatial_entity_get_marker(_id, t, m); }
 
 		/// <summary>The marker's decoded string data, for QR family markers
 		/// that contain text. Null if unavailable. Each read creates a new
@@ -262,7 +268,8 @@ namespace StereoKit
 		/// <returns>False if the marker has no binary data.</returns>
 		public bool TryGetMarkerData(ref byte[] data, out int size)
 		{
-			IntPtr source = NativeAPI.spatial_entity_get_marker_data(_id, out size);
+			IntPtr source;
+			fixed (int* s = &size) source = NativeAPI.spatial_entity_get_marker_data(_id, s);
 			if (source == IntPtr.Zero) {
 				size = 0;
 				return false;
@@ -298,7 +305,8 @@ namespace StereoKit
 		/// </returns>
 		public bool TryGetGuid(out Guid guid)
 		{
-			bool result = NativeAPI.spatial_entity_get_uuid(_id, out NativeUuid uuid);
+			NativeUuid uuid;
+			bool result = NativeAPI.spatial_entity_get_uuid(_id, &uuid);
 			guid = result ? uuid.ToGuid() : Guid.Empty;
 			return result;
 		}

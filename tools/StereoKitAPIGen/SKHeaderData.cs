@@ -89,9 +89,6 @@ public class SKParameter {
 	/// <summary>Whether this is an array parameter (arr_ prefix).</summary>
 	public bool IsArray { get; set; }
 
-	/// <summary>Whether this came from sk_ref_arr() - a double pointer returning array pointer (C# out IntPtr).</summary>
-	public bool IsRefArr { get; set; }
-
 	/// <summary>Default value from sk_default(), if any.</summary>
 	public string? DefaultValue { get; set; }
 

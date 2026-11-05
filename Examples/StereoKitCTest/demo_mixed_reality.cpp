@@ -55,7 +55,7 @@ void demo_mixed_reality_update() {
 
 	ui_push_enabled(available & occlusion_caps_depth);
 	bool32_t depth_occlusion = current & occlusion_caps_depth;
-	if (ui_toggle("occlusion_caps_depth", depth_occlusion))
+	if (ui_toggle("occlusion_caps_depth", &depth_occlusion))
 		world_set_occlusion(depth_occlusion ? (current | occlusion_caps_depth) : (current & ~occlusion_caps_depth));
 	ui_pop_enabled();
 	ui_sameline();
@@ -63,14 +63,14 @@ void demo_mixed_reality_update() {
 	ui_push_enabled(available & occlusion_caps_hands);
 	current = world_get_occlusion();
 	bool32_t hand_occlusion = current & occlusion_caps_hands;
-	if (ui_toggle("occlusion_caps_hands", hand_occlusion))
+	if (ui_toggle("occlusion_caps_hands", &hand_occlusion))
 		world_set_occlusion(hand_occlusion ? (current | occlusion_caps_hands) : (current & ~occlusion_caps_hands));
 	ui_pop_enabled();
 
 	ui_push_enabled(available & occlusion_caps_mesh);
 	current = world_get_occlusion();
 	bool32_t mesh_occlusion = current & occlusion_caps_mesh;
-	if (ui_toggle("occlusion_caps_mesh", mesh_occlusion))
+	if (ui_toggle("occlusion_caps_mesh", &mesh_occlusion))
 		world_set_occlusion(mesh_occlusion ? (current | occlusion_caps_mesh) : (current & ~occlusion_caps_mesh));
 	ui_pop_enabled();
 
@@ -80,7 +80,7 @@ void demo_mixed_reality_update() {
 	ui_push_enabled(sk_system_info().world_raycast_present);
 
 	bool32_t raycast = world_get_raycast_enabled();
-	if (ui_toggle("Enable Raycast", raycast))
+	if (ui_toggle("Enable Raycast", &raycast))
 		world_set_raycast_enabled(raycast);
 
 	ui_pop_enabled();

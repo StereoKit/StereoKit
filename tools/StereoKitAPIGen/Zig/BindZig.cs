@@ -180,7 +180,7 @@ public static class BindZig {
 
 			// Handle pointers for out/ref params
 			if (p.PassType == SKPassType.Out || p.PassType == SKPassType.Ref) {
-				paramType = $"*{MapType(new SKType { Name = p.Type.Name })}";
+				paramType = $"{(p.Type.IsOptional ? "?" : "")}*{MapType(new SKType { Name = p.Type.Name })}";
 			}
 
 			paramParts.Add($"{paramName}: {paramType}");

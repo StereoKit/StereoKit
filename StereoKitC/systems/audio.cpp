@@ -86,8 +86,8 @@ void mic_callback(ma_device*, void*, const void* input, ma_uint32 frame_count) {
 
 static sound_t mic_stream_ensure(int32_t sample_rate);
 
-bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, sound_t *out_opt_stream) {
-	if (out_opt_stream) *out_opt_stream = nullptr;
+bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, sound_t *opt_out_stream) {
+	if (opt_out_stream) *opt_out_stream = nullptr;
 	if (au_offline) return false;
 
 	// The enum value is the rate in Hz - miniaudio resamples the device to it,
@@ -116,7 +116,7 @@ bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, soun
 			? au_mic_name == nullptr
 			: au_mic_name != nullptr && strcmp(device_name, au_mic_name) == 0;
 		if (same_device && au_mic_sound->sample_rate == rate) {
-			if (out_opt_stream) { sound_addref(au_mic_sound); *out_opt_stream = au_mic_sound; }
+			if (opt_out_stream) { sound_addref(au_mic_sound); *opt_out_stream = au_mic_sound; }
 			return true;
 		}
 		mic_stop();
@@ -170,7 +170,7 @@ bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, soun
 	ma_device_start(&au_mic_device);
 
 	au_recording = true;
-	if (out_opt_stream) { sound_addref(stream); *out_opt_stream = stream; }
+	if (opt_out_stream) { sound_addref(stream); *opt_out_stream = stream; }
 	return true;
 }
 

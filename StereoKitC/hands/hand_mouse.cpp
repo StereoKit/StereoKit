@@ -41,7 +41,7 @@ void hand_mouse_shutdown() {
 bool hand_mouse_pose(float scroll_distance, pose_t *out_pose) {
 	const mouse_t* mouse = input_mouse();
 	ray_t          ray   = {};
-	if (mouse->available && ray_from_mouse(mouse->pos, ray)) {
+	if (mouse->available && ray_from_mouse(mouse->pos, &ray)) {
 		out_pose->orientation = quat_lookat(vec3_zero, ray.dir);
 		out_pose->position    = ray.pos + ray.dir * (0.6f + scroll_distance * 0.00025f);
 		return true;

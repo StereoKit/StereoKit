@@ -22,7 +22,7 @@ namespace StereoKit {
 	/// - That spot around where your coffee usually sits can be an Anchor
 	/// - A semantically labeled floor plane is _not_ an Anchor (it's physical)
 	/// </summary>
-	public class Anchor : IAsset
+	public unsafe class Anchor : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -63,7 +63,8 @@ namespace StereoKit {
 		{
 			spatialAnchor = null;
 			if (!OperatingSystem.IsWindows()) return false;
-			bool result = NativeAPI.anchor_get_perception_anchor(_inst, out IntPtr pointer);
+			IntPtr pointer;
+			bool   result = NativeAPI.anchor_get_perception_anchor(_inst, &pointer);
 			if (result)
 			{
 				spatialAnchor = Marshal.GetObjectForIUnknown(pointer) as T;
@@ -77,7 +78,8 @@ namespace StereoKit {
 		/// <returns>True if the pointer was successfully obtained, false otherwise.</returns>
 		public bool TryGetPerceptionAnchor(out IntPtr spatialAnchor)
 		{
-			bool result = NativeAPI.anchor_get_perception_anchor(_inst, out spatialAnchor);
+			bool result;
+			fixed (IntPtr* p = &spatialAnchor) result = NativeAPI.anchor_get_perception_anchor(_inst, p);
 			if (!result)
 			{
 				spatialAnchor = IntPtr.Zero;

@@ -11,7 +11,7 @@ namespace StereoKit
 	/// Manually working with a RenderList can be useful for "baking down
 	/// matrices" or caching a scene of objects. Or for drawing a separate
 	/// scene to an offscreen surface, like for thumbnails of Models.</summary>
-	public class RenderList : IAsset
+	public unsafe class RenderList : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -185,7 +185,7 @@ namespace StereoKit
 		public void DrawNow(Tex toRenderTarget, Matrix camera, Matrix projection, RenderSettings settings)
 		{
 			RenderSettingsNative native = settings.ToNative(out var pin);
-			NativeAPI.render_list_draw_now(_inst, toRenderTarget._inst, in camera, in projection, 1, in native);
+			NativeAPI.render_list_draw_now(_inst, toRenderTarget._inst, &camera, &projection, 1, &native);
 			if (pin.IsAllocated) pin.Free();
 		}
 

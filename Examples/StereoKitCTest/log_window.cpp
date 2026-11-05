@@ -235,7 +235,7 @@ static void draw_logs() {
 	ui_layout_push_cut(ui_cut_right, slider_w);
 	// The slider handle tracks the content directly: bottom of the track is the
 	// newest line, top is the oldest.
-	if (ui_vslider("scroll", scroll, 0, scroll_max))
+	if (ui_vslider("scroll", &scroll, 0, scroll_max))
 		stick_bottom = scroll >= scroll_max - 0.0001f;
 	ui_layout_pop();
 

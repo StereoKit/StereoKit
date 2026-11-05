@@ -18,7 +18,7 @@ namespace StereoKit
 	/// On devices that can estimate lighting from their surroundings, the
 	/// world source keeps all of this matched to the user's real room
 	/// instead, see `Source`.</summary>
-	public static class Lighting
+	public unsafe static class Lighting
 	{
 		/// <summary>Sets up the whole scene's lighting from a single cubemap!
 		/// This includes the `Renderer.SkyboxTex`, a generated
@@ -34,7 +34,8 @@ namespace StereoKit
 		/// default environment.</param>
 		public static void SetEnvironment(Tex skyCubemap)
 		{
-			NativeAPI.lighting_set_environment(skyCubemap == null ? IntPtr.Zero : skyCubemap._inst, out IntPtr reflection);
+			IntPtr reflection;
+			NativeAPI.lighting_set_environment(skyCubemap == null ? IntPtr.Zero : skyCubemap._inst, &reflection);
 			if (reflection != IntPtr.Zero) NativeAPI.tex_release(reflection);
 		}
 
@@ -49,7 +50,8 @@ namespace StereoKit
 		/// lighting source.</param>
 		public static void SetEnvironment(Tex skyCubemap, out Tex reflection)
 		{
-			NativeAPI.lighting_set_environment(skyCubemap == null ? IntPtr.Zero : skyCubemap._inst, out IntPtr inst);
+			IntPtr inst;
+			NativeAPI.lighting_set_environment(skyCubemap == null ? IntPtr.Zero : skyCubemap._inst, &inst);
 			reflection = inst == IntPtr.Zero ? null : new Tex(inst);
 		}
 
@@ -104,7 +106,7 @@ namespace StereoKit
 		public static SHLight MainLight
 		{
 			get => NativeAPI.lighting_get_main_light();
-			set => NativeAPI.lighting_set_main_light(value);
+			set => NativeAPI.lighting_set_main_light(&value);
 		}
 		/// <summary>The scene's ambient light probe, as spherical harmonics!
 		/// This is soft omnidirectional light, the color and intensity
@@ -123,7 +125,7 @@ namespace StereoKit
 		public static SphericalHarmonics Ambient
 		{
 			get => NativeAPI.lighting_get_ambient();
-			set => NativeAPI.lighting_set_ambient(value);
+			set => NativeAPI.lighting_set_ambient(&value);
 		}
 		/// <summary>The specular reflection cubemap used by PBR shading,
 		/// which is GGX convolved radiance with one roughness level per mip.

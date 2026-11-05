@@ -17,7 +17,7 @@
 	/// matrices for performance reasons, you'll want to ensure there are no 
 	/// matrices in the hierarchy stack, or that the hierarchy is disabled! 
 	/// It'll save you a matrix multiplication in that case :)</summary>
-	public static class Hierarchy
+	public unsafe static class Hierarchy
 	{
 		/// <summary>Pushes a transform Matrix onto the stack, and combines
 		/// it with the Matrix below it. Any draw operation's Matrix will now
@@ -32,7 +32,7 @@
 		/// to entirely ignore the parent transform. For example, if you're in
 		/// UI space, and wish to do some world space rendering.</param>
 		public static void Push(in Matrix parentTransform, HierarchyParent parentBehavior = HierarchyParent.Inherit)
-			=> NativeAPI.hierarchy_push(parentTransform, parentBehavior);
+			{ fixed (Matrix* m = &parentTransform) NativeAPI.hierarchy_push(m, parentBehavior); }
 
 		/// <summary>Pushes a transform Matrix calculated from a Pose onto the
 		/// stack, and combines it with the Matrix below it. Any draw
@@ -93,7 +93,7 @@
 		/// <param name="worldPose">A pose in world space.</param>
 		/// <returns>The provided pose now in local hierarchy space!</returns>
 		public static Pose ToLocal(Pose worldPose)
-			=> NativeAPI.hierarchy_to_local_pose(worldPose);
+			=> NativeAPI.hierarchy_to_local_pose(&worldPose);
 
 		/// <summary>Converts a world ray relative to the current
 		/// hierarchy stack into local space!</summary>
@@ -130,7 +130,7 @@
 		/// <param name="localPose">A pose in local space.</param>
 		/// <returns>The provided pose now in world space!</returns>
 		public static Pose ToWorld(Pose localPose)
-			=> NativeAPI.hierarchy_to_world_pose(localPose);
+			=> NativeAPI.hierarchy_to_world_pose(&localPose);
 
 		/// <summary>Converts a local ray relative to the current
 		/// hierarchy stack into world space!</summary>

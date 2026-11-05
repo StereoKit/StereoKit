@@ -31,7 +31,7 @@ namespace StereoKit
 	/// and occlusion or raycasting against the world mesh. For detecting
 	/// specific things in the user's space, like planes, markers, or
 	/// anchors, see `Spatial` and `SpatialEntity`.</summary>
-	public static class World
+	public unsafe static class World
 	{
 		/// <summary>This refers to the play boundary, or guardian system
 		/// that the system may have! Not all systems have this, so it's
@@ -145,7 +145,7 @@ namespace StereoKit
 		/// <returns>True if FromSpatialNode succeeded, and false if it failed.
 		/// </returns>
 		public static bool FromSpatialNode(Guid spatialNodeGuid, out Pose pose, SpatialNodeType spatialNodeType = SpatialNodeType.Static, long qpcTime = 0)
-			=> NativeAPI.world_try_from_spatial_graph(spatialNodeGuid.ToByteArray(), spatialNodeType == SpatialNodeType.Dynamic, qpcTime, out pose);
+			{ fixed (Pose* p = &pose) return NativeAPI.world_try_from_spatial_graph(spatialNodeGuid.ToByteArray(), spatialNodeType == SpatialNodeType.Dynamic, qpcTime, p); }
 
 		/// <summary>Converts a Windows.Perception.Spatial.SpatialAnchor's pose
 		/// into SteroKit's coordinate system. This can be great for
@@ -184,7 +184,8 @@ namespace StereoKit
 		{
 			if (!OperatingSystem.IsWindows()) { pose = Pose.Identity; return false; }
 			IntPtr unknown = Marshal.GetIUnknownForObject(perceptionSpatialAnchor);
-			bool   result  = NativeAPI.world_try_from_perception_anchor(unknown, out pose);
+			bool   result;
+			fixed (Pose* p = &pose) result = NativeAPI.world_try_from_perception_anchor(unknown, p);
 			Marshal.Release(unknown);
 			return result;
 		}
@@ -204,7 +205,7 @@ namespace StereoKit
 		/// <returns>True if an intersection is detected, false if raycasting
 		/// is disabled, or there was no intersection.</returns>
 		public static bool Raycast(Ray ray, out Ray intersection)
-			=> NativeAPI.world_raycast(ray, out intersection);
+			{ fixed (Ray* i = &intersection) return NativeAPI.world_raycast(ray, i); }
 
 		/// <summary>Gets or sets the active occlusion methods using flags.
 		/// Use `World.OcclusionCapabilities` to check what the current device

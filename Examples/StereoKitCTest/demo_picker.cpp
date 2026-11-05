@@ -88,7 +88,7 @@ void demo_picker_update() {
 		ui_hseparator();
 		for (int32_t i = 0; i < model_anim_count(picker_model); i++) {
 			bool32_t pressed = i == model_anim_active(picker_model);
-			if (ui_toggle(model_anim_get_name(picker_model, i), pressed)) {
+			if (ui_toggle(model_anim_get_name(picker_model, i), &pressed)) {
 				model_play_anim_idx(picker_model, i, anim_mode_loop);
 			}
 			ui_sameline();
@@ -99,7 +99,7 @@ void demo_picker_update() {
 
 		ui_hseparator();
 		static float pct = 0;
-		if (ui_hslider("Scrubber", pct, 0, 1)) {
+		if (ui_hslider("Scrubber", &pct, 0, 1)) {
 			if (model_anim_active_mode(picker_model) != anim_mode_manual) {
 				model_play_anim_idx(picker_model, model_anim_active(picker_model), anim_mode_manual);
 			}
@@ -109,7 +109,7 @@ void demo_picker_update() {
 
 	ui_window_end();
 	if (picker_model) {
-		ui_handle_begin("picker model", picker_pose, nullptr, picker_bounds, false);
+		ui_handle_begin("picker model", &picker_pose, nullptr, picker_bounds, false);
 		render_add_model(picker_model, matrix_trs(vec3_zero, quat_identity, vec3_one * picker_scale));
 		ui_handle_end();
 	}

@@ -17,7 +17,7 @@ namespace StereoKit
 	/// cross-platform. You might be able to do many of these things with C#,
 	/// but you might not be able to do them in as portable a manner as these
 	/// methods do!</summary>
-	public static class Platform
+	public unsafe static class Platform
 	{
 		#region Keyboard
 		/// <summary>Makes `Platform.KeyboardShow` always open StereoKit's
@@ -196,7 +196,9 @@ namespace StereoKit
 		/// <returns>True on success, False on failure.</returns>
 		public static bool ReadFile (string filename, out string data) {
 			data = null;
-			if (!NativeAPI.platform_read_file(filename, out IntPtr fileData, out UIntPtr length))
+			IntPtr  fileData;
+			UIntPtr length;
+			if (!NativeAPI.platform_read_file(filename, &fileData, &length))
 				return false;
 
 			data = Marshal.PtrToStringUTF8(fileData, (int)length);
@@ -236,7 +238,9 @@ namespace StereoKit
 		public static bool ReadFile (string filename, out byte[] data)
 		{
 			data = null;
-			if (!NativeAPI.platform_read_file(filename, out IntPtr fileData, out UIntPtr length))
+			IntPtr  fileData;
+			UIntPtr length;
+			if (!NativeAPI.platform_read_file(filename, &fileData, &length))
 				return false;
 
 			data = new byte[(uint)length];

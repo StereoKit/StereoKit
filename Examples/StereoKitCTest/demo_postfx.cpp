@@ -61,14 +61,14 @@ void demo_postfx_update() {
 
 	ui_window_begin("PostFX", &window_pose);
 
-	if (ui_toggle("Vignette", vignette_on)) postfx_apply_chain();
-	if (vignette_on && ui_hslider("strength", vignette_strength, 0, 1))
+	if (ui_toggle("Vignette", &vignette_on)) postfx_apply_chain();
+	if (vignette_on && ui_hslider("strength", &vignette_strength, 0, 1))
 		material_set_float(postfx_vignette, "strength", vignette_strength);
 
-	if (ui_toggle("Invert", invert_on)) postfx_apply_chain();
+	if (ui_toggle("Invert", &invert_on)) postfx_apply_chain();
 
-	if (ui_toggle("Depth fog", fog_on)) postfx_apply_chain();
-	if (fog_on && ui_hslider("density", fog_density, 0, 2))
+	if (ui_toggle("Depth fog", &fog_on)) postfx_apply_chain();
+	if (fog_on && ui_hslider("density", &fog_density, 0, 2))
 		material_set_float(postfx_fog, "fog_density", fog_density);
 
 	ui_window_end();

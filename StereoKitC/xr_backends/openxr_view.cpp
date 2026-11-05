@@ -1040,7 +1040,7 @@ bool openxr_display_locate(device_display_t* display, XrTime at_time) {
 		memcpy(&display->view_projections[i], xr_projection, sizeof(float) * 16);
 		matrix view_tr = matrix_trs((vec3 &)view->pose.position, (quat &)view->pose.orientation, vec3_one);
 		view_tr = view_tr * render_get_cam_final();
-		matrix_inverse(view_tr, display->view_transforms[i]);
+		matrix_inverse(view_tr, &display->view_transforms[i]);
 	}
 	display->projection_layer = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
 	display->projection_layer.space      = xr_app_space;

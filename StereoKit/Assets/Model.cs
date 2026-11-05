@@ -21,7 +21,7 @@ namespace StereoKit
 	/// order to execute a render command. So if you need speed, and only
 	/// have a single mesh with a precalculated transform matrix, it can be
 	/// faster to render a Mesh instead of a Model!</summary>
-	public class Model : IAsset
+	public unsafe class Model : IAsset
 	{
 		internal IntPtr _inst;
 		private ModelNodeCollection       _nodeCollection;
@@ -69,7 +69,7 @@ namespace StereoKit
 		public Bounds Bounds
 		{
 			get => NativeAPI.model_get_bounds(_inst);
-			set => NativeAPI.model_set_bounds(_inst, value);
+			set => NativeAPI.model_set_bounds(_inst, &value);
 		}
 
 		/// <summary>Returns the first root node in the Model's hierarchy.
@@ -284,7 +284,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurs, false otherwise!
 		/// </returns>
 		public bool Intersect(Ray modelSpaceRay, out Ray modelSpaceAt)
-			=> NativeAPI.model_ray_intersect(_inst, modelSpaceRay, Cull.Back, out modelSpaceAt);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.model_ray_intersect(_inst, modelSpaceRay, Cull.Back, p); }
 
 		/// <inheritdoc cref="Intersect(Ray, out Ray)"/>
 		/// <param name="modelSpaceRay">Ray must be in model space, the
@@ -302,7 +302,7 @@ namespace StereoKit
 		/// especially if your own model->world transform contains scale/skew
 		/// in it.</param>
 		public bool Intersect(Ray modelSpaceRay, Cull cullFaces, out Ray modelSpaceAt)
-			=> NativeAPI.model_ray_intersect(_inst, modelSpaceRay, cullFaces, out modelSpaceAt);
+			{ fixed (Ray* p = &modelSpaceAt) return NativeAPI.model_ray_intersect(_inst, modelSpaceRay, cullFaces, p); }
 
 		/// <summary>This adds a root node to the `Model`'s node hierarchy! If
 		/// There is already an initial root node, this node will still be a
@@ -375,7 +375,7 @@ namespace StereoKit
 		/// head from a 3rd person perspective, but filtering it out from the
 		/// 1st person perspective.</param>
 		public void Draw(Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
-			=> NativeAPI.render_add_model_mat(_inst, IntPtr.Zero, transform, colorLinear, layer);
+			=> NativeAPI.render_add_model_mat(_inst, IntPtr.Zero, &transform, colorLinear, layer);
 
 		/// <inheritdoc cref="Draw(Matrix, Color, RenderLayer)"/>
 		/// <param name="materialOverride">Allows you to override the Material
@@ -390,7 +390,7 @@ namespace StereoKit
 		/// this Model, useful for filtering objects out of some renders.
 		/// </param>
 		public void Draw(Material materialOverride, Matrix transform, Color colorLinear, RenderLayer layer = RenderLayer.Layer0)
-			=> NativeAPI.render_add_model_mat(_inst, materialOverride?._inst ?? IntPtr.Zero, transform, colorLinear, layer);
+			=> NativeAPI.render_add_model_mat(_inst, materialOverride?._inst ?? IntPtr.Zero, &transform, colorLinear, layer);
 
 		/// <summary>Adds this Model to the render queue for this frame! If
 		/// the Hierarchy has a transform on it, that transform is combined
@@ -398,7 +398,7 @@ namespace StereoKit
 		/// <param name="transform">A Matrix that will transform the Model
 		/// from Model Space into the current Hierarchy Space.</param>
 		public void Draw(Matrix transform)
-			=> NativeAPI.render_add_model_mat(_inst, IntPtr.Zero, transform, Color.White, RenderLayer.Layer0);
+			=> NativeAPI.render_add_model_mat(_inst, IntPtr.Zero, &transform, Color.White, RenderLayer.Layer0);
 		#endregion
 
 		/// <summary>Looks for a Model asset that's already loaded, matching
@@ -739,7 +739,7 @@ namespace StereoKit
 
 	/// <summary>A collection of key/value string pairs adding additional
 	/// information to the ModelNode.</summary>
-	public struct ModelNodeInfoCollection : IEnumerable<KeyValuePair<string, string>>
+	public unsafe struct ModelNodeInfoCollection : IEnumerable<KeyValuePair<string, string>>
 	{
 		IntPtr _model;
 		int    _nodeId;
@@ -759,11 +759,15 @@ namespace StereoKit
 			set => NativeAPI.model_node_info_set(_model, _nodeId, key, value);
 		}
 
+		// Iterators can't hold unsafe code, so they pin through here.
+		static bool Iterate(IntPtr model, int node, ref int iterator, out IntPtr key, out IntPtr value)
+			{ fixed (int* i = &iterator) fixed (IntPtr* k = &key) fixed (IntPtr* v = &value) return NativeAPI.model_node_info_iterate(model, node, i, k, v); }
+
 		/// <summary>An enumerable for the keys in this collection.</summary>
 		public IEnumerable<string> Keys { 
 			get {
 				int iterator = 0;
-				while (NativeAPI.model_node_info_iterate(_model, _nodeId, ref iterator, out IntPtr key, out _))
+				while (Iterate(_model, _nodeId, ref iterator, out IntPtr key, out _))
 					yield return Marshal.PtrToStringUTF8(key);
 			}
 		}
@@ -773,7 +777,7 @@ namespace StereoKit
 			get
 			{
 				int iterator = 0;
-				while (NativeAPI.model_node_info_iterate(_model, _nodeId, ref iterator, out _, out IntPtr val))
+				while (Iterate(_model, _nodeId, ref iterator, out _, out IntPtr val))
 					yield return Marshal.PtrToStringUTF8(val);
 			}
 		}
@@ -836,7 +840,7 @@ namespace StereoKit
 			/// <returns>False once the end of the collection is reached.</returns>
 			public bool MoveNext()
 			{
-				if (NativeAPI.model_node_info_iterate(_model, _nodeId, ref _iterator, out IntPtr key, out IntPtr val))
+				if (Iterate(_model, _nodeId, ref _iterator, out IntPtr key, out IntPtr val))
 				{
 					_current = new KeyValuePair<string, string>(Marshal.PtrToStringUTF8(key), Marshal.PtrToStringUTF8(val));
 					return true;

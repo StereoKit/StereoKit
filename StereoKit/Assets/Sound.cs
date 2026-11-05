@@ -10,7 +10,7 @@ namespace StereoKit
 	/// noises! Files at any sample rate are resampled to StereoKit's
 	/// 48,000Hz when they load, and stereo and 4 channel ambisonic files
 	/// work too, see Sound.FromFile for the details.</summary>
-	public class Sound : IAsset
+	public unsafe class Sound : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -142,7 +142,7 @@ namespace StereoKit
 				shape_radius      = settings.shapeRadius };
 
 			if (native.shape_point_count == 0)
-				return NativeAPI.sound_play(_inst, at, native);
+				return NativeAPI.sound_play(_inst, at, &native);
 
 			// Native copies the points during this call, so pinning the
 			// managed array just for its duration is all it takes.
@@ -150,7 +150,7 @@ namespace StereoKit
 			try
 			{
 				native.shape_points = pin.AddrOfPinnedObject();
-				return NativeAPI.sound_play(_inst, at, native);
+				return NativeAPI.sound_play(_inst, at, &native);
 			}
 			finally { pin.Free(); }
 		}

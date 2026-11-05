@@ -23,13 +23,13 @@ void demo_ui_layout_update() {
 		ui_label("UI Panel Padding");
 
 		bool32_t mode = pad_mode == ui_pad_none;
-		if (ui_toggle("None", mode) && mode) pad_mode = ui_pad_none;
+		if (ui_toggle("None", &mode) && mode) pad_mode = ui_pad_none;
 		ui_sameline();
 		mode = pad_mode == ui_pad_outside;
-		if (ui_toggle("Outside", mode) && mode) pad_mode = ui_pad_outside;
+		if (ui_toggle("Outside", &mode) && mode) pad_mode = ui_pad_outside;
 		ui_sameline();
 		mode = pad_mode == ui_pad_inside;
-		if (ui_toggle("Inside", mode) && mode) pad_mode = ui_pad_inside;
+		if (ui_toggle("Inside", &mode) && mode) pad_mode = ui_pad_inside;
 	}
 	ui_panel_end();
 

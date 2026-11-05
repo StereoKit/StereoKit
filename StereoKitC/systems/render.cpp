@@ -584,7 +584,7 @@ void render_set_cam_root(const matrix &cam_root) {
 	local.camera_root           = cam_root;
 	local.camera_root_final     = local.sim_head * cam_root * local.sim_origin;
 	local.camera_root_final_rot = matrix_extract_rotation(local.camera_root_final);
-	matrix_inverse(local.camera_root_final, local.camera_root_final_inv);
+	matrix_inverse(local.camera_root_final, &local.camera_root_final_inv);
 }
 
 ///////////////////////////////////////////
@@ -1434,7 +1434,7 @@ void render_to(tex_t to_rendertarget, int32_t to_target_index, const matrix* cam
 	action.viewpoint.rendertarget_index = to_target_index;
 	action.viewpoint.view_count         = view_count;
 	for (int32_t i = 0; i < view_count; i++) {
-		matrix_inverse(cameras[i], action.viewpoint.cameras[i]);
+		matrix_inverse(cameras[i], &action.viewpoint.cameras[i]);
 		action.viewpoint.projections[i] = projections[i];
 	}
 	action.viewpoint.layer_filter      = s->layer_filter == 0 ? render_layer_all : s->layer_filter;

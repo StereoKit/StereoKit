@@ -621,7 +621,7 @@ static void _lighting_apply_sh(const spherical_harmonics_t& sh, bool skip_ambien
 			// Splitting clamps to what the SH actually holds, and MainLight
 			// reports what was removed, so ambient plus light stays total.
 			ambient = sh;
-			light   = sh_subtract_light(ambient, light);
+			light   = sh_subtract_light(&ambient, light);
 		}
 		if (!skip_ambient)
 			_lighting_set_ambient(ambient);

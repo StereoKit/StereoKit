@@ -36,7 +36,6 @@
 #define SK_EXTERN extern "C"
 #define sk_default(...) = __VA_ARGS__
 #define sk_ref(x) x&
-#define sk_ref_arr(x) x*&
 #define SK_MakeFlag(enumType) \
 inline enumType  operator| (enumType  a, enumType b)        { return static_cast<enumType>(static_cast<int>(a) | static_cast<int>(b)); } \
 inline enumType &operator|=(enumType& a, const enumType& b) { a = a | b; return a; } \
@@ -47,7 +46,6 @@ inline enumType  operator~ (const enumType& a)              { return static_cast
 #define SK_EXTERN
 #define sk_default(...)
 #define sk_ref(x) x*
-#define sk_ref_arr(x) x**
 #define SK_MakeFlag(enumType)
 #endif
 
@@ -1291,26 +1289,26 @@ SK_API id_hash_t     hash_int_with         (int32_t value,        id_hash_t root
 
 ///////////////////////////////////////////
 
-SK_API vec3     vec3_cross                (const sk_ref(vec3) a, const sk_ref(vec3) b);
+SK_API vec3     vec3_cross                (vec3 a, vec3 b);
 
-SK_API quat     quat_difference           (const sk_ref(quat) a, const sk_ref(quat) b);
-SK_API quat     quat_lookat               (const sk_ref(vec3) from, const sk_ref(vec3) at);
-SK_API quat     quat_lookat_up            (const sk_ref(vec3) from, const sk_ref(vec3) at, const sk_ref(vec3) up);
+SK_API quat     quat_difference           (quat a, quat b);
+SK_API quat     quat_lookat               (vec3 from, vec3 at);
+SK_API quat     quat_lookat_up            (vec3 from, vec3 at, vec3 up);
 SK_API quat     quat_from_angles          (float pitch_x_deg, float yaw_y_deg, float roll_z_deg);
-SK_API quat     quat_slerp                (const sk_ref(quat) a, const sk_ref(quat) b, float t);
-SK_API quat     quat_normalize            (const sk_ref(quat) a);
-SK_API quat     quat_inverse              (const sk_ref(quat) a);
-SK_API quat     quat_mul                  (const sk_ref(quat) a, const sk_ref(quat) b);
-SK_API vec3     quat_mul_vec              (const sk_ref(quat) a, const sk_ref(vec3) b);
+SK_API quat     quat_slerp                (quat a, quat b, float t);
+SK_API quat     quat_normalize            (quat a);
+SK_API quat     quat_inverse              (quat a);
+SK_API quat     quat_mul                  (quat a, quat b);
+SK_API vec3     quat_mul_vec              (quat a, vec3 b);
 SK_API void     quat_to_axis_angle        (quat a, vec3 *out_axis, float *out_rotation_deg);
 
 SK_API matrix   pose_matrix               (const sk_ref(pose_t) pose, vec3 scale sk_default({1,1,1}));
 SK_API matrix   pose_matrix_inv           (pose_t pose, vec3 scale sk_default({1,1,1}));
-SK_API void     pose_matrix_out           (const sk_ref(pose_t) pose, sk_ref(matrix) out_result, vec3 scale sk_default({1,1,1}));
+SK_API void     pose_matrix_out           (const sk_ref(pose_t) pose, matrix* out_result, vec3 scale sk_default({1,1,1}));
 
-SK_API void     matrix_inverse            (const sk_ref(matrix) a, sk_ref(matrix) out_matrix);
+SK_API void     matrix_inverse            (const sk_ref(matrix) a, matrix* out_matrix);
 SK_API matrix   matrix_invert             (const sk_ref(matrix) a);
-SK_API void     matrix_mul                (const sk_ref(matrix) a, const sk_ref(matrix) b, sk_ref(matrix) out_matrix);
+SK_API void     matrix_mul                (const sk_ref(matrix) a, const sk_ref(matrix) b, matrix* out_matrix);
 SK_API vec3     matrix_transform_pt       (matrix transform, vec3 point);
 SK_API vec4     matrix_transform_pt4      (matrix transform, vec4 point);
 SK_API vec3     matrix_transform_dir      (matrix transform, vec3 direction);
@@ -1319,22 +1317,22 @@ SK_API quat     matrix_transform_quat     (matrix transform, quat rotation);
 SK_API pose_t   matrix_transform_pose     (matrix transform, pose_t pose);
 SK_API matrix   matrix_transpose          (matrix transform);
 SK_API vec3     matrix_to_angles          (const sk_ref(matrix) transform);
-SK_API matrix   matrix_trs                (const sk_ref(vec3) position, const sk_ref(quat) orientation sk_default({0,0,0,1}), const sk_ref(vec3) scale sk_default({1,1,1}));
+SK_API matrix   matrix_trs                (vec3 position, quat orientation sk_default({0,0,0,1}), vec3 scale sk_default({1,1,1}));
 SK_API matrix   matrix_t                  (vec3 position);
 SK_API matrix   matrix_r                  (quat orientation);
 SK_API matrix   matrix_s                  (vec3 scale);
 SK_API matrix   matrix_ts                 (vec3 position, vec3 scale);
-SK_API void     matrix_trs_out            (sk_ref(matrix) out_result, const sk_ref(vec3) position, const sk_ref(quat) orientation sk_default({0,0,0,1}), const sk_ref(vec3) scale sk_default({1,1,1}));
+SK_API void     matrix_trs_out            (matrix* out_result, vec3 position, quat orientation sk_default({0,0,0,1}), vec3 scale sk_default({1,1,1}));
 SK_API matrix   matrix_perspective        (float fov_degrees, float aspect_ratio, float near_clip, float far_clip);
 SK_API matrix   matrix_orthographic       (float width, float height, float near_clip, float far_clip);
-SK_API bool32_t matrix_decompose          (const sk_ref(matrix) transform, sk_ref(vec3) out_position, sk_ref(vec3) out_scale, sk_ref(quat) out_orientation);
+SK_API bool32_t matrix_decompose          (const sk_ref(matrix) transform, vec3* out_position, vec3* out_scale, quat* out_orientation);
 SK_API vec3     matrix_extract_translation(const sk_ref(matrix) transform);
 SK_API vec3     matrix_extract_scale      (const sk_ref(matrix) transform);
 SK_API quat     matrix_extract_rotation   (const sk_ref(matrix) transform);
 SK_API pose_t   matrix_extract_pose       (const sk_ref(matrix) transform);
 
-SK_API bool32_t ray_intersect_plane       (ray_t ray, vec3 plane_pt, vec3 plane_normal, sk_ref(float) out_t);
-SK_API bool32_t ray_from_mouse            (vec2 screen_pixel_pos, sk_ref(ray_t) out_ray);
+SK_API bool32_t ray_intersect_plane       (ray_t ray, vec3 plane_pt, vec3 plane_normal, float* out_t);
+SK_API bool32_t ray_from_mouse            (vec2 screen_pixel_pos, ray_t* out_ray);
 
 SK_API plane_t  plane_from_points         (vec3 p1, vec3 p2, vec3 p3);
 SK_API plane_t  plane_from_ray            (ray_t ray);
@@ -1375,7 +1373,7 @@ static inline vec4   operator+ (vec4 a, vec4  b) { return { a.x + b.x, a.y + b.y
 
 static inline vec3   operator* (quat a, vec3 b) { return quat_mul_vec(a, b); }
 static inline quat   operator* (quat a, quat b) { return quat_mul(a, b); }
-static inline matrix operator* (matrix a, matrix b) { matrix result; matrix_mul(a, b, result); return result; }
+static inline matrix operator* (matrix a, matrix b) { matrix result; matrix_mul(a, b, &result); return result; }
 static inline vec3   operator* (matrix a, vec3 b) { return matrix_transform_pt(a, b); }
 static inline vec4   operator* (matrix a, vec4 b) { return matrix_transform_pt4(a, b); }
 #endif
@@ -1470,9 +1468,9 @@ typedef struct color128 {
 } color128;
 
 SK_API        color128 color_hsv      (float hue, float saturation, float value, float transparency);
-SK_API        vec3     color_to_hsv   (const sk_ref(color128) color);
+SK_API        vec3     color_to_hsv   (color128 color);
 SK_API        color128 color_lab      (float l, float a, float b, float transparency);
-SK_API        vec3     color_to_lab   (const sk_ref(color128) color);
+SK_API        vec3     color_to_lab   (color128 color);
 SK_API        color128 color_to_linear(color128 srgb_gamma_correct);
 SK_API        color128 color_to_gamma (color128 srgb_linear);
 
@@ -1558,12 +1556,12 @@ typedef struct sh_light_t {
 } sh_light_t;
 
 SK_API spherical_harmonics_t sh_create         (const sh_light_t* in_arr_lights, int32_t light_count);
-SK_API void                  sh_brightness     (      sk_ref(spherical_harmonics_t) ref_harmonics, float scale);
-SK_API void                  sh_add            (      sk_ref(spherical_harmonics_t) ref_harmonics, vec3 light_dir, vec3 light_color);
+SK_API void                  sh_brightness     (      spherical_harmonics_t* ref_harmonics, float scale);
+SK_API void                  sh_add            (      spherical_harmonics_t* ref_harmonics, vec3 light_dir, vec3 light_color);
 SK_API color128              sh_lookup         (const sk_ref(spherical_harmonics_t) harmonics, vec3 normal);
 SK_API vec3                  sh_dominant_dir_to(const sk_ref(spherical_harmonics_t) harmonics);
 SK_API sh_light_t            sh_dominant_light (const sk_ref(spherical_harmonics_t) harmonics);
-SK_API sh_light_t            sh_subtract_light (      sk_ref(spherical_harmonics_t) ref_harmonics, sh_light_t light);
+SK_API sh_light_t            sh_subtract_light (      spherical_harmonics_t* ref_harmonics, sh_light_t light);
 
 ///////////////////////////////////////////
 
@@ -1720,13 +1718,13 @@ SK_API bool32_t     mesh_get_keep_data   (mesh_t mesh);
 SK_API void         mesh_set_data        (mesh_t mesh, const vert_t *in_arr_vertices, int32_t vertex_count, const vind_t *in_arr_indices, int32_t index_count, mesh_data_ flags sk_default(mesh_data_calc_bounds), int32_t priority sk_default(0));
 SK_API void         mesh_set_data_fmt    (mesh_t mesh, const vert_component_t *in_arr_format, int32_t component_count, const void *vertex_data, int32_t vertex_count, const vind_t *in_arr_indices, int32_t index_count, mesh_data_ flags sk_default(mesh_data_calc_bounds), int32_t priority sk_default(0));
 SK_API void         mesh_set_verts       (mesh_t mesh, const vert_t *in_arr_vertices, int32_t vertex_count, bool32_t calculate_bounds sk_default(true));
-SK_API void         mesh_get_verts       (mesh_t mesh, sk_ref_arr(vert_t) out_arr_vertices, sk_ref(int32_t) out_vertex_count, memory_ reference_mode);
+SK_API void         mesh_get_verts       (mesh_t mesh, vert_t** out_arr_vertices, int32_t* out_vertex_count, memory_ reference_mode);
 SK_API void         mesh_set_verts_fmt   (mesh_t mesh, const vert_component_t *in_arr_format, int32_t component_count, const void *vertex_data, int32_t vertex_count, bool32_t calculate_bounds sk_default(true));
 SK_API void         mesh_get_verts_fmt   (mesh_t mesh, vert_component_t **out_arr_format, int32_t *out_component_count, void **out_vertex_data, int32_t *out_vertex_count, memory_ reference_mode);
 SK_API int32_t      mesh_fmt_stride      (const vert_component_t *in_arr_format, int32_t component_count);
 SK_API int32_t      mesh_get_vert_count  (mesh_t mesh);
 SK_API void         mesh_set_inds        (mesh_t mesh, const vind_t *in_arr_indices, int32_t index_count);
-SK_API void         mesh_get_inds        (mesh_t mesh, sk_ref_arr(vind_t) out_arr_indices,  sk_ref(int32_t) out_index_count, memory_ reference_mode);
+SK_API void         mesh_get_inds        (mesh_t mesh, vind_t** out_arr_indices,  int32_t* out_index_count, memory_ reference_mode);
 SK_API int32_t      mesh_get_ind_count   (mesh_t mesh);
 SK_API void         mesh_set_draw_inds   (mesh_t mesh, int32_t index_count);
 SK_API void         mesh_set_bounds      (mesh_t mesh, const sk_ref(bounds_t) bounds);
@@ -1734,7 +1732,7 @@ SK_API bounds_t     mesh_get_bounds      (mesh_t mesh);
 SK_API bool32_t     mesh_has_skin        (mesh_t mesh);
 SK_API void         mesh_set_skin        (mesh_t mesh, const uint16_t *in_arr_bone_ids_4, int32_t bone_id_4_count, const vec4 *in_arr_bone_weights, int32_t bone_weight_count, const matrix *in_arr_bone_resting_transforms, int32_t bone_count);
 SK_API void         mesh_update_skin     (mesh_t mesh, const matrix *in_arr_bone_transforms, int32_t bone_count);
-SK_API bool32_t     mesh_ray_intersect    (mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, uint32_t* out_opt_start_inds sk_default(nullptr));
+SK_API bool32_t     mesh_ray_intersect    (mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, uint32_t* opt_out_start_inds sk_default(nullptr));
 SK_API bool32_t     mesh_ray_intersect_bvh(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, uint32_t* out_start_inds sk_default(nullptr));
 SK_API bool32_t     mesh_get_triangle     (mesh_t mesh, uint32_t triangle_index, vert_t* out_a, vert_t* out_b, vert_t* out_c);
 
@@ -1914,9 +1912,9 @@ typedef enum tex_address_ {
 SK_API tex_t        tex_find                (const char *id);
 SK_API tex_t        tex_create              (tex_type_ type sk_default(tex_type_image), tex_format_ format sk_default(tex_format_rgba32));
 SK_API tex_t        tex_create_rendertarget (int32_t width, int32_t height, int32_t msaa sk_default(1), tex_format_ color_format sk_default(tex_format_rgba32), tex_format_ depth_format sk_default(tex_format_depth16));
-SK_API tex_t        tex_create_color32      (color32  *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
-SK_API tex_t        tex_create_color128     (color128 *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
-SK_API tex_t        tex_create_mem          (void *data, size_t data_size,                  tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
+SK_API tex_t        tex_create_color32      (const color32  *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
+SK_API tex_t        tex_create_color128     (const color128 *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
+SK_API tex_t        tex_create_mem          (const void *data, size_t data_size,                  tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_file         (const char *file_utf8,                         tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_file_arr     (const char **in_arr_files, int32_t file_count, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_cubemap_file (const char *cubemap_file_utf8,                 tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
@@ -1935,12 +1933,12 @@ SK_API void         tex_release             (tex_t texture);
 SK_API asset_state_ tex_asset_state         (const tex_t texture);
 SK_API void         tex_on_load             (tex_t texture, void (*asset_on_load_callback)(tex_t texture, void *context), void *context);
 SK_API void         tex_on_load_remove      (tex_t texture, void (*asset_on_load_callback)(tex_t texture, void *context));
-SK_API void         tex_set_colors          (tex_t texture, int32_t width, int32_t height, void *data,                                                                   tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
-SK_API void         tex_set_color_arr       (tex_t texture, int32_t width, int32_t height, void** array_data, int32_t array_count,                    int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
-SK_API void         tex_set_color_arr_mips  (tex_t texture, int32_t width, int32_t height, void** array_data, int32_t array_count, int32_t mip_count, int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_colors          (tex_t texture, int32_t width, int32_t height, const void *data,                                                                   tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_color_arr       (tex_t texture, int32_t width, int32_t height, const void* const* array_data, int32_t array_count,                    int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_color_arr_mips  (tex_t texture, int32_t width, int32_t height, const void* const* array_data, int32_t array_count, int32_t mip_count, int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
 SK_API void         tex_set_size            (tex_t texture, int32_t width, int32_t height, int32_t depth sk_default(1), int32_t array_count sk_default(1), int32_t multisample sk_default(1));
-SK_API void         tex_set_colors_3d       (tex_t texture, int32_t width, int32_t height, int32_t depth, void *data,                                                    tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
-SK_API void         tex_set_mem             (tex_t texture, void* data, size_t data_size, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
+SK_API void         tex_set_colors_3d       (tex_t texture, int32_t width, int32_t height, int32_t depth, const void *data,                                                    tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_mem             (tex_t texture, const void* data, size_t data_size, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API void         tex_add_zbuffer         (tex_t texture, tex_format_ format sk_default(tex_format_depthstencil));
 SK_API void         tex_set_zbuffer         (tex_t texture, tex_t depth_texture);
 SK_API tex_t        tex_get_zbuffer         (tex_t texture);
@@ -1990,7 +1988,7 @@ SK_API font_t       font_create_family      (const char *font_family);
 
 SK_API shader_t     shader_find             (const char *id);
 SK_API shader_t     shader_create_file      (const char *filename_utf8);
-SK_API shader_t     shader_create_mem       (void *data, size_t data_size);
+SK_API shader_t     shader_create_mem       (const void *data, size_t data_size);
 SK_API void         shader_set_id           (shader_t shader, const char *id);
 SK_API const char*  shader_get_id           (const shader_t shader);
 SK_API const char*  shader_get_name         (shader_t shader);
@@ -2412,8 +2410,8 @@ SK_API vec2          text_size_layout_16            (const char16_t* text_utf16,
 SK_API vec2          text_size_layout_constrained   (const char*     text_utf8,  text_style_t style, float max_width);
 SK_API vec2          text_size_layout_constrained_16(const char16_t* text_utf16, text_style_t style, float max_width);
 SK_API vec2          text_size_render               (vec2 layout_size,           text_style_t style, float* out_y_offset);
-SK_API vec2          text_char_at                   (const char*     text_utf8,  text_style_t style, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
-SK_API vec2          text_char_at_16                (const char16_t* text_utf16, text_style_t style, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
+SK_API vec2          text_char_at                   (const char*     text_utf8,  text_style_t style, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
+SK_API vec2          text_char_at_16                (const char16_t* text_utf16, text_style_t style, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
 
 SK_API float         text_style_get_line_height_pct (text_style_t style);
 SK_API void          text_style_set_line_height_pct (text_style_t style, float height_percentage);
@@ -2469,7 +2467,7 @@ SK_API void          model_set_bounds              (model_t model, const sk_ref(
 SK_API bounds_t      model_get_bounds              (model_t model);
 SK_API bool32_t      model_ray_intersect             (model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt);
 SK_API bool32_t      model_ray_intersect_bvh         (model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt);
-SK_API bool32_t      model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, mesh_t *out_opt_mesh sk_default(nullptr), matrix *out_opt_matrix sk_default(nullptr), uint32_t* out_opt_start_inds sk_default(nullptr));
+SK_API bool32_t      model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, mesh_t *opt_out_mesh sk_default(nullptr), matrix *opt_out_matrix sk_default(nullptr), uint32_t* opt_out_start_inds sk_default(nullptr));
 
 SK_API void          model_step_anim               (model_t model);
 SK_API bool32_t      model_play_anim               (model_t model, const char *animation_name, anim_mode_ mode);
@@ -2854,14 +2852,14 @@ SK_API void          hierarchy_set_enabled       (bool32_t enabled);
 SK_API bool32_t      hierarchy_is_enabled        (void);
 SK_API const matrix* hierarchy_to_world          (void);
 SK_API const matrix* hierarchy_to_local          (void);
-SK_API vec3          hierarchy_to_local_point    (const sk_ref(vec3  ) world_pt);
-SK_API vec3          hierarchy_to_local_direction(const sk_ref(vec3  ) world_dir);
-SK_API quat          hierarchy_to_local_rotation (const sk_ref(quat  ) world_orientation);
+SK_API vec3          hierarchy_to_local_point    (vec3 world_pt);
+SK_API vec3          hierarchy_to_local_direction(vec3 world_dir);
+SK_API quat          hierarchy_to_local_rotation (quat world_orientation);
 SK_API pose_t        hierarchy_to_local_pose     (const sk_ref(pose_t) world_pose);
 SK_API ray_t         hierarchy_to_local_ray      (ray_t world_ray);
-SK_API vec3          hierarchy_to_world_point    (const sk_ref(vec3  ) local_pt);
-SK_API vec3          hierarchy_to_world_direction(const sk_ref(vec3  ) local_dir);
-SK_API quat          hierarchy_to_world_rotation (const sk_ref(quat  ) local_orientation);
+SK_API vec3          hierarchy_to_world_point    (vec3 local_pt);
+SK_API vec3          hierarchy_to_world_direction(vec3 local_dir);
+SK_API quat          hierarchy_to_world_rotation (quat local_orientation);
 SK_API pose_t        hierarchy_to_world_pose     (const sk_ref(pose_t) local_pose);
 SK_API ray_t         hierarchy_to_world_ray      (ray_t local_ray);
 
@@ -3078,7 +3076,7 @@ SK_API audio_env_t  audio_get_env           (void);
 
 SK_API int32_t      mic_device_count     (void);
 SK_API const char*  mic_device_name      (int32_t index);
-SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default), sound_t *out_opt_stream sk_default(nullptr));
+SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default), sound_t *opt_out_stream sk_default(nullptr));
 SK_API void         mic_stop             (void);
 SK_API SK_DEPRECATED sound_t mic_get_stream(void);
 SK_API bool32_t     mic_is_recording     (void);
@@ -3121,7 +3119,7 @@ SK_API void     platform_file_picker_sz     (picker_mode_ mode, void *callback_d
 SK_API void     platform_file_picker_close  (void);
 SK_API bool32_t platform_file_picker_visible(void);
 SK_API bool32_t platform_read_file          (const char *filename_utf8,  void **out_data, size_t *out_size);
-SK_API bool32_t platform_write_file         (const char *filename_utf8,  void *data, size_t size);
+SK_API bool32_t platform_write_file         (const char *filename_utf8,  const void *data, size_t size);
 SK_API bool32_t platform_write_file_text    (const char *filename_utf8,  const char* text_utf8);
 
 SK_API bool32_t platform_keyboard_get_force_fallback(void);

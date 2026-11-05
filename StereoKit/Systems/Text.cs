@@ -169,7 +169,7 @@ namespace StereoKit
 	/// <summary>A collection of functions for rendering and working with text.
 	/// These are a lower level access to text rendering than the UI text
 	/// functions, and are completely unaware of the UI code.</summary>
-	public static class Text
+	public unsafe static class Text
 	{
 		/// <summary>Create a text style for use with other text functions! A
 		/// text style is a font plus size/color/material parameters, and are
@@ -261,7 +261,7 @@ namespace StereoKit
 		/// <param name="offZ">An additional offset on the Z axis, in the
 		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, TextStyle style, Pivot position = Pivot.Center, Align align = Align.Center, float offX=0, float offY=0, float offZ=0) 
-			=> NativeAPI.text_add_at_16(text, transform, style, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_at_16(text, &transform, style, position, align, offX, offY, offZ, Color.White);
 
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
@@ -280,7 +280,7 @@ namespace StereoKit
 		/// <param name="offZ">An additional offset on the Z axis, in the
 		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_at_16(text, transform, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_at_16(text, &transform, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
 
 		/// <inheritdoc cref="Add(string, Matrix, TextStyle, Pivot, Align, float, float, float)"/>
 		/// <param name="text">What text should be drawn?</param>
@@ -303,7 +303,7 @@ namespace StereoKit
 		/// <param name="offZ">An additional offset on the Z axis, in the
 		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, TextStyle style, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_at_16(text, transform, style, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_at_16(text, &transform, style, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <inheritdoc cref="Add(string, Matrix, Pivot, Align, float, float, float)"/>
 		/// <param name="text">What text should be drawn?</param>
@@ -324,7 +324,7 @@ namespace StereoKit
 		/// <param name="offZ">An additional offset on the Z axis, in the
 		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_at_16(text, transform, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_at_16(text, &transform, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
@@ -355,7 +355,7 @@ namespace StereoKit
 		/// transform's local space.</param>
 		/// <returns>Returns the vertical space used by this text.</returns>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, TextStyle style, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, style, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, style, position, align, offX, offY, offZ, Color.White);
 
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
@@ -384,7 +384,7 @@ namespace StereoKit
 		/// transform's local space.</param>
 		/// <returns>Returns the vertical space used by this text.</returns>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
 
 		/// <inheritdoc cref="Add(string, Matrix, Vec2, TextFit, Pivot, Align, float, float, float)"/>
 		/// <param name="text">What text should be drawn?</param>
@@ -414,7 +414,7 @@ namespace StereoKit
 		/// <param name="offZ">An additional offset on the Z axis, in the
 		/// transform's local space.</param>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <inheritdoc cref="Add(string, Matrix, Vec2, TextFit, TextStyle, Pivot, Align, float, float, float)"/>
 		/// <param name="text">What text should be drawn?</param>
@@ -446,7 +446,7 @@ namespace StereoKit
 		/// <param name="offZ">An additional offset on the Z axis, in the
 		/// transform's local space.</param>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, TextStyle style, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, style, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, style, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <summary>Sometimes you just need to know how much room some text
 		/// takes up! This finds the size of the text in meters when using the
@@ -536,6 +536,6 @@ namespace StereoKit
 		/// <returns>The sizeLayout modified to account for the size of the
 		/// most extreme glyphs.</returns>
 		public static Vec2 SizeRender(Vec2 sizeLayout, TextStyle style, out float yOffset)
-			=> NativeAPI.text_size_render(sizeLayout, style, out yOffset);
+			{ fixed (float* y = &yOffset) return NativeAPI.text_size_render(sizeLayout, style, y); }
 	}
 }
