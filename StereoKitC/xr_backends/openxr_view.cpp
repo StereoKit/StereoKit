@@ -934,17 +934,14 @@ bool openxr_render_frame() {
 		render_pipeline_draw();
 	}
 
-	// Release the swapchains for all active displays
-	// Note: MSAA resolve and depth buffer discard are handled by sk_renderer
-	// through Vulkan render pass operations (in-tile resolve for MSAA).
+	// Submits the frame. OpenXR presents through its own swapchains, and the
+	// Vulkan binding needs a released image's writes already on the queue.
+	render_pipeline_skip_present();
+
 	if (render_displays) {
 		for (int32_t i = 0; i < xr_displays    .count; i++) openxr_display_swapchain_release(&xr_displays    [i]);
 		for (int32_t i = 0; i < xr_displays_2nd.count; i++) openxr_display_swapchain_release(&xr_displays_2nd[i]);
 	}
-
-	// End the frame without swapchain presentation - OpenXR manages its own
-	// swapchains externally via xrReleaseSwapchainImage/xrEndFrame.
-	render_pipeline_skip_present();
 
 	// We're finished with rendering our layer, so send it off for display!
 	const array_t<XrCompositionLayerBaseHeader*> *composition_layers = compositor_layers_get();
