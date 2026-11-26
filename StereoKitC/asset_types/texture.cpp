@@ -1639,7 +1639,7 @@ static bool32_t tex_sh_resolve(tex_t texture, bool32_t block) {
 
 	if (texture->light_info == nullptr)
 		texture->light_info = sk_malloc_t(spherical_harmonics_t, 1);
-	skr_buffer_get    (&texture->sh_buffer, texture->light_info->coefficients, sizeof(spherical_harmonics_t));
+	skr_buffer_peek   (&texture->sh_buffer, texture->light_info->coefficients, sizeof(spherical_harmonics_t));
 	skr_buffer_destroy(&texture->sh_buffer);
 	texture->sh_buffer  = {};
 	texture->sh_pending = false;
