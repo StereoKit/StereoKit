@@ -262,12 +262,18 @@ material_t material_create(shader_t shader) {
 	result->alpha_mode = transparency_none;
 	result->shader     = material_shader;
 
+	// Post-process shaders run on depth-less fullscreen subpasses, so default
+	// them to no depth test or depth write.
+	const sksc_pass_inputs_t& pass_in   = material_shader->gpu_shader.pass_inputs;
+	bool                      is_postfx = material_shader->gpu_shader.meta.vertex_input_count == 0 &&
+	                                      (pass_in.input_color || pass_in.tile_color);
+
 	// Create the sk_renderer material with defaults
 	skr_material_info_t info = {};
 	info.shader      = &material_shader->gpu_shader;
 	info.cull        = skr_cull_back;
-	info.depth_test  = skr_compare_less;
-	info.write_mask  = skr_write_default; // Includes depth write
+	info.depth_test  = is_postfx ? skr_compare_always : skr_compare_less;
+	info.write_mask  = is_postfx ? skr_write_rgba     : skr_write_default;
 	info.depth_clamp = false;             // Default: clip, don't clamp
 	if (skr_material_create(info, &result->gpu_mat) != skr_err_success) {
 		log_err("Failed to create GPU material");

@@ -20,7 +20,6 @@ namespace sk {
 static struct {
 	bool                 wants_cpu_data;
 	int32_t              array_count;
-	tex_t                readback_tex;
 	skr_tex_readback_t   current_readback[2];
 	bool                 has_current;
 	skr_tex_readback_t   pending_readback[2];
@@ -55,6 +54,8 @@ void sensor_readback_request() {
 ///////////////////////////////////////////
 
 void sensor_readback_update(tex_t gpu_tex, int32_t width, int32_t height, int32_t array_count, const void* frame_meta, size_t frame_meta_size, uint64_t frame_id) {
+	(void)width;
+	(void)height;
 	if (!readback.wants_cpu_data)
 		return;
 
@@ -110,18 +111,12 @@ void sensor_readback_update(tex_t gpu_tex, int32_t width, int32_t height, int32_
 		}
 	}
 
-	// Create readback texture lazily, deriving format from the GPU texture
-	if (readback.readback_tex == nullptr) {
-		readback.readback_tex = tex_create(tex_type_image_nomips, gpu_tex->format);
-		tex_set_size(readback.readback_tex, width, height, 1, array_count, 1);
-	}
-
-	// Start new readback if none in-flight and source has new data
+	// Start new readback if none in-flight and source has new data.
+	// Submits with the frame (before xrEndFrame), avoiding a mid-frame flush.
 	if (readback.pending_readback_count == 0 && frame_id != readback.last_submitted_frame_id) {
-		skr_tex_copy(&gpu_tex->gpu_tex, &readback.readback_tex->gpu_tex, 0, 0, 0, 0, array_count);
 		int32_t submitted = 0;
 		for (int32_t i = 0; i < array_count; i++) {
-			if (skr_tex_readback(&readback.readback_tex->gpu_tex, 0, i, &readback.pending_readback[i]) == skr_err_success) {
+			if (skr_tex_readback(&gpu_tex->gpu_tex, 0, i, &readback.pending_readback[i]) == skr_err_success) {
 				submitted++;
 			} else {
 				break;
@@ -139,7 +134,6 @@ void sensor_readback_update(tex_t gpu_tex, int32_t width, int32_t height, int32_
 				}
 				memcpy(readback.submit_meta, frame_meta, frame_meta_size);
 			}
-			skr_cmd_flush();
 		} else {
 			// Partial failure: destroy any already-submitted readbacks
 			for (int32_t i = 0; i < submitted; i++) {
@@ -219,10 +213,6 @@ void sensor_readback_cleanup() {
 	readback.latest_meta      = nullptr;
 	readback.latest_meta_size = 0;
 	readback.wants_cpu_data   = false;
-	if (readback.readback_tex != nullptr) {
-		tex_release(readback.readback_tex);
-		readback.readback_tex = nullptr;
-	}
 }
 
 ///////////////////////////////////////////

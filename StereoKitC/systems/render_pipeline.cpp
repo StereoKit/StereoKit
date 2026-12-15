@@ -8,6 +8,9 @@
 
 #include <sk_renderer.h>
 #include <stdio.h>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 namespace sk {
 
@@ -37,8 +40,49 @@ struct pipeline_surface_t {
 
 struct render_pipeline_state_t {
 	array_t<pipeline_surface_t> surfaces;
+	int32_t                     frame_sync_fd;
+	bool                        has_frame_sync_fd;
+	bool                        want_frame_sync_fd;
 };
 static render_pipeline_state_t local = {};
+
+static void render_pipeline_close_sync_fd() {
+	if (!local.has_frame_sync_fd) return;
+#if !defined(_WIN32)
+	if (local.frame_sync_fd >= 0) close(local.frame_sync_fd);
+#endif
+	local.frame_sync_fd     = -1;
+	local.has_frame_sync_fd = false;
+}
+
+static void render_pipeline_end_frame(skr_surface_t** surfaces, uint32_t count) {
+	// An unconsumed FD means the caller stopped asking; stop exporting until asked again
+	if (local.has_frame_sync_fd) {
+		render_pipeline_close_sync_fd();
+		local.want_frame_sync_fd = false;
+	}
+	if (local.want_frame_sync_fd) {
+		int32_t  fd  = -1;
+		skr_err_ err = skr_renderer_frame_end_fd(surfaces, count, &fd);
+		if (err == skr_err_success && fd >= 0) {
+			local.frame_sync_fd     = fd;
+			local.has_frame_sync_fd = true;
+		} else if (err == skr_err_unsupported) {
+			local.want_frame_sync_fd = false;
+		}
+	} else {
+		skr_renderer_frame_end(surfaces, count);
+	}
+}
+
+int32_t render_pipeline_take_frame_sync_fd() {
+	local.want_frame_sync_fd = true;
+	if (!local.has_frame_sync_fd) return -1;
+	int32_t fd              = local.frame_sync_fd;
+	local.frame_sync_fd     = -1;
+	local.has_frame_sync_fd = false;
+	return fd;
+}
 
 ///////////////////////////////////////////
 
@@ -120,6 +164,7 @@ void render_pipeline_draw() {
 ///////////////////////////////////////////
 
 void render_pipeline_shutdown() {
+	render_pipeline_close_sync_fd();
 	for (int32_t i = 0; i < local.surfaces.count; i++)
 		render_pipeline_surface_destroy(i);
 	local.surfaces.free();
@@ -138,7 +183,7 @@ void render_pipeline_skip_present() {
 	profiler_zone();
 	// End the frame without presenting to any swapchain surface.
 	// Used by OpenXR which manages its own swapchains externally.
-	skr_renderer_frame_end(nullptr, 0);
+	render_pipeline_end_frame(nullptr, 0);
 }
 
 ///////////////////////////////////////////
@@ -256,8 +301,11 @@ static void render_pipeline_surface_update_present(pipeline_surface_id surface_i
 	surface->present_active = size.x != surface->width || size.y != surface->height || surface->viewport_scale < 1;
 	if (surface->present_active == false) return;
 
-	if (surface->present_mat == nullptr)
+	if (surface->present_mat == nullptr) {
 		surface->present_mat = material_create(sk_default_shader_blit);
+		material_set_depth_test (surface->present_mat, depth_test_always);
+		material_set_depth_write(surface->present_mat, false);
+	}
 
 	bool fresh = surface->present_tex == nullptr;
 	if (fresh) {
@@ -307,7 +355,7 @@ void render_pipeline_surface_present_swapchain(pipeline_surface_id surface_id, s
 	if (surface->resolve_target) {
 		// End frame with surface synchronization
 		skr_surface_t* surfaces[] = { skr_surface };
-		skr_renderer_frame_end(surfaces, 1);
+		render_pipeline_end_frame(surfaces, 1);
 
 		// Present to the screen
 		{

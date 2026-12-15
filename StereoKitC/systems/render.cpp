@@ -164,7 +164,6 @@ struct render_state_t {
 	bool32_t                initialized;
 	skr_render_list_t       gpu_render_list;
 
-	material_buffer_t       shader_globals;
 	matrix                  camera_root;
 	matrix                  camera_root_final;
 	matrix                  camera_root_final_inv;
@@ -228,8 +227,6 @@ bool render_init() {
 	local.primary_filter        = render_layer_all_first_person;
 	local.capture_filter        = render_layer_all_first_person;
 	local.list_active           = nullptr;
-
-	local.shader_globals  = material_buffer_create(sizeof(local.global_buffer));
 
 	skr_render_list_create(&local.gpu_render_list);
 
@@ -304,7 +301,6 @@ void render_shutdown() {
 	}
 	local.globals    .free();
 	local.globals_app.free();
-	material_buffer_release(local.shader_globals);
 
 	skr_render_list_destroy(&local.gpu_render_list);
 
@@ -997,9 +993,6 @@ void render_draw_queue(render_list_t list, const matrix *views, const matrix *pr
 		        reflection_tex->gpu_tex.mip_levels > 0 ? (float)(reflection_tex->gpu_tex.mip_levels - 1) : 0,
 		        log2f(1.8006f * (float)reflection_tex->width) }
 		: vec4{};
-
-	// Upload shader globals
-	material_buffer_set_data(local.shader_globals, &local.global_buffer);
 
 	// Every draw, since fallbacks resolve and render targets need transitions
 	for (int32_t i = 0; i < local.globals.count; i++) {

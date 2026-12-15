@@ -1677,7 +1677,7 @@ static bool _tex_compute_sh_dispatch(tex_t texture, const skr_tex_t* image) {
 	// A dispatch already in flight must land before its buffer is replaced.
 	tex_sh_resolve(texture, true);
 
-	skr_buffer_create(nullptr, 1, sizeof(spherical_harmonics_t), skr_buffer_type_storage, (skr_use_)(skr_use_dynamic | skr_use_compute_write), &texture->sh_buffer);
+	skr_buffer_create(nullptr, 1, sizeof(spherical_harmonics_t), skr_buffer_type_storage, (skr_use_)(skr_use_readback | skr_use_compute_write | skr_use_uninitialized), &texture->sh_buffer);
 
 	skr_compute_t      sh_compute = {};
 	skr_compute_info_t sh_info    = {};
