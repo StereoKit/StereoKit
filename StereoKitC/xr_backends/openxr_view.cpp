@@ -772,6 +772,16 @@ void openxr_step_time_reset() {
 
 ///////////////////////////////////////////
 
+// Ends the frame openxr_step_begin opened, and drops what was queued for it,
+// as render_pipeline_draw would have.
+static bool openxr_render_frame_abort() {
+	render_clear();
+	render_pipeline_skip_present();
+	return false;
+}
+
+///////////////////////////////////////////
+
 bool openxr_render_frame() {
 	profiler_zone();
 
@@ -798,7 +808,10 @@ bool openxr_render_frame() {
 		if (xrWaitFrameResult == XR_ERROR_SESSION_LOST) {
 			sk_quit(quit_reason_session_lost);
 		}
-		xr_check(xrWaitFrameResult, "xrWaitFrame");
+		if (XR_FAILED(xrWaitFrameResult)) {
+			log_errf("xrWaitFrame [%s]", openxr_string(xrWaitFrameResult));
+			return openxr_render_frame_abort();
+		}
 	}
 
 	// Don't track sync time, start the frame timer after xrWaitFrame
@@ -837,8 +850,10 @@ bool openxr_render_frame() {
 		skr_vk_queue_lock(queue_family);
 		XrResult begin_result = xrBeginFrame(xr_session, &begin_info);
 		skr_vk_queue_unlock(queue_family);
-		xr_check(begin_result,
-			"xrBeginFrame");
+		if (XR_FAILED(begin_result)) {
+			log_errf("xrBeginFrame [%s]", openxr_string(begin_result));
+			return openxr_render_frame_abort();
+		}
 	}
 
 	xr_time = frame_state.predictedDisplayTime;

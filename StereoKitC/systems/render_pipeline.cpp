@@ -43,6 +43,7 @@ struct render_pipeline_state_t {
 	int32_t                     frame_sync_fd;
 	bool                        has_frame_sync_fd;
 	bool                        want_frame_sync_fd;
+	bool                        no_frame_sync_fd; // Export failed, retrying would stall each frame
 };
 static render_pipeline_state_t local = {};
 
@@ -67,8 +68,9 @@ static void render_pipeline_end_frame(skr_surface_t** surfaces, uint32_t count) 
 		if (err == skr_err_success && fd >= 0) {
 			local.frame_sync_fd     = fd;
 			local.has_frame_sync_fd = true;
-		} else if (err == skr_err_unsupported) {
+		} else if (err != skr_err_success) {
 			local.want_frame_sync_fd = false;
+			local.no_frame_sync_fd   = true;
 		}
 	} else {
 		skr_renderer_frame_end(surfaces, count);
@@ -76,7 +78,7 @@ static void render_pipeline_end_frame(skr_surface_t** surfaces, uint32_t count) 
 }
 
 int32_t render_pipeline_take_frame_sync_fd() {
-	local.want_frame_sync_fd = true;
+	local.want_frame_sync_fd = !local.no_frame_sync_fd;
 	if (!local.has_frame_sync_fd) return -1;
 	int32_t fd              = local.frame_sync_fd;
 	local.frame_sync_fd     = -1;
@@ -301,11 +303,8 @@ static void render_pipeline_surface_update_present(pipeline_surface_id surface_i
 	surface->present_active = size.x != surface->width || size.y != surface->height || surface->viewport_scale < 1;
 	if (surface->present_active == false) return;
 
-	if (surface->present_mat == nullptr) {
+	if (surface->present_mat == nullptr)
 		surface->present_mat = material_create(sk_default_shader_blit);
-		material_set_depth_test (surface->present_mat, depth_test_always);
-		material_set_depth_write(surface->present_mat, false);
-	}
 
 	bool fresh = surface->present_tex == nullptr;
 	if (fresh) {

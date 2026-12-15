@@ -53,9 +53,7 @@ void sensor_readback_request() {
 
 ///////////////////////////////////////////
 
-void sensor_readback_update(tex_t gpu_tex, int32_t width, int32_t height, int32_t array_count, const void* frame_meta, size_t frame_meta_size, uint64_t frame_id) {
-	(void)width;
-	(void)height;
+void sensor_readback_update(tex_t gpu_tex, int32_t array_count, const void* frame_meta, size_t frame_meta_size, uint64_t frame_id) {
 	if (!readback.wants_cpu_data)
 		return;
 
