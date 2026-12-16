@@ -92,6 +92,27 @@ int32_t      font_source_add_data (const char *name, const void *data, size_t da
 bool         font_source_load_data(font_source_t* font);
 void         font_source_release  (int32_t id);
 
+// A glyph's uvs sit half a pixel outside its atlas rect, so sampling has
+// some room to interpolate at the edges of the glyph's quad.
+static inline void font_char_set_rect(font_char_t *ch, rect_area_t rect, int32_t atlas_w, int32_t atlas_h) {
+	ch->u0 = vert_pack_unorm16((rect.x          - 0.5f) / atlas_w);
+	ch->v0 = vert_pack_unorm16((rect.y          - 0.5f) / atlas_h);
+	ch->u1 = vert_pack_unorm16((rect.x + rect.w + 0.5f) / atlas_w);
+	ch->v1 = vert_pack_unorm16((rect.y + rect.h + 0.5f) / atlas_h);
+}
+
+// The uvs are precise to a small fraction of a pixel, so rounding gets the
+// rect back exactly.
+static inline rect_area_t font_char_get_rect(const font_char_t *ch, int32_t atlas_w, int32_t atlas_h) {
+	int32_t x0 = (int32_t)lroundf(ch->u0 * (atlas_w / 65535.0f) + 0.5f);
+	int32_t y0 = (int32_t)lroundf(ch->v0 * (atlas_h / 65535.0f) + 0.5f);
+	int32_t x1 = (int32_t)lroundf(ch->u1 * (atlas_w / 65535.0f) - 0.5f);
+	int32_t y1 = (int32_t)lroundf(ch->v1 * (atlas_h / 65535.0f) - 0.5f);
+	return rect_area_t{ x0, y0, x1 - x0, y1 - y0 };
+}
+
+///////////////////////////////////////////
+
 bool font_is_valid_extension(const char *filename) {
 	const char *ext = filename;
 	const char *last_dot = nullptr;
@@ -419,8 +440,6 @@ font_char_t font_place_glyph(font_t font, font_glyph_t glyph) {
 
 	const int32_t pad_empty   = 2;
 	const int32_t pad_content = PAD_SIZE;
-	float   to_u = 1.0f / font->atlas.w;
-	float   to_v = 1.0f / font->atlas.h;
 
 	int advance, lsb;
 	int x0, x1, y0, y1;
@@ -438,8 +457,6 @@ font_char_t font_place_glyph(font_t font, font_glyph_t glyph) {
 	if (rect_idx == -1) {
 		font_upsize_texture(font);
 		rect_idx = rect_atlas_add(&font->atlas, sw, sh);
-		to_u     = 1.0f / font->atlas.w;
-		to_v     = 1.0f / font->atlas.h;
 	}
 	rect_area_t rect       = font->atlas.packed[rect_idx];
 	rect_area_t rect_unpad = { 
@@ -457,10 +474,7 @@ font_char_t font_place_glyph(font_t font, font_glyph_t glyph) {
 	char_info.y0 = (-y0+half_pixel) / source->total_height;
 	char_info.x1 = ( x1+half_pixel) / source->total_height;
 	char_info.y1 = (-y1-half_pixel) / source->total_height;
-	char_info.u0 = (rect_unpad.x             -half_pixel) * to_u;
-	char_info.v0 = (rect_unpad.y             -half_pixel) * to_v;
-	char_info.u1 = (rect_unpad.x+rect_unpad.w+half_pixel) * to_u;
-	char_info.v1 = (rect_unpad.y+rect_unpad.h+half_pixel) * to_v;
+	font_char_set_rect(&char_info, rect_unpad, font->atlas.w, font->atlas.h);
 	return char_info;
 }
 
@@ -471,11 +485,11 @@ void font_render_glyph(font_t font, font_glyph_t glyph, const font_char_t *ch) {
 	// we're recalculating the pixel rect from the UVs, which do directly map
 	// to the rect, but also include some padding and other extra space.
 	const int32_t pad_content = PAD_SIZE;
-	const float   half_pixel  = 0.5f;
-	int32_t x = (int32_t) (ch->u0 * font->atlas.w      + half_pixel)-pad_content;
-	int32_t y = (int32_t) (ch->v0 * font->atlas.h      + half_pixel)-pad_content;
-	int32_t w = (int32_t)((ch->u1 * font->atlas.w) - x - half_pixel);
-	int32_t h = (int32_t)((ch->v1 * font->atlas.h) - y - half_pixel);
+	rect_area_t   rect        = font_char_get_rect(ch, font->atlas.w, font->atlas.h);
+	int32_t x = rect.x - pad_content;
+	int32_t y = rect.y - pad_content;
+	int32_t w = (rect.x + rect.w) - x;
+	int32_t h = (rect.y + rect.h) - y;
 	font_source_t *source = &font_sources[glyph.font];
 
 	stbtt__bitmap gbm;
@@ -530,11 +544,11 @@ void font_render_glyph(font_t font, font_glyph_t glyph, const font_char_t *ch) {
 
 ///////////////////////////////////////////
 
-inline void font_char_reuv(font_char_t *ch, float scale_x, float scale_y) {
-	ch->u0 = ch->u0 * scale_x;
-	ch->v0 = ch->v0 * scale_y;
-	ch->u1 = ch->u1 * scale_x;
-	ch->v1 = ch->v1 * scale_y;
+// Going back through the pixel rect keeps resizes from piling up rounding.
+inline void font_char_reuv(font_char_t *ch, int32_t old_w, int32_t old_h, int32_t new_w, int32_t new_h) {
+	// Glyphs without any pixels have no rect to move
+	if (ch->u1 == 0 && ch->v1 == 0) return;
+	font_char_set_rect(ch, font_char_get_rect(ch, old_w, old_h), new_w, new_h);
 }
 
 void font_upsize_texture(font_t font) {
@@ -544,8 +558,8 @@ void font_upsize_texture(font_t font) {
 	int32_t new_h = font->atlas.h;
 	if (new_w == new_h) { new_w = new_w * 2; font->atlas.free_space.add({font->atlas.w, 0, font->atlas.w, font->atlas.h}); }
 	else                { new_h = new_h * 2; font->atlas.free_space.add({0, font->atlas.h, font->atlas.w, font->atlas.h}); }
-	float scale_x = font->atlas.w / (float)new_w;
-	float scale_y = font->atlas.h / (float)new_h;
+	int32_t old_w = font->atlas.w;
+	int32_t old_h = font->atlas.h;
 
 	// Move all our glyphs over to a new chunk of memory that uses the larger
 	// size. We'll copy glyph by glyph to make sorting easier later on.
@@ -556,22 +570,19 @@ void font_upsize_texture(font_t font) {
 		
 		font_char_t ch     = font->glyph_map.items[i].value;
 		font_char_t new_ch = ch;
-		font_char_reuv(&new_ch, scale_x, scale_y);
+		font_char_reuv(&new_ch, old_w, old_h, new_w, new_h);
 		font->glyph_map.items[i].value = new_ch;
 
-		// Copy memory
-		rect_area_t src = {
-			(int32_t)(ch.u0 * font->atlas.w),
-			(int32_t)(ch.v0 * font->atlas.h),
-			(int32_t)((ch.u1-ch.u0) * font->atlas.w),
-			(int32_t)((ch.v1-ch.v0) * font->atlas.h) };
+		// Copy memory, with the same half pixel border the uvs have
+		rect_area_t rect = font_char_get_rect(&ch, old_w, old_h);
+		rect_area_t src  = { rect.x - 1, rect.y - 1, rect.w + 1, rect.h + 1 };
 		for (int32_t y = 0; y < src.h; y++) { 
 			memcpy(&new_data[src.x + (src.y+y)*new_w], &font->atlas_data[src.x + (src.y+y)*font->atlas.w], src.w * sizeof(uint8_t));
 		}
 	}
 	// Update the rest of our rectangles
-	for (int32_t i = 32; i < 128;                          i++) font_char_reuv(&font->characters         [i],       scale_x, scale_y);
-	for (int32_t i = 0;  i < font->character_map.capacity; i++) font_char_reuv(&font->character_map.items[i].value, scale_x, scale_y);
+	for (int32_t i = 32; i < 128;                          i++) font_char_reuv(&font->characters         [i],       old_w, old_h, new_w, new_h);
+	for (int32_t i = 0;  i < font->character_map.capacity; i++) font_char_reuv(&font->character_map.items[i].value, old_w, old_h, new_w, new_h);
 	
 	// This could be a faster copy, but may not make a big difference. Also
 	// doesn't allow for copying to new locations.

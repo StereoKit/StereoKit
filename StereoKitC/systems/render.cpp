@@ -311,12 +311,6 @@ void render_shutdown() {
 
 ///////////////////////////////////////////
 
-const skr_vert_type_t* render_get_default_vert() {
-	return vert_format_get_skr(VERT_FORMAT_DEFAULT);
-}
-
-///////////////////////////////////////////
-
 void render_step() {
 	profiler_zone();
 

@@ -1452,8 +1452,16 @@ SK_API sh_light_t            sh_subtract_light (      sk_ref(spherical_harmonics
 
 ///////////////////////////////////////////
 
-/*This represents a single vertex in a Mesh, all StereoKit Meshes
-currently use this exact layout!
+/*This represents a single vertex in a Mesh, and is the easiest way to
+describe one! StereoKit converts these into a smaller 24 byte layout
+when storing them, see VertexPacked for the details and for a way to
+skip the conversion.
+
+The normal is normalized during that conversion, and UVs are stored at
+16 bit precision. If you're using the normal to carry some other kind
+of data to your shader, the generic `Mesh.SetVerts` stores Vertex
+exactly as given, and `Assets.SetVertType` can do that for every new
+Mesh.
 
 It's good to fill out all values of a Vertex explicitly, as default
 values for the normal (0,0,0) and color (0,0,0,0) will cause your
@@ -1462,7 +1470,8 @@ typedef struct vert_t {
 	/*Position of the vertex, in model space coordinates.*/
 	vec3    pos;
 	/*The normal of this vertex, or the direction the vertex is
-	facing. Preferably normalized.*/
+	facing. Converting to the packed format, or any other integer normal,
+	normalizes this. Float formats store it as given.*/
 	vec3    norm;
 	/*The texture coordinates at this vertex.*/
 	vec2    uv;
@@ -1472,6 +1481,32 @@ typedef struct vert_t {
 } vert_t;
 
 static inline vert_t vert_create(vec3 position, vec3 normal sk_default({ 0,1,0 }), vec2 texture_coordinates sk_default({ 0,0 }), color32 vertex_color sk_default({ 255,255,255,255 })) { vert_t v = { position, normal, texture_coordinates, vertex_color }; return v;  }
+
+/*A 24 byte vertex, and the layout StereoKit stores most Meshes in!
+Filling these out yourself and sending them through `Mesh.SetVerts`
+skips the conversion that Vertex goes through, which is nice for a Mesh
+that changes every frame.
+
+Texture coordinates here only cover the 0-1 range. A Mesh that tiles
+or mirrors its texture needs a vertex type with float or half float
+texture coordinates instead.*/
+typedef struct vert_packed_t {
+	/*Position of the vertex, in model space coordinates.*/
+	vec3     pos;
+	/*The normal of this vertex as signed normalized bytes, where -127
+	is -1 and 127 is 1. The 4th value is unused padding.*/
+	int8_t   norm[4];
+	/*The texture coordinates at this vertex as unsigned normalized
+	values, where 0 is 0 and 65535 is 1.*/
+	uint16_t uv[2];
+	/*The color of the vertex. If you aren't using it, set it to
+	white.*/
+	color32  col;
+} vert_packed_t;
+
+static inline int8_t   vert_pack_snorm8 (float value) { value = value < -1 ? -1 : (value > 1 ? 1 : value); return (int8_t  )(value * 127.0f   + (value < 0 ? -0.5f : 0.5f)); }
+static inline uint16_t vert_pack_unorm16(float value) { value = value <  0 ?  0 : (value > 1 ? 1 : value); return (uint16_t)(value * 65535.0f + 0.5f); }
+static inline vert_packed_t vert_packed_create(vec3 position, vec3 normal sk_default({ 0,1,0 }), vec2 texture_coordinates sk_default({ 0,0 }), color32 vertex_color sk_default({ 255,255,255,255 })) { vert_packed_t v = { position, { vert_pack_snorm8(normal.x), vert_pack_snorm8(normal.y), vert_pack_snorm8(normal.z), 0 }, { vert_pack_unorm16(texture_coordinates.x), vert_pack_unorm16(texture_coordinates.y) }, vertex_color }; return v; }
 
 /*The data format of a single element of a vertex component. Normalized
   formats map their integer range onto 0-1 (unsigned) or -1-1 (signed)
@@ -1601,15 +1636,21 @@ SK_API void         mesh_draw            (mesh_t mesh, material_t material, matr
 SK_API void         mesh_set_keep_data   (mesh_t mesh, bool32_t keep_data);
 SK_API bool32_t     mesh_get_keep_data   (mesh_t mesh);
 SK_API void         mesh_set_data        (mesh_t mesh, const vert_t *in_arr_vertices, int32_t vertex_count, const vind_t *in_arr_indices, int32_t index_count, mesh_data_ flags sk_default(mesh_data_calc_bounds), int32_t priority sk_default(0));
-SK_API void         mesh_set_data_fmt    (mesh_t mesh, const vert_component_t *in_arr_format, int32_t component_count, const void *vertex_data, int32_t vertex_count, const vind_t *in_arr_indices, int32_t index_count, mesh_data_ flags sk_default(mesh_data_calc_bounds), int32_t priority sk_default(0));
+SK_API void         mesh_set_data_as     (mesh_t mesh, const vert_component_t *in_arr_type, int32_t component_count, const void *vertex_data, int32_t vertex_count, vert_fmt_ index_type, const void *index_data, int32_t index_count, mesh_data_ flags sk_default(mesh_data_calc_bounds), int32_t priority sk_default(0));
 SK_API void         mesh_set_verts       (mesh_t mesh, const vert_t *in_arr_vertices, int32_t vertex_count, bool32_t calculate_bounds sk_default(true));
-SK_API void         mesh_get_verts       (mesh_t mesh, sk_ref_arr(vert_t) out_arr_vertices, sk_ref(int32_t) out_vertex_count, memory_ reference_mode);
-SK_API void         mesh_set_verts_fmt   (mesh_t mesh, const vert_component_t *in_arr_format, int32_t component_count, const void *vertex_data, int32_t vertex_count, bool32_t calculate_bounds sk_default(true));
-SK_API void         mesh_get_verts_fmt   (mesh_t mesh, vert_component_t **out_arr_format, int32_t *out_component_count, void **out_vertex_data, int32_t *out_vertex_count, memory_ reference_mode);
-SK_API int32_t      mesh_fmt_stride      (const vert_component_t *in_arr_format, int32_t component_count);
+SK_API bool32_t     mesh_get_verts       (mesh_t mesh, vert_t *out_arr_vertices, int32_t vertex_capacity);
+SK_API void         mesh_set_verts_as    (mesh_t mesh, const vert_component_t *in_arr_type, int32_t component_count, const void *vertex_data, int32_t vertex_count, bool32_t calculate_bounds sk_default(true));
+SK_API bool32_t     mesh_get_verts_as    (mesh_t mesh, const vert_component_t *in_arr_type, int32_t component_count, void *out_vertex_data, int32_t vertex_capacity);
+SK_API void         mesh_get_verts_raw   (mesh_t mesh, vert_component_t **out_arr_type, int32_t *out_component_count, void **out_vertex_data, int32_t *out_vertex_count, memory_ reference_mode);
+SK_API int32_t      mesh_get_vert_type   (mesh_t mesh, vert_component_t *out_arr_type, int32_t component_capacity);
+SK_API vert_fmt_    mesh_get_ind_type    (mesh_t mesh);
+SK_API int32_t      vert_type_stride     (const vert_component_t *in_arr_type, int32_t component_count);
 SK_API int32_t      mesh_get_vert_count  (mesh_t mesh);
 SK_API void         mesh_set_inds        (mesh_t mesh, const vind_t *in_arr_indices, int32_t index_count);
-SK_API void         mesh_get_inds        (mesh_t mesh, sk_ref_arr(vind_t) out_arr_indices,  sk_ref(int32_t) out_index_count, memory_ reference_mode);
+SK_API bool32_t     mesh_get_inds        (mesh_t mesh, vind_t *out_arr_indices, int32_t index_capacity);
+SK_API void         mesh_set_inds_as     (mesh_t mesh, vert_fmt_ index_type, const void *index_data, int32_t index_count);
+SK_API bool32_t     mesh_get_inds_as     (mesh_t mesh, vert_fmt_ index_type, void *out_index_data, int32_t index_capacity);
+SK_API void         mesh_get_inds_raw    (mesh_t mesh, vert_fmt_ *out_index_type, void **out_index_data, int32_t *out_index_count, memory_ reference_mode);
 SK_API int32_t      mesh_get_ind_count   (mesh_t mesh);
 SK_API void         mesh_set_draw_inds   (mesh_t mesh, int32_t index_count);
 SK_API void         mesh_set_bounds      (mesh_t mesh, const sk_ref(bounds_t) bounds);
@@ -4620,6 +4661,7 @@ SK_API int32_t     assets_total_tasks          (void);
 SK_API int32_t     assets_current_task_priority(void);
 SK_API void        assets_block_for_priority   (int32_t priority);
 SK_API void        assets_block_until          (asset_t asset, asset_state_ state);
+SK_API void        assets_set_vert_type        (const vert_component_t *in_arr_type, int32_t component_count);
 SK_API int32_t     assets_count                (void);
 SK_API asset_t     assets_get_index            (int32_t index);
 SK_API asset_type_ assets_get_type             (int32_t index);

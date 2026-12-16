@@ -1027,6 +1027,8 @@ if (SK_BUILD_TESTS AND NOT ANDROID AND NOT SK_BUILD_SHARED_LIBS)
     tools/tests/tex_tests.cpp
     tools/tests/future_tests.h
     tools/tests/future_tests.cpp
+    tools/tests/vert_tests.h
+    tools/tests/vert_tests.cpp
   )
 
   # See the StereoKitCTest note: pin the standard so u8 literals stay char.

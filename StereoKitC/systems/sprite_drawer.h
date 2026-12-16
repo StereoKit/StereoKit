@@ -7,7 +7,7 @@ namespace sk {
 struct sprite_buffer_t {
 	material_t material;
 	mesh_t     mesh;
-	vert_t    *verts;
+	vert_packed_t *verts;
 	vind_t    *inds;
 	uint32_t   id;
 	int32_t    vert_count;

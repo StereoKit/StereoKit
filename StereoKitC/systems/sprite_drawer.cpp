@@ -1,6 +1,7 @@
 #include "sprite_drawer.h"
 
 #include "../asset_types/sprite.h"
+#include "../asset_types/mesh.h"
 
 #include "../libraries/array.h"
 #include "../libraries/profiler.h"
@@ -24,7 +25,7 @@ void sprite_drawer_add_buffer(material_t material) {
 	sprite_buffers.add({});
 	sprite_buffer_t &buffer = sprite_buffers.last();
 	buffer.material = material;
-	buffer.mesh     = mesh_create();
+	buffer.mesh     = mesh_create_fmt(VERT_FORMAT_PACKED, false);
 }
 
 ///////////////////////////////////////////
@@ -34,7 +35,7 @@ void sprite_buffer_ensure_capacity(sprite_buffer_t &buffer) {
 		return;
 
 	buffer.vert_cap = buffer.vert_count + 4;
-	buffer.verts    = sk_realloc_t(vert_t, buffer.verts, buffer.vert_cap);
+	buffer.verts    = sk_realloc_t(vert_packed_t, buffer.verts, buffer.vert_cap);
 
 	// regenerate indices, defer upload to step time so verts are set first
 	vind_t quads     = (vind_t)(buffer.vert_cap / 4);
@@ -83,10 +84,17 @@ void sprite_drawer_add     (sprite_t sprite, const matrix &at, color32 color) {
 	// Add a sprite quad
 	int32_t offset = buffer.vert_count;
 	vec3    normal = vec3_normalize( matrix_transform_dir(at, vec3_forward) );
-	buffer.verts[offset + 0] = { matrix_mul_point(tr, vec3{0,     0,      0}), normal, sprite->uvs[0],                           color };
-	buffer.verts[offset + 1] = { matrix_mul_point(tr, vec3{width, 0,      0}), normal, vec2{sprite->uvs[1].x, sprite->uvs[0].y}, color };
-	buffer.verts[offset + 2] = { matrix_mul_point(tr, vec3{width, height, 0}), normal, sprite->uvs[1],                           color };
-	buffer.verts[offset + 3] = { matrix_mul_point(tr, vec3{0,     height, 0}), normal, vec2{sprite->uvs[0].x, sprite->uvs[1].y}, color };
+	// All 4 corners share one normal, and 4 uv values between them
+	int8_t   n[4];
+	vert_pack_normal(normal, n);
+	uint16_t u0 = vert_pack_unorm16(sprite->uvs[0].x);
+	uint16_t v0 = vert_pack_unorm16(sprite->uvs[0].y);
+	uint16_t u1 = vert_pack_unorm16(sprite->uvs[1].x);
+	uint16_t v1 = vert_pack_unorm16(sprite->uvs[1].y);
+	buffer.verts[offset + 0] = { matrix_mul_point(tr, vec3{0,     0,      0}), { n[0], n[1], n[2], 0 }, { u0, v0 }, color };
+	buffer.verts[offset + 1] = { matrix_mul_point(tr, vec3{width, 0,      0}), { n[0], n[1], n[2], 0 }, { u1, v0 }, color };
+	buffer.verts[offset + 2] = { matrix_mul_point(tr, vec3{width, height, 0}), { n[0], n[1], n[2], 0 }, { u1, v1 }, color };
+	buffer.verts[offset + 3] = { matrix_mul_point(tr, vec3{0,     height, 0}), { n[0], n[1], n[2], 0 }, { u0, v1 }, color };
 
 	buffer.vert_count += 4;
 }
@@ -144,7 +152,7 @@ void sprite_drawer_step() {
 		if (buffer.vert_count <= 0)
 			continue;
 
-		mesh_set_verts(buffer.mesh, buffer.verts, buffer.vert_count, false);
+		mesh_set_verts_id(buffer.mesh, VERT_FORMAT_PACKED, buffer.verts, buffer.vert_count, false);
 		if (buffer.dirty_inds) {
 			mesh_set_inds(buffer.mesh, buffer.inds, buffer.ind_count);
 			buffer.dirty_inds = false;
