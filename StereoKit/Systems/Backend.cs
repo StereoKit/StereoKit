@@ -393,11 +393,15 @@ namespace StereoKit
 			/// submitted frame's GPU work! Waiting on it (e.g. via
 			/// EGL_ANDROID_native_fence_sync) guarantees all rendering
 			/// submitted up to the last frame end has completed. Call from
-			/// StereoKit's main thread. The caller owns the descriptor and
-			/// must close it. Only functional on platforms and devices
-			/// supporting external fence export.</summary>
-			/// <returns>A sync file descriptor, or -1 when unsupported or no
-			/// frame has been submitted yet.</returns>
+			/// StereoKit's main thread, once every frame. Export only starts
+			/// after the first call, so that call returns -1, and a frame
+			/// whose descriptor goes untaken stops the export until you call
+			/// again. The caller owns the descriptor and must close it. Only
+			/// functional on platforms and devices supporting external fence
+			/// export.</summary>
+			/// <returns>A sync file descriptor, or -1 when unsupported, when
+			/// there's none to take yet, or when that frame's GPU work had
+			/// already finished.</returns>
 			public static int GetFrameFenceFd()
 				=> NativeAPI.backend_vulkan_get_frame_fence_fd();
 

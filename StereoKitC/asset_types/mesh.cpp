@@ -232,7 +232,7 @@ void _mesh_set_inds (mesh_t mesh, const vind_t *indices, uint32_t index_count) {
 
 	// skr_mesh_set_inds handles static-to-dynamic conversion and resizing internally
 	bool first_set = mesh->ind_count == 0;
-	if (skr_mesh_set_inds(&mesh->gpu_mesh, indices, index_count) != skr_err_success) {
+	if (skr_mesh_set_inds(&mesh->gpu_mesh, skr_index_fmt_u32, indices, index_count) != skr_err_success) {
 		log_err("mesh_set_inds: Failed to set index data");
 	}
 	if (first_set) {

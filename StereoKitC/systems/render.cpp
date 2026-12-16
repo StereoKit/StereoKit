@@ -164,7 +164,6 @@ struct render_state_t {
 	bool32_t                initialized;
 	skr_render_list_t       gpu_render_list;
 
-	material_buffer_t       shader_globals;
 	matrix                  camera_root;
 	matrix                  camera_root_final;
 	matrix                  camera_root_final_inv;
@@ -228,8 +227,6 @@ bool render_init() {
 	local.primary_filter        = render_layer_all_first_person;
 	local.capture_filter        = render_layer_all_first_person;
 	local.list_active           = nullptr;
-
-	local.shader_globals  = material_buffer_create(sizeof(local.global_buffer));
 
 	skr_render_list_create(&local.gpu_render_list);
 
@@ -304,7 +301,6 @@ void render_shutdown() {
 	}
 	local.globals    .free();
 	local.globals_app.free();
-	material_buffer_release(local.shader_globals);
 
 	skr_render_list_destroy(&local.gpu_render_list);
 
@@ -998,9 +994,6 @@ void render_draw_queue(render_list_t list, const matrix *views, const matrix *pr
 		        log2f(1.8006f * (float)reflection_tex->width) }
 		: vec4{};
 
-	// Upload shader globals
-	material_buffer_set_data(local.shader_globals, &local.global_buffer);
-
 	// Every draw, since fallbacks resolve and render targets need transitions
 	for (int32_t i = 0; i < local.globals.count; i++) {
 		const render_global_t* g = &local.globals[i];
@@ -1020,18 +1013,14 @@ void render_pass_add_draw(skr_pass_t* pass) {
 
 ///////////////////////////////////////////
 
-// A valid post-process material declares a 'color' input attachment (the
-// scene) and no vertex inputs - it draws as a bufferless fullscreen triangle.
+// A valid post-process material reads the scene as 'color', and has no vertex
+// inputs since it draws as a bufferless fullscreen triangle.
 static bool32_t render_material_is_post_process(material_t material) {
 	if (material == nullptr || material->shader == nullptr) return false;
 
-	const sksc_shader_meta_t* meta = &material->shader->gpu_shader.meta;
-	if (meta->vertex_input_count > 0) return false;
-	for (uint32_t i = 0; i < meta->resource_count; i++) {
-		if (meta->resources[i].bind.register_type == skr_register_input_attachment &&
-		    strcmp(meta->resources[i].name, "color") == 0) return true;
-	}
-	return false;
+	const skr_shader_t* shader = &material->shader->gpu_shader;
+	return shader->meta.vertex_input_count == 0
+		&& (shader->pass_inputs.input_color || shader->pass_inputs.tile_color);
 }
 
 ///////////////////////////////////////////
@@ -1042,7 +1031,7 @@ static int32_t render_post_process_select(const material_t* materials, int32_t c
 	int32_t picked_count = 0;
 	for (int32_t i = 0; i < count; i++) {
 		if (!render_material_is_post_process(materials[i])) {
-			log_errf("'%s' is not a post-process material - its shader needs an input attachment named 'color' (SubpassInput), and no vertex inputs", materials[i] ? materials[i]->header.id_text : "null");
+			log_errf("'%s' is not a post-process material - its shader needs a 'color' input or tile attachment, and no vertex inputs", materials[i] ? materials[i]->header.id_text : "null");
 			continue;
 		}
 		if (picked_count >= SKR_PASS_MAX_POSTFX) {

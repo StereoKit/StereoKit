@@ -23,9 +23,10 @@ void                render_pipeline_surface_set_clear         (pipeline_surface_
 void                render_pipeline_surface_set_perspective   (pipeline_surface_id surface, matrix* view_matrices, matrix* proj_matrices, int32_t count);
 void                render_pipeline_surface_set_resolve_target(pipeline_surface_id surface, skr_tex_t* resolve_target);
 
-void render_pipeline_shutdown    ();
-void render_pipeline_begin_frame ();
-void render_pipeline_draw        ();
-void render_pipeline_skip_present();
+void    render_pipeline_shutdown          ();
+void    render_pipeline_begin_frame       ();
+void    render_pipeline_draw              ();
+void    render_pipeline_skip_present      ();
+int32_t render_pipeline_take_frame_sync_fd();
 
 } // namespace sk
