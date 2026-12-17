@@ -244,7 +244,7 @@ if (NOT SK_LOCAL_SK_RENDERER)
   CPMAddPackage(
     NAME sk_renderer
     GITHUB_REPOSITORY StereoKit/sk_renderer
-    GIT_TAG v2026.11.3
+    GIT_TAG v2026.12.15
   )
 else()
   # For building directly with in-progress sk_renderer changes, point this to
@@ -1027,6 +1027,8 @@ if (SK_BUILD_TESTS AND NOT ANDROID AND NOT SK_BUILD_SHARED_LIBS)
     tools/tests/tex_tests.cpp
     tools/tests/future_tests.h
     tools/tests/future_tests.cpp
+    tools/tests/vert_tests.h
+    tools/tests/vert_tests.cpp
   )
 
   # See the StereoKitCTest note: pin the standard so u8 literals stay char.

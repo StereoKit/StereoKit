@@ -1,6 +1,7 @@
 #include "stereokit.h"
 #include "_stereokit.h"
 #include "platforms/platform.h"
+#include "systems/render_pipeline.h"
 
 #include <sk_renderer.h>
 
@@ -171,7 +172,7 @@ backend_graphics_ backend_graphics_get() {
 ///////////////////////////////////////////
 
 int32_t backend_vulkan_get_frame_fence_fd() {
-	return skr_renderer_frame_fence_fd();
+	return render_pipeline_take_frame_sync_fd();
 }
 
 ///////////////////////////////////////////

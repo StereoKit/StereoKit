@@ -97,6 +97,7 @@ sk_settings_t SKSettings
 backend_vulkan_request_t BackendVulkanRequest
 vind_t uint
 vert_t Vertex
+vert_packed_t VertexPacked
 vert_component_t VertComponent
 model_node_id int
 sh_light_t SHLight
@@ -148,7 +149,7 @@ audio_env_t AudioEnvironment
 
 # Structs with existing hand-written versions elsewhere
 @noimpl hand_joint_t sound_inst_t gradient_key_t sh_light_t
-@noimpl vert_t vert_component_t
+@noimpl vert_t vert_packed_t vert_component_t
 
 # Functions with hand-written bindings in NativeAPI.Custom.cs
 # render_to/render_list_draw_now take render_settings_t by typed ref there,

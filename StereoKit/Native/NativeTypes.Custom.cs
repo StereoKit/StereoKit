@@ -242,10 +242,16 @@ namespace StereoKit
 	// Hand-written mirror of the C header's vert_t (@noimpl in APIGen) so
 	// the fields can carry VertComponent attributes. The doc comments here
 	// are duplicated from stereokit.h, keep them in sync!
-	/// <summary>This is StereoKit's default vertex layout, used by generated
-	/// meshes, model loaders, and `Mesh.SetData`. Meshes can also use a
-	/// custom layout through the generic `Mesh.SetVerts` and
-	/// `Mesh.SetData`.
+	/// <summary>This represents a single vertex in a Mesh, and is the easiest
+	/// way to describe one! StereoKit converts these into a smaller 24 byte
+	/// layout when storing them, see VertexPacked for the details and for a
+	/// way to skip the conversion.
+	///
+	/// The normal is normalized during that conversion, and UVs are stored
+	/// at 16 bit precision. If you're using the normal to carry some other
+	/// kind of data to your shader, `Mesh.SetVerts&lt;Vertex&gt;` stores
+	/// them exactly as given, and `Assets.SetVertType` can do that for
+	/// every new Mesh.
 	///
 	/// It's good to fill out all values of a Vertex explicitly, as default
 	/// values for the normal (0,0,0) and color (0,0,0,0) will cause your
@@ -257,7 +263,8 @@ namespace StereoKit
 		[VertComponent(VertSemantic.Position, VertFmt.F32, 3)]
 		public Vec3 pos;
 		/// <summary>The normal of this vertex, or the direction the vertex is
-		/// facing. Preferably normalized.</summary>
+		/// facing. Converting to the packed format, or any other integer
+		/// normal, normalizes this. Float formats store it as given.</summary>
 		[VertComponent(VertSemantic.Normal, VertFmt.F32, 3)]
 		public Vec3 norm;
 		/// <summary>The texture coordinates at this vertex.</summary>
@@ -317,6 +324,134 @@ namespace StereoKit
 			norm = normal;
 			uv   = textureCoordinates;
 			col  = color;
+		}
+	}
+
+	// Hand-written mirror of the C header's vert_packed_t (@noimpl in APIGen)
+	// so the fields can carry VertComponent attributes. The doc comments here
+	// are duplicated from stereokit.h, keep them in sync!
+	/// <summary>A 24 byte vertex, and the layout StereoKit stores most Meshes
+	/// in! Filling these out yourself and sending them through
+	/// `Mesh.SetVerts&lt;VertexPacked&gt;` skips the conversion that Vertex
+	/// goes through, which is nice for a Mesh that changes every frame.
+	///
+	/// Texture coordinates here only cover the 0-1 range. A Mesh that tiles
+	/// or mirrors its texture needs a vertex type with float or half float
+	/// texture coordinates instead.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	public struct VertexPacked
+	{
+		/// <summary>Position of the vertex, in model space coordinates.</summary>
+		[VertComponent(VertSemantic.Position, VertFmt.F32, 3)]
+		public Vec3 pos;
+		/// <summary>The normal of this vertex as signed normalized bytes,
+		/// where -127 is -1 and 127 is 1. The w value is unused padding. The
+		/// Normal property reads and writes this as a Vec3.</summary>
+		[VertComponent(VertSemantic.Normal, VertFmt.I8Normalized, 4)]
+		public SByte4 norm;
+		/// <summary>The texture coordinates at this vertex as unsigned
+		/// normalized values, where 0 is 0 and 65535 is 1. The UV property
+		/// reads and writes this as a Vec2.</summary>
+		[VertComponent(VertSemantic.Texcoord, VertFmt.U16Normalized, 2)]
+		public UShort2 uv;
+		/// <summary>The color of the vertex. If you aren't using it, set it to
+		/// white.</summary>
+		[VertComponent(VertSemantic.Color, VertFmt.U8Normalized, 4)]
+		public Color32 col;
+
+		/// <summary>The normal of this vertex as a Vec3. Setting this clamps
+		/// each axis to -1 to 1, so normalize it first!</summary>
+		public Vec3 Normal
+		{
+			get => new Vec3(
+				MathF.Max(norm.x / 127.0f, -1),
+				MathF.Max(norm.y / 127.0f, -1),
+				MathF.Max(norm.z / 127.0f, -1));
+			set => norm = new SByte4(PackSNorm8(value.x), PackSNorm8(value.y), PackSNorm8(value.z), 0);
+		}
+
+		/// <summary>The texture coordinates at this vertex as a Vec2. Setting
+		/// this clamps each axis to 0 to 1.</summary>
+		public Vec2 UV
+		{
+			get => new Vec2(uv.x / 65535.0f, uv.y / 65535.0f);
+			set => uv = new UShort2(PackUNorm16(value.x), PackUNorm16(value.y));
+		}
+
+		/// <summary>Create a new VertexPacked from the same values a Vertex
+		/// uses.</summary>
+		/// <param name="position">Location of the Vertex, this is typically
+		/// meters in Model space.</param>
+		/// <param name="normal">The direction the Vertex is facing. This
+		/// should be normalized, each axis gets clamped to -1 to 1.</param>
+		/// <param name="textureCoordinates">What part of a texture is this
+		/// Vertex anchored to? (0,0) is top left of the texture, and (1,1)
+		/// is the bottom right. Values outside of 0-1 get clamped.</param>
+		/// <param name="color">The color of the Vertex, a good default here
+		/// is white.</param>
+		public VertexPacked(Vec3 position, Vec3 normal, Vec2 textureCoordinates, Color32 color)
+		{
+			pos    = position;
+			norm   = default;
+			uv     = default;
+			col    = color;
+			Normal = normal;
+			UV     = textureCoordinates;
+		}
+
+		static sbyte  PackSNorm8 (float value) { value = Math.Clamp(value, -1, 1); return (sbyte )(value * 127.0f   + (value < 0 ? -0.5f : 0.5f)); }
+		static ushort PackUNorm16(float value) { value = Math.Clamp(value,  0, 1); return (ushort)(value * 65535.0f + 0.5f); }
+	}
+
+	/// <summary>4 signed bytes, for vertex components like a normal that's
+	/// stored as VertFmt.I8Normalized, where -127 is -1 and 127 is 1. This
+	/// is here so a vertex struct can hold such a component in a single
+	/// field, see VertexPacked for an example.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	public struct SByte4
+	{
+		/// <summary>X component.</summary>
+		public sbyte x;
+		/// <summary>Y component.</summary>
+		public sbyte y;
+		/// <summary>Z component.</summary>
+		public sbyte z;
+		/// <summary>W component.</summary>
+		public sbyte w;
+
+		/// <summary>Creates an SByte4 from its components.</summary>
+		/// <param name="x">X component.</param>
+		/// <param name="y">Y component.</param>
+		/// <param name="z">Z component.</param>
+		/// <param name="w">W component.</param>
+		public SByte4(sbyte x, sbyte y, sbyte z, sbyte w)
+		{
+			this.x = x;
+			this.y = y;
+			this.z = z;
+			this.w = w;
+		}
+	}
+
+	/// <summary>2 unsigned 16 bit values, for vertex components like a
+	/// texture coordinate that's stored as VertFmt.U16Normalized, where 0 is
+	/// 0 and 65535 is 1. This is here so a vertex struct can hold such a
+	/// component in a single field, see VertexPacked for an example.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	public struct UShort2
+	{
+		/// <summary>X component.</summary>
+		public ushort x;
+		/// <summary>Y component.</summary>
+		public ushort y;
+
+		/// <summary>Creates a UShort2 from its components.</summary>
+		/// <param name="x">X component.</param>
+		/// <param name="y">Y component.</param>
+		public UShort2(ushort x, ushort y)
+		{
+			this.x = x;
+			this.y = y;
 		}
 	}
 

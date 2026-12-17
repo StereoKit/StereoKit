@@ -13,6 +13,7 @@
 
 #include "../../stereokit.h"
 #include "../../systems/render.h"
+#include "../../asset_types/mesh.h"
 #include "../../hands/input_hand.h"
 
 #define XR_EXT_FUNCTIONS( X )    \
@@ -173,15 +174,15 @@ void xr_ext_msft_hand_mesh_update_mesh(handed_ handed, hand_mesh_t* ref_hand_mes
 	XrHandTrackerEXT tracker = xr_ext_hand_tracking_get_tracker(handed);
 
 	if (ref_hand_mesh->mesh == nullptr) {
-		ref_hand_mesh->mesh = mesh_create();
+		ref_hand_mesh->mesh = mesh_create_fmt(VERT_FORMAT_PACKED, false);
 		mesh_set_keep_data(ref_hand_mesh->mesh, false);
 
 		ref_hand_mesh->ind_count  = local.mesh_src[h].indexBuffer.indexCapacityInput;
 		ref_hand_mesh->vert_count = local.mesh_src[h].vertexBuffer.vertexCapacityInput;
 		ref_hand_mesh->inds       = sk_malloc_t(vind_t, ref_hand_mesh->ind_count );
-		ref_hand_mesh->verts      = sk_malloc_t(vert_t, ref_hand_mesh->vert_count);
+		ref_hand_mesh->verts      = sk_malloc_t(vert_packed_t, ref_hand_mesh->vert_count);
 		for (uint32_t i = 0; i < ref_hand_mesh->vert_count; i++)
-			ref_hand_mesh->verts[i] = { vec3_zero, vec3_zero, {0.5f,0.5f}, {255,255,255,255} };
+			ref_hand_mesh->verts[i] = vert_packed_create(vec3_zero, vec3_zero, {0.5f,0.5f}, {255,255,255,255});
 	}
 
 	XrHandMeshUpdateInfoMSFT info = { XR_TYPE_HAND_MESH_UPDATE_INFO_MSFT };
@@ -200,10 +201,12 @@ void xr_ext_msft_hand_mesh_update_mesh(handed_ handed, hand_mesh_t* ref_hand_mes
 		// just switched away from another mesh type
 		if (local.mesh_src[h].vertexBufferChanged || local.mesh_dirty[h]) {
 			for (uint32_t v = 0; v < local.mesh_src[h].vertexBuffer.vertexCountOutput; v++) {
-				memcpy(&ref_hand_mesh->verts[v].pos,  &local.mesh_src[h].vertexBuffer.vertices[v].position, sizeof(vec3));
-				memcpy(&ref_hand_mesh->verts[v].norm, &local.mesh_src[h].vertexBuffer.vertices[v].normal,   sizeof(vec3));
+				vec3 normal;
+				memcpy(&ref_hand_mesh->verts[v].pos, &local.mesh_src[h].vertexBuffer.vertices[v].position, sizeof(vec3));
+				memcpy(&normal,                      &local.mesh_src[h].vertexBuffer.vertices[v].normal,   sizeof(vec3));
+				vert_pack_normal(normal, ref_hand_mesh->verts[v].norm);
 			}
-			mesh_set_verts(ref_hand_mesh->mesh, ref_hand_mesh->verts, local.mesh_src[h].vertexBuffer.vertexCountOutput, false);
+			mesh_set_verts_id(ref_hand_mesh->mesh, VERT_FORMAT_PACKED, ref_hand_mesh->verts, local.mesh_src[h].vertexBuffer.vertexCountOutput, false);
 		}
 
 		// Update hand mesh indices when they've changed, or when we've
@@ -238,9 +241,8 @@ void xr_ext_msft_hand_mesh_update_mesh(handed_ handed, hand_mesh_t* ref_hand_mes
 				float angle = atan2f(fabsf(pt.y), h==handed_left?-pt.x:pt.x) * rad2deg;
 				float mag   = fmaxf(0, fminf(pt.y*2, sqrtf(pt.x*pt.x + pt.y*pt.y)));
 
-				ref_hand_mesh->verts[i].uv = { 
-					(fminf(125, fmaxf(55, angle))-55)/70.0f, 
-					1-(fminf(1,mag / .17f)) };
+				ref_hand_mesh->verts[i].uv[0] = vert_pack_unorm16((fminf(125, fmaxf(55, angle))-55)/70.0f);
+				ref_hand_mesh->verts[i].uv[1] = vert_pack_unorm16(1-(fminf(1,mag / .17f)));
 			}
 		}
 		local.mesh_dirty[h] = false;

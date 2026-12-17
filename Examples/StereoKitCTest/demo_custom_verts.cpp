@@ -53,7 +53,7 @@ void demo_custom_verts_init() {
 	};
 
 	custom_verts_mesh = mesh_create();
-	mesh_set_data_fmt(custom_verts_mesh, vert_pos_col_fmt, _countof(vert_pos_col_fmt), verts, _countof(verts), inds, _countof(inds));
+	mesh_set_data_as(custom_verts_mesh, vert_pos_col_fmt, _countof(vert_pos_col_fmt), verts, _countof(verts), vert_fmt_u32, inds, _countof(inds));
 
 	// Quick sanity checks for the custom format APIs, results land in the
 	// log where the test runner can spot them.
@@ -74,8 +74,8 @@ void demo_custom_verts_init() {
 	int32_t           fmt_count = 0;
 	void*             raw       = nullptr;
 	int32_t           raw_count = 0;
-	mesh_get_verts_fmt(custom_verts_mesh, &fmt, &fmt_count, &raw, &raw_count, memory_reference);
-	log_infof("custom_verts get_fmt:   %s <~BLK>(expected matching format and data)<~clr>",
+	mesh_get_verts_raw(custom_verts_mesh, &fmt, &fmt_count, &raw, &raw_count, memory_reference);
+	log_infof("custom_verts get_raw:   %s <~BLK>(expected matching format and data)<~clr>",
 		fmt_count == _countof(vert_pos_col_fmt) && memcmp(fmt, vert_pos_col_fmt, sizeof(vert_pos_col_fmt)) == 0 &&
 		raw_count == _countof(verts)            && memcmp(raw, verts, sizeof(verts)) == 0
 		? "<~GRN>pass<~clr>" : "<~RED>FAIL<~clr>");

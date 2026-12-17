@@ -4,6 +4,7 @@
 #include "interactors.h"
 
 #include "../libraries/array.h"
+#include "../asset_types/mesh.h"
 #include "../utils/sdf.h"
 #include "../sk_math.h"
 #include "../platforms/platform.h"
@@ -817,18 +818,20 @@ void ui_quadrant_size_verts(vert_t *verts, int32_t count, float overflow) {
 ///////////////////////////////////////////
 
 void ui_quadrant_size_mesh(mesh_t ref_mesh, float overflow) {
-	vert_t *verts      = nullptr;
-	int32_t vert_count = 0;
-	mesh_get_verts        (ref_mesh, &verts, &vert_count, memory_reference);
-	ui_quadrant_size_verts(verts, vert_count, overflow);
-	mesh_set_verts        (ref_mesh, verts, vert_count);
+	int32_t vert_count = mesh_get_vert_count(ref_mesh);
+	vert_t *verts      = sk_malloc_t(vert_t, vert_count);
+	if (mesh_get_verts(ref_mesh, verts, vert_count)) {
+		ui_quadrant_size_verts(verts, vert_count, overflow);
+		mesh_set_verts        (ref_mesh, verts, vert_count);
+	}
+	sk_free(verts);
 }
 
 ///////////////////////////////////////////
 
 void ui_default_aura_mesh(mesh_t *mesh, float tube_diameter, float corner_radius, float shrink, int32_t quadrant_slices, int32_t tube_corners) {
 	if (*mesh == nullptr) {
-		*mesh = mesh_create();
+		*mesh = mesh_create_fmt(VERT_FORMAT_PACKED, true);
 	}
 
 	int32_t vert_count = quadrant_slices * tube_corners * 4;
@@ -1031,7 +1034,7 @@ void _ui_gen_quadrant_mesh(mesh_t *mesh, ui_corner_ rounded_corners, float corne
 	}
 
 	if (*mesh == nullptr)
-		*mesh = mesh_create();
+		*mesh = mesh_create_fmt(VERT_FORMAT_PACKED, true);
 	mesh_set_data(*mesh, verts.data, verts.count, inds.data, inds.count, mesh_data_calc_bounds);
 	verts.free();
 	inds .free();

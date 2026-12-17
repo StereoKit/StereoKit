@@ -44,10 +44,11 @@ struct model_load_t {
 	tex_data_         tex_flags;
 	model_format_     format;
 	void*             format_data;
+	vert_storage_t    storage; // default vertex format at request time
 };
 
 typedef bool (*modelfmt_metadata_fn)(model_t model, const char *filename, const void *file_data, size_t file_size, shader_t shader, int32_t priority, tex_data_ tex_flags, void **out_format_data);
-typedef bool (*modelfmt_meshes_fn)  (model_t model, const char *filename, shader_t shader, int32_t priority, tex_data_ tex_flags, void *format_data);
+typedef bool (*modelfmt_meshes_fn)  (model_t model, const char *filename, shader_t shader, int32_t priority, tex_data_ tex_flags, vert_storage_t storage, void *format_data);
 typedef void (*modelfmt_free_fn)    (void *format_data);
 
 struct model_fmt_t {
@@ -119,7 +120,7 @@ static asset_action_result_ model_load_meshes(asset_task_t *, asset_header_t *as
 	model_t       model = (model_t)asset;
 	model_load_t *load  = (model_load_t *)data;
 
-	if (!model_format_fns[load->format].meshes(model, load->filename, load->shader, load->priority, load->tex_flags, load->format_data)) {
+	if (!model_format_fns[load->format].meshes(model, load->filename, load->shader, load->priority, load->tex_flags, load->storage, load->format_data)) {
 		log_errf("Issue loading mesh data for: %s", load->filename);
 		return asset_action_fail;
 	}
@@ -142,6 +143,7 @@ static void model_load_free(asset_header_t *, void *data) {
 	sk_free                            (load->filename);
 	sk_free                            (load->file_data);
 	sk_free                            (load->file_read.data);
+	vert_format_release                (load->storage.format);
 	shader_release                     (load->shader);
 	sk_free                            (load);
 }
@@ -258,6 +260,7 @@ model_t model_create_mem(const char *filename, const void *data, size_t data_siz
 	load->priority  = priority;
 	load->tex_flags = tex_flags;
 	load->format    = format;
+	load->storage   = vert_format_default_ref();
 	if (shader) shader_addref(shader);
 
 	load->file_size = data_size;
@@ -309,6 +312,7 @@ model_t model_create_file(const char *filename, shader_t shader, int32_t priorit
 	load->priority  = priority;
 	load->tex_flags = tex_flags;
 	load->format    = format;
+	load->storage   = vert_format_default_ref();
 	if (shader) shader_addref(shader);
 
 	static const asset_action_t actions[] = {

@@ -3,6 +3,7 @@
 #include "../sk_math.h"
 #include "../sk_memory.h"
 #include "../hierarchy.h"
+#include "../asset_types/mesh.h"
 #include "../libraries/array.h"
 #include "../libraries/profiler.h"
 
@@ -32,7 +33,8 @@ bool line_drawer_init() {
 	local.line_material = material_create(line_shader);
 	shader_release(line_shader);
 
-	local.line_mesh = mesh_create();
+	// Lines carry a position in the normal, which packed formats can't hold
+	local.line_mesh = mesh_create_fmt(VERT_FORMAT_VERT, false);
 	mesh_set_id       (local.line_mesh, "sk/render/line_mesh");
 	mesh_set_keep_data(local.line_mesh, false);
 

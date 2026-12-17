@@ -737,7 +737,10 @@ namespace StereoKit
 		/// `[[vk::input_attachment_index(0)]] SubpassInput&lt;float4&gt; color;`
 		/// read with `color.SubpassLoad()`), draws as a bufferless
 		/// fullscreen triangle from SV_VertexID, and so cannot have vertex
-		/// inputs. It may also read depth through an input attachment named
+		/// inputs. On devices with VK_QCOM_tile_shading, 'color' may instead
+		/// be a tile attachment (`[tile_attachment] Texture2D&lt;float4&gt;
+		/// color;`), which can sample neighboring pixels within the
+		/// shader's `//--apron`. It may also read depth through an input attachment named
 		/// 'depth' at index 1. Materials that don't qualify are rejected
 		/// with an error log. Regular textures and Material parameters work
 		/// normally, and can be animated per-frame.

@@ -76,8 +76,31 @@ static asset_action_result_ mesh_file_build(asset_task_t*, asset_header_t* asset
 	}
 	sk_free(load->file_data);
 	load->file_size = 0;
-	if (!built) asset->state = asset_state_error_unsupported;
-	return built ? asset_action_done : asset_action_fail;
+	if (!built) {
+		asset->state = asset_state_error_unsupported;
+		return asset_action_fail;
+	}
+
+	// The builders all make vert_t, the mesh may store something else
+	mesh_t mesh = (mesh_t)asset;
+	if (mesh->vert_format != VERT_FORMAT_VERT && load->mesh.vert_count > 0) {
+		void*   stored    = sk_malloc(load->mesh.vert_count * vert_format_get_stride(mesh->vert_format));
+		int32_t format_id = mesh_convert_verts(VERT_FORMAT_VERT, load->mesh.verts, mesh->vert_format, mesh->vert_auto, stored, load->mesh.vert_count);
+		sk_free(load->mesh.verts);
+		load->mesh.verts = stored;
+
+		vert_format_addref (format_id);
+		vert_format_release(load->mesh.vert_format);
+		load->mesh.vert_format = format_id;
+	}
+	if (load->mesh.vert_count <= 65536 && load->mesh.ind_count > 0) {
+		uint16_t* narrow = sk_malloc_t(uint16_t, load->mesh.ind_count);
+		mesh_narrow_inds((const vind_t*)load->mesh.inds, narrow, load->mesh.ind_count, load->mesh.vert_count);
+		sk_free(load->mesh.inds);
+		load->mesh.inds       = narrow;
+		load->mesh.ind_stride = sizeof(uint16_t);
+	}
+	return asset_action_done;
 }
 
 ///////////////////////////////////////////
@@ -102,8 +125,8 @@ static void mesh_file_on_failure(asset_header_t* asset, void*) {
 static void mesh_file_add_task(mesh_t mesh, mesh_file_load_t* load, const asset_action_t* actions, int32_t action_count, int32_t priority, size_t complexity_bytes) {
 	mesh->header.state     = asset_state_loading;
 	load->mesh.calc_bounds = true;
-	load->mesh.vert_format = VERT_FORMAT_DEFAULT;
-	vert_format_addref(VERT_FORMAT_DEFAULT);
+	load->mesh.vert_format = VERT_FORMAT_VERT;
+	vert_format_addref(VERT_FORMAT_VERT);
 
 	asset_task_t task = {};
 	task.asset        = &mesh->header;

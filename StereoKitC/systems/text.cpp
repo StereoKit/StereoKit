@@ -4,6 +4,7 @@
 #include "text.h"
 #include "../stereokit.h"
 #include "../asset_types/font.h"
+#include "../asset_types/mesh.h"
 #include "../systems/defaults.h"
 #include "../hierarchy.h"
 #include "../sk_math_dx.h"
@@ -38,7 +39,7 @@ struct text_buffer_t {
 	font_t         font;
 	material_t     material;
 	mesh_t         mesh;
-	vert_t        *verts; // TODO: potentially change this to array_t
+	vert_packed_t *verts; // TODO: potentially change this to array_t
 	render_layer_  layer;
 	int32_t        vert_count;
 	int32_t        vert_cap;
@@ -69,7 +70,7 @@ void text_buffer_ensure_capacity(text_buffer_t &buffer, size_t characters) {
 		return;
 
 	buffer.vert_cap   = maxi(buffer.vert_count + (int)characters * 4, buffer.vert_cap * 2);
-	buffer.verts      = sk_realloc_t(vert_t, buffer.verts, buffer.vert_cap);
+	buffer.verts      = sk_realloc_t(vert_packed_t, buffer.verts, buffer.vert_cap);
 	buffer.dirty_inds = true;
 }
 
@@ -155,7 +156,7 @@ int32_t text_buffer_find(font_t font, material_t material, render_layer_ layer) 
 	int32_t        index  = text_buffers.add({});
 	text_buffer_t *buffer = &text_buffers[index];
 
-	buffer->mesh     = mesh_create();
+	buffer->mesh     = mesh_create_fmt(VERT_FORMAT_PACKED, false);
 	buffer->font     = font;
 	buffer->material = material;
 	buffer->layer    = layer;
@@ -559,22 +560,34 @@ vec2 text_char_at_16(const char16_t* text_utf16, text_style_t style, int32_t cha
 
 ///////////////////////////////////////////
 
-void text_add_quad(float x, float y, float off_z, const font_char_t *char_info, const _text_style_t *style_data, color32 color, text_buffer_t &buffer, vec3 base, vec3 normal, vec3 up, vec3 right) {
+static inline void text_add_verts(text_buffer_t &buffer, vec3 a, vec3 b, vec3 c, vec3 d, uint16_t u_a, uint16_t v_a, uint16_t u_c, uint16_t v_c, const int8_t *n, color32 color) {
+	vert_packed_t *v = &buffer.verts[buffer.vert_count];
+	buffer.vert_count += 4;
+	v[0] = { a, { n[0], n[1], n[2], 0 }, { u_a, v_a }, color };
+	v[1] = { b, { n[0], n[1], n[2], 0 }, { u_c, v_a }, color };
+	v[2] = { c, { n[0], n[1], n[2], 0 }, { u_c, v_c }, color };
+	v[3] = { d, { n[0], n[1], n[2], 0 }, { u_a, v_c }, color };
+}
+
+///////////////////////////////////////////
+
+void text_add_quad(float x, float y, float off_z, const font_char_t *char_info, const _text_style_t *style_data, color32 color, text_buffer_t &buffer, vec3 base, vec3 normal, const int8_t *normal_packed, vec3 up, vec3 right) {
 	base -= normal * off_z;
 	vec3 x_min = base + (x - char_info->x0 * style_data->scale) * right;
 	vec3 x_max = base + (x - char_info->x1 * style_data->scale) * right;
 	vec3 y_min =        (y + char_info->y0 * style_data->scale) * up;
 	vec3 y_max =        (y + char_info->y1 * style_data->scale) * up;
 
-	buffer.verts[buffer.vert_count++] = { x_min + y_min, normal, vec2{ char_info->u0, char_info->v0 }, color };
-	buffer.verts[buffer.vert_count++] = { x_max + y_min, normal, vec2{ char_info->u1, char_info->v0 }, color };
-	buffer.verts[buffer.vert_count++] = { x_max + y_max, normal, vec2{ char_info->u1, char_info->v1 }, color };
-	buffer.verts[buffer.vert_count++] = { x_min + y_max, normal, vec2{ char_info->u0, char_info->v1 }, color };
+	text_add_verts(buffer,
+		x_min + y_min, x_max + y_min, x_max + y_max, x_min + y_max,
+		char_info->u0, char_info->v0,
+		char_info->u1, char_info->v1,
+		normal_packed, color);
 }
 
 ///////////////////////////////////////////
 
-void text_add_quad_clipped(float x, float y, float off_z, vec2 bounds_min, vec2 bounds_max, const font_char_t *char_info, const _text_style_t *style_data, color32 color, text_buffer_t &buffer, const XMMATRIX &tr, vec3 normal, vec3 up, vec3 right) {
+void text_add_quad_clipped(float x, float y, float off_z, vec2 bounds_min, vec2 bounds_max, const font_char_t *char_info, const _text_style_t *style_data, color32 color, text_buffer_t &buffer, const XMMATRIX &tr, const int8_t *normal_packed, vec3 up, vec3 right) {
 	float x_max = x - char_info->x0 * style_data->scale;
 	float x_min = x - char_info->x1 * style_data->scale;
 	float y_max = y + char_info->y0 * style_data->scale;
@@ -587,6 +600,7 @@ void text_add_quad_clipped(float x, float y, float off_z, vec2 bounds_min, vec2 
 		y_max < bounds_min.y)
 		return;
 
+	// These stay in the glyph's packed 0-65535 units while they get clipped
 	float u_max = char_info->u0;
 	float u_min = char_info->u1;
 	float v_max = char_info->v0;
@@ -610,10 +624,14 @@ void text_add_quad_clipped(float x, float y, float off_z, vec2 bounds_min, vec2 
 		y_max = bounds_max.y;
 	}
 
-	buffer.verts[buffer.vert_count++] = { matrix_mul_point(tr, vec3{ x_max, y_max, off_z }), normal, vec2{ u_max, v_max }, color };
-	buffer.verts[buffer.vert_count++] = { matrix_mul_point(tr, vec3{ x_min, y_max, off_z }), normal, vec2{ u_min, v_max }, color };
-	buffer.verts[buffer.vert_count++] = { matrix_mul_point(tr, vec3{ x_min, y_min, off_z }), normal, vec2{ u_min, v_min }, color };
-	buffer.verts[buffer.vert_count++] = { matrix_mul_point(tr, vec3{ x_max, y_min, off_z }), normal, vec2{ u_max, v_min }, color };
+	text_add_verts(buffer,
+		matrix_mul_point(tr, vec3{ x_max, y_max, off_z }),
+		matrix_mul_point(tr, vec3{ x_min, y_max, off_z }),
+		matrix_mul_point(tr, vec3{ x_min, y_min, off_z }),
+		matrix_mul_point(tr, vec3{ x_max, y_min, off_z }),
+		(uint16_t)(u_max + 0.5f), (uint16_t)(v_max + 0.5f),
+		(uint16_t)(u_min + 0.5f), (uint16_t)(v_min + 0.5f),
+		normal_packed, color);
 }
 
 ///////////////////////////////////////////
@@ -642,6 +660,9 @@ float text_add_in_g(const C* text, const matrix& transform, vec2 size, text_fit_
 		math_matrix_to_fast(transform, &tr);
 	}
 	vec3 normal = matrix_mul_direction(tr, vec3_forward);
+	// The transform's scale is in that normal, which bytes can't hold
+	vec3   normal_unit      = vec3_normalize(normal);
+	int8_t normal_packed[4] = { vert_pack_snorm8(normal_unit.x), vert_pack_snorm8(normal_unit.y), vert_pack_snorm8(normal_unit.z), 0 };
 
 	// Debug draw bounds
 	/*vec3 dbg_start = matrix_transform_pt(transform, {off_x, off_y, off_z});
@@ -717,7 +738,7 @@ float text_add_in_g(const C* text, const matrix& transform, vec2 size, text_fit_
 		while(char_decode_b_T(text, &text, &c)) {
 			const font_char_t *char_info = font_get_glyph(style->font, c);
 			if (!text_is_space(c)) {
-				text_add_quad_clipped(pos.x, pos.y, off_z, bounds_min, bounds_max, char_info, style, color, buffer, tr, normal, up, right);
+				text_add_quad_clipped(pos.x, pos.y, off_z, bounds_min, bounds_max, char_info, style, color, buffer, tr, normal_packed, up, right);
 			}
 			text_step_position<C, char_decode_b_T>(c, char_info, text, style, align, wrap, bounds.x, start.x, &line_remaining, &pos);
 		}
@@ -725,7 +746,7 @@ float text_add_in_g(const C* text, const matrix& transform, vec2 size, text_fit_
 		while (char_decode_b_T(text, &text, &c)) {
 			const font_char_t* char_info = font_get_glyph(style->font, c);
 			if (!text_is_space(c)) {
-				text_add_quad(pos.x, pos.y, off_z, char_info, style, color, buffer, base, normal, up, right);
+				text_add_quad(pos.x, pos.y, off_z, char_info, style, color, buffer, base, normal, normal_packed, up, right);
 			}
 			text_step_position<C, char_decode_b_T>(c, char_info, text, style, align, wrap, bounds.x, start.x, &line_remaining, &pos);
 		}
@@ -753,7 +774,7 @@ void text_step() {
 		if (buffer.vert_count <= 0)
 			continue;
 
-		mesh_set_verts    (buffer.mesh, buffer.verts, buffer.vert_count, false);
+		mesh_set_verts_id(buffer.mesh, VERT_FORMAT_PACKED, buffer.verts, buffer.vert_count, false);
 		text_buffer_check_dirty_inds(buffer);
 		mesh_set_draw_inds(buffer.mesh, (buffer.vert_count / 4) * 6);
 

@@ -9,8 +9,8 @@ namespace sk {
 
 struct font_char_t {
 	float x0,y0,x1,y1;
-	float u0,v0,u1,v1;
 	float xadvance;
+	uint16_t u0,v0,u1,v1; // unsigned normalized, as text vertices store them
 };
 
 struct font_glyph_t {

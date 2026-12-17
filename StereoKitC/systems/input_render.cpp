@@ -8,6 +8,7 @@
 #include "input.h"
 #include "input_render.h"
 #include "../asset_types/texture_.h"
+#include "../asset_types/mesh.h"
 #include "../hands/input_hand.h"
 #include "../libraries/array.h"
 #include "../xr_backends/openxr.h"
@@ -78,13 +79,13 @@ bool input_render_init() {
 
 	// Hand interaction profiles only give a poke pose, so draw just the index
 	// fingertip there instead of a full simulated hand.
-	local.finger_cap_mesh = mesh_create();
+	local.finger_cap_mesh = mesh_create_fmt(VERT_FORMAT_PACKED, true);
 	input_gen_finger_cap_mesh(local.finger_cap_mesh);
 
 	for (int32_t i = 0; i < handed_max; i++) {
 		// Set up the hand mesh
 		local.hand_fallback_mesh[i].root_transform = matrix_identity;
-		local.hand_fallback_mesh[i].mesh           = mesh_create();
+		local.hand_fallback_mesh[i].mesh           = mesh_create_fmt(VERT_FORMAT_PACKED, false);
 		mesh_set_keep_data(local.hand_fallback_mesh[i].mesh, false);
 		mesh_set_id       (local.hand_fallback_mesh[i].mesh, i == handed_left
 			? default_id_mesh_lefthand

@@ -602,7 +602,7 @@ static bool32_t fill_mesh(const spatial_mesh_data_t* data, mesh_t ref_mesh, pose
 	vert_t* verts = sk_malloc_t(vert_t, data->vert_count);
 	for (int32_t i = 0; i < data->vert_count; i++)
 		verts[i] = { data->verts[i], {0,1,0}, {0,0}, {255,255,255,255} };
-	mesh_calculate_normals(VERT_FORMAT_DEFAULT, verts, data->vert_count, (const vind_t*)data->inds, data->ind_count);
+	mesh_calculate_normals(VERT_FORMAT_VERT, verts, data->vert_count, (const vind_t*)data->inds, data->ind_count);
 	mesh_set_data(ref_mesh, verts, data->vert_count, (const vind_t*)data->inds, data->ind_count);
 
 	sk_free(verts);

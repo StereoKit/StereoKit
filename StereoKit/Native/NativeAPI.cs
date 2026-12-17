@@ -236,15 +236,24 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_keep_data(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_data(IntPtr mesh, [In] Vertex[] in_arr_vertices, int vertex_count, [In] uint[] in_arr_indices, int index_count, MeshData flags, int priority);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_data_fmt(IntPtr mesh, [In] VertComponent[] in_arr_format, int component_count, IntPtr vertex_data, int vertex_count, [In] uint[] in_arr_indices, int index_count, MeshData flags, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_data_as(IntPtr mesh, [In] VertComponent[] in_arr_type, int component_count, IntPtr vertex_data, int vertex_count, VertFmt index_type, IntPtr index_data, int index_count, MeshData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_verts(IntPtr mesh, [In] Vertex[] in_arr_vertices, int vertex_count, [MarshalAs(UnmanagedType.Bool)] bool calculate_bounds);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_verts(IntPtr mesh, IntPtr* out_arr_vertices, int* out_vertex_count, Memory reference_mode);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_verts_fmt(IntPtr mesh, [In] VertComponent[] in_arr_format, int component_count, IntPtr vertex_data, int vertex_count, [MarshalAs(UnmanagedType.Bool)] bool calculate_bounds);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_verts_fmt(IntPtr mesh, IntPtr* out_arr_format, int* out_component_count, IntPtr* out_vertex_data, int* out_vertex_count, Memory reference_mode);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_fmt_stride([In] VertComponent[] in_arr_format, int component_count);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_verts(IntPtr mesh, [Out] Vertex[] out_arr_vertices, int vertex_capacity);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_verts_as(IntPtr mesh, [In] VertComponent[] in_arr_type, int component_count, IntPtr vertex_data, int vertex_count, [MarshalAs(UnmanagedType.Bool)] bool calculate_bounds);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_verts_as(IntPtr mesh, [In] VertComponent[] in_arr_type, int component_count, IntPtr out_vertex_data, int vertex_capacity);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_verts_raw(IntPtr mesh, IntPtr* out_arr_type, int* out_component_count, IntPtr* out_vertex_data, int* out_vertex_count, Memory reference_mode);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_get_vert_type(IntPtr mesh, [Out] VertComponent[] out_arr_type, int component_capacity);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern VertFmt      mesh_get_ind_type(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_get_vert_count(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_inds(IntPtr mesh, [In] uint[] in_arr_indices, int index_count);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_inds(IntPtr mesh, IntPtr* out_arr_indices, int* out_index_count, Memory reference_mode);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_inds(IntPtr mesh, [Out] uint[] out_arr_indices, int index_capacity);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_inds_as(IntPtr mesh, VertFmt index_type, IntPtr index_data, int index_count);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_inds_as(IntPtr mesh, VertFmt index_type, IntPtr out_index_data, int index_capacity);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_inds_raw(IntPtr mesh, VertFmt* out_index_type, IntPtr* out_index_data, int* out_index_count, Memory reference_mode);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_get_ind_count(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_draw_inds(IntPtr mesh, int index_count);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_bounds(IntPtr mesh, Bounds* bounds);
@@ -268,6 +277,10 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_cone(float diameter, float depth, Vec3 direction, int subdivisions);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr data, UIntPtr data_size, int priority);
+
+		///////////////////////////////////////////
+
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          vert_type_stride([In] VertComponent[] in_arr_type, int component_count);
 
 		///////////////////////////////////////////
 
@@ -1130,6 +1143,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          assets_current_task_priority();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         assets_block_for_priority(int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         assets_block_until(IntPtr asset, AssetState state);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         assets_set_vert_type([In] VertComponent[] in_arr_type, int component_count);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          assets_count();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       assets_get_index(int index);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern AssetType    assets_get_type(int index);

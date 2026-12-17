@@ -167,7 +167,7 @@ void lighting_check_pending() {
 
 bool lighting_init() {
 	// Create a default skybox mesh
-	local.sky_mesh = mesh_create();
+	local.sky_mesh = mesh_create_fmt(VERT_FORMAT_PACKED, true);
 	vind_t inds [] = {2,1,0, 3,2,0};
 	vert_t verts[] = {
 		vert_t{ {-1, 1,1}, {0,0,1}, {0,0}, {255,255,255,255} },

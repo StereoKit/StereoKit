@@ -67,7 +67,7 @@ class TestSpecConstants : ITest
 
 		// Give the compute dispatch/readback state machine room to run — reads
 		// happen several frames after each dispatch so the GPU work completes
-		// (skr_buffer_get does no GPU sync, DispatchNow submits at frame end).
+		// (skr_buffer_peek does no GPU sync, DispatchNow submits at frame end).
 		Tests.RunForFrames(11);
 	}
 

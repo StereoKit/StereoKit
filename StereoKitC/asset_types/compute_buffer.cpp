@@ -61,7 +61,7 @@ void compute_buffer_get_data(compute_buffer_t buffer, void *out_data, int32_t el
 		log_warnf("compute_buffer_get_data: element_count %d exceeds buffer capacity %d, clamping", element_count, buffer->element_count);
 		element_count = buffer->element_count;
 	}
-	skr_buffer_get(&buffer->gpu_buffer, out_data, (uint32_t)(element_count * buffer->element_size));
+	skr_buffer_peek(&buffer->gpu_buffer, out_data, (uint32_t)(element_count * buffer->element_size));
 }
 
 ///////////////////////////////////////////

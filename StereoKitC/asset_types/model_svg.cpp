@@ -31,7 +31,7 @@ bool modelfmt_svg_metadata(model_t model, const char *filename, const void *file
 
 ///////////////////////////////////////////
 
-bool modelfmt_svg_meshes(model_t model, const char *filename, shader_t, int32_t priority, tex_data_, void *format_data) {
+bool modelfmt_svg_meshes(model_t model, const char *filename, shader_t, int32_t priority, tex_data_, vert_storage_t storage, void *format_data) {
 	svg_model_load_t *load = (svg_model_load_t *)format_data;
 
 	// Parsing still happens when the mesh already exists from Mesh.FromFile,
@@ -45,9 +45,9 @@ bool modelfmt_svg_meshes(model_t model, const char *filename, shader_t, int32_t 
 	snprintf(id, sizeof(id), "%s/mesh", filename);
 	mesh_t mesh = mesh_find(id);
 	if (mesh == nullptr) {
-		mesh = mesh_create();
+		mesh = mesh_create_fmt(storage.format, storage.automatic);
 		mesh_set_id  (mesh, id);
-		mesh_set_data(mesh, (vert_t*)data.verts, data.vert_count, data.inds, data.ind_count, mesh_data_calc_bounds, priority);
+		mesh_set_data_auto(mesh, (vert_t*)data.verts, data.vert_count, (vind_t*)data.inds, data.ind_count, mesh_data_calc_bounds, priority);
 	}
 	sk_free(data.verts);
 	sk_free(data.inds);

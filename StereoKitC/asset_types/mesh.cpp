@@ -38,6 +38,25 @@ static inline void     xm_store_v3(void* at, XMVECTOR value) {
 	XMStoreFloat3(&v, value);
 	memcpy(at, &v, sizeof(v));
 }
+// Signed normalized byte normals, as the packed vertex formats store them.
+static inline XMVECTOR xm_load_n8 (const void* at) {
+	const int8_t* n = (const int8_t*)at;
+	return XMVectorScale(XMVectorSet(n[0], n[1], n[2], 0), 1.0f / 127.0f);
+}
+// Bytes can't hold a normal longer than 1, so this normalizes first! An
+// estimate is plenty for 8 bits, the epsilon keeps a zero normal at zero.
+static inline void     xm_store_n8(void* at, XMVECTOR value) {
+	XMVECTOR scale = XMVectorReciprocalSqrtEst(XMVectorMax(XMVector3LengthSq(value), g_XMEpsilon));
+	XMVECTOR n     = XMVectorScale(XMVectorClamp(XMVectorMultiply(value, scale), g_XMNegativeOne, g_XMOne), 127.0f);
+	n = XMVectorAdd(n, XMVectorOrInt(g_XMOneHalf, XMVectorAndInt(n, g_XMNegativeZero)));
+	uint32_t n_i[4];
+	XMStoreInt4(n_i, XMConvertVectorFloatToInt(n, 0));
+
+	int8_t* out = (int8_t*)at;
+	out[0] = (int8_t)(int32_t)n_i[0];
+	out[1] = (int8_t)(int32_t)n_i[1];
+	out[2] = (int8_t)(int32_t)n_i[2];
+}
 
 ///////////////////////////////////////////
 
@@ -54,7 +73,7 @@ void mesh_set_keep_data(mesh_t mesh, bool32_t keep_data) {
 		mesh->verts               = nullptr;
 		mesh->inds                = nullptr;
 		mesh->vert_capacity_bytes = 0;
-		mesh->ind_capacity        = 0;
+		mesh->ind_capacity_bytes  = 0;
 	}
 }
 
@@ -81,8 +100,30 @@ static void _mesh_clear_collision(mesh_t mesh) {
 
 ///////////////////////////////////////////
 
-// Shared vertex upload path for both vert_t and custom format meshes. The
-// mesh manages its own reference to format_id here, callers keep theirs.
+int32_t mesh_convert_verts(int32_t src_id, const void* src, int32_t format_id, bool32_t automatic, void* dst, int32_t count) {
+	if (automatic && format_id == VERT_FORMAT_PACKED && src_id == VERT_FORMAT_VERT) {
+		if (vert_format_pack((const vert_t*)src, (vert_packed_t*)dst, count, false))
+			return VERT_FORMAT_PACKED;
+		format_id = VERT_FORMAT_PACKED_F16;
+	}
+	vert_format_convert(src_id, src, format_id, dst, count);
+	return format_id;
+}
+
+///////////////////////////////////////////
+
+// The skin's deformed copy starts out as the rest pose, in the mesh's
+// current format.
+static void _mesh_skin_reset_deformed(mesh_t mesh) {
+	uint32_t bytes = mesh->vert_count * mesh->vert_stride;
+	mesh->skin_data.deformed_verts = sk_realloc(mesh->skin_data.deformed_verts, bytes);
+	memcpy(mesh->skin_data.deformed_verts, mesh->verts, bytes);
+}
+
+///////////////////////////////////////////
+
+// Shared vertex upload path for every vertex format. The mesh manages its
+// own reference to format_id here, callers keep theirs.
 static void _mesh_set_verts(mesh_t mesh, const void *vertices, uint32_t vertex_count, int32_t format_id, bool32_t calculate_bounds, bool update_original) {
 	if (mesh->header.state >= asset_state_loaded && mesh->vert_count == 0) {
 		log_diagf("mesh_set_verts: Setting verts after mesh is already loaded. For best results, set verts before inds. (%s)", mesh->header.id_text);
@@ -90,14 +131,7 @@ static void _mesh_set_verts(mesh_t mesh, const void *vertices, uint32_t vertex_c
 
 	uint32_t stride = vert_format_get_stride(format_id);
 
-	// Swap the mesh's format reference if it changed. Skinned meshes can't
-	// change format, their deformed copy and weights pair with the current
-	// format's stride and vertex order.
 	if (format_id != mesh->vert_format) {
-		if (mesh_has_skin(mesh)) {
-			log_err("mesh_set_verts: can't change the vertex format of a mesh with skinning data");
-			return;
-		}
 		vert_format_addref (format_id);
 		vert_format_release(mesh->vert_format);
 		mesh->vert_format = format_id;
@@ -109,7 +143,7 @@ static void _mesh_set_verts(mesh_t mesh, const void *vertices, uint32_t vertex_c
 	if (!mesh->discard_data && update_original) {
 		uint32_t bytes = vertex_count * stride;
 		if (mesh->vert_capacity_bytes < bytes) {
-			mesh->verts               = (vert_t*)sk_realloc(mesh->verts, bytes);
+			mesh->verts               = sk_realloc(mesh->verts, bytes);
 			mesh->vert_capacity_bytes = bytes;
 		}
 		memcpy(mesh->verts, vertices, bytes);
@@ -128,9 +162,46 @@ static void _mesh_set_verts(mesh_t mesh, const void *vertices, uint32_t vertex_c
 
 	mesh->vert_count = vertex_count;
 
+	if (update_original && mesh_has_skin(mesh))
+		_mesh_skin_reset_deformed(mesh);
+
 	if (calculate_bounds && vertex_count > 0) {
 		if (!mesh_calculate_bounds(format_id, vertices, vertex_count, &mesh->bounds))
 			log_warnf("mesh_set_verts: can't calculate bounds without a float3 position component (%s)", mesh->header.id_text);
+	}
+}
+
+///////////////////////////////////////////
+
+// Upload path for vertices that get converted into whatever format the mesh
+// already stores, rather than the mesh taking on their format.
+static void _mesh_set_verts_converted(mesh_t mesh, const void *vertices, uint32_t vertex_count, int32_t src_id, bool32_t calculate_bounds) {
+	if (mesh->vert_format == src_id) {
+		_mesh_set_verts(mesh, vertices, vertex_count, src_id, calculate_bounds, true);
+		return;
+	}
+
+	// Meshes that keep their data convert straight into their own copy
+	uint32_t bytes  = vertex_count * vert_format_get_stride(mesh->vert_format);
+	void*    stored = nullptr;
+	if (mesh->discard_data) {
+		stored = sk_malloc(bytes);
+	} else {
+		if (mesh->vert_capacity_bytes < bytes) {
+			mesh->verts               = sk_realloc(mesh->verts, bytes);
+			mesh->vert_capacity_bytes = bytes;
+		}
+		stored = mesh->verts;
+	}
+
+	int32_t format_id = mesh_convert_verts(src_id, vertices, mesh->vert_format, mesh->vert_auto, stored, vertex_count);
+	_mesh_set_verts(mesh, stored, vertex_count, format_id, calculate_bounds, false);
+	_mesh_clear_collision(mesh);
+
+	if (mesh->discard_data) {
+		sk_free(stored);
+	} else if (mesh_has_skin(mesh)) {
+		_mesh_skin_reset_deformed(mesh);
 	}
 }
 
@@ -147,7 +218,7 @@ void mesh_set_verts(mesh_t mesh, const vert_t *vertices, int32_t vertex_count, b
 
 	assets_execute_blocking([](void *data) {
 		vert_upload_job_t *job_data = (vert_upload_job_t *)data;
-		_mesh_set_verts(job_data->mesh, job_data->vertices, job_data->vertex_count, VERT_FORMAT_DEFAULT, job_data->calculate_bounds, true);
+		_mesh_set_verts_converted(job_data->mesh, job_data->vertices, job_data->vertex_count, VERT_FORMAT_VERT, job_data->calculate_bounds);
 
 		return (bool32_t)true;
 	}, &job_data);
@@ -155,14 +226,18 @@ void mesh_set_verts(mesh_t mesh, const vert_t *vertices, int32_t vertex_count, b
 
 ///////////////////////////////////////////
 
-void mesh_set_verts_fmt(mesh_t mesh, const vert_component_t *format, int32_t component_count, const void *vertex_data, int32_t vertex_count, bool32_t calculate_bounds) {
+void mesh_set_verts_as(mesh_t mesh, const vert_component_t *format, int32_t component_count, const void *vertex_data, int32_t vertex_count, bool32_t calculate_bounds) {
 	int32_t format_id = vert_format_ref(format, component_count);
 	if (format_id < 0) return;
-	if (format_id != mesh->vert_format && mesh_has_skin(mesh)) {
-		log_err("mesh_set_verts_fmt: can't change the vertex format of a mesh with skinning data");
-		vert_format_release(format_id);
-		return;
-	}
+
+	mesh_set_verts_id(mesh, format_id, vertex_data, vertex_count, calculate_bounds);
+	vert_format_release(format_id);
+}
+
+///////////////////////////////////////////
+
+void mesh_set_verts_id(mesh_t mesh, int32_t format_id, const void *vertex_data, int32_t vertex_count, bool32_t calculate_bounds) {
+	mesh->vert_auto = false;
 
 	struct vert_fmt_upload_job_t {
 		mesh_t      mesh;
@@ -179,33 +254,34 @@ void mesh_set_verts_fmt(mesh_t mesh, const vert_component_t *format, int32_t com
 
 		return (bool32_t)true;
 	}, &job_data);
+}
 
+///////////////////////////////////////////
+
+bool32_t mesh_get_verts(mesh_t mesh, vert_t *out_vertices, int32_t vertex_capacity) {
+	if (mesh->verts == nullptr || vertex_capacity < (int32_t)mesh->vert_count)
+		return false;
+
+	vert_format_convert(mesh->vert_format, mesh->verts, VERT_FORMAT_VERT, out_vertices, mesh->vert_count);
+	return true;
+}
+
+///////////////////////////////////////////
+
+bool32_t mesh_get_verts_as(mesh_t mesh, const vert_component_t *format, int32_t component_count, void *out_vertex_data, int32_t vertex_capacity) {
+	if (mesh->verts == nullptr || vertex_capacity < (int32_t)mesh->vert_count)
+		return false;
+	int32_t format_id = vert_format_ref(format, component_count);
+	if (format_id < 0) return false;
+
+	vert_format_convert(mesh->vert_format, mesh->verts, format_id, out_vertex_data, mesh->vert_count);
 	vert_format_release(format_id);
+	return true;
 }
 
 ///////////////////////////////////////////
 
-void mesh_get_verts(mesh_t mesh, vert_t** out_vertices, int32_t* out_vertex_count, memory_ reference_mode) {
-	*out_vertex_count = 0;
-	*out_vertices     = nullptr;
-
-	if (mesh->vert_format != VERT_FORMAT_DEFAULT) {
-		log_warn("mesh_get_verts: this mesh uses a custom vertex format, use mesh_get_verts_fmt instead");
-		return;
-	}
-	*out_vertex_count = mesh->verts == nullptr ? 0 : mesh->vert_count;
-
-	if (reference_mode == memory_copy && mesh->verts != nullptr && mesh->vert_count > 0) {
-		*out_vertices = sk_malloc_t(vert_t, mesh->vert_count);
-		memcpy(*out_vertices, mesh->verts, sizeof(vert_t) * mesh->vert_count);
-	} else if (reference_mode == memory_reference) {
-		*out_vertices = mesh->verts;
-	}
-}
-
-///////////////////////////////////////////
-
-void mesh_get_verts_fmt(mesh_t mesh, vert_component_t **out_format, int32_t *out_component_count, void **out_vertex_data, int32_t *out_vertex_count, memory_ reference_mode) {
+void mesh_get_verts_raw(mesh_t mesh, vert_component_t **out_format, int32_t *out_component_count, void **out_vertex_data, int32_t *out_vertex_count, memory_ reference_mode) {
 	*out_format          = nullptr;
 	*out_component_count = 0;
 	*out_vertex_data     = nullptr;
@@ -237,25 +313,36 @@ int32_t mesh_get_vert_count(mesh_t mesh) {
 
 ///////////////////////////////////////////
 
-void _mesh_set_inds (mesh_t mesh, const vind_t *indices, uint32_t index_count) {
+void mesh_narrow_inds(const vind_t *src, uint16_t *dst, int32_t index_count, int32_t vertex_count) {
+	for (int32_t i = 0; i < index_count; i++)
+		dst[i] = src[i] < (vind_t)vertex_count ? (uint16_t)src[i] : 0;
+}
+
+///////////////////////////////////////////
+
+// stride is the size of a single index, 2 for uint16_t or 4 for vind_t.
+void _mesh_set_inds (mesh_t mesh, const void *indices, uint32_t index_count, uint32_t stride, bool update_original = true) {
 	if (index_count % 3 != 0) {
 		log_err("mesh_set_inds index_count must be a multiple of 3!");
 		return;
 	}
 
 	// Keep track of index data for use on CPU side
-	if (!mesh->discard_data) {
-		if (mesh->ind_capacity < index_count) {
-			mesh->inds         = sk_realloc_t(vind_t, mesh->inds, index_count);
-			mesh->ind_capacity = index_count;
+	if (!mesh->discard_data && update_original) {
+		uint32_t bytes = index_count * stride;
+		if (mesh->ind_capacity_bytes < bytes) {
+			mesh->inds               = sk_realloc(mesh->inds, bytes);
+			mesh->ind_capacity_bytes = bytes;
 		}
-		memcpy(mesh->inds, indices, sizeof(vind_t) * index_count);
+		memcpy(mesh->inds, indices, bytes);
 	}
 	_mesh_clear_collision(mesh);
 
+	mesh->ind_stride = stride;
+
 	// skr_mesh_set_inds handles static-to-dynamic conversion and resizing internally
 	bool first_set = mesh->ind_count == 0;
-	if (skr_mesh_set_inds(&mesh->gpu_mesh, indices, index_count) != skr_err_success) {
+	if (skr_mesh_set_inds(&mesh->gpu_mesh, stride == 2 ? skr_index_fmt_u16 : skr_index_fmt_u32, indices, index_count) != skr_err_success) {
 		log_err("mesh_set_inds: Failed to set index data");
 	}
 	if (first_set) {
@@ -269,20 +356,48 @@ void _mesh_set_inds (mesh_t mesh, const vind_t *indices, uint32_t index_count) {
 
 ///////////////////////////////////////////
 
-void mesh_set_inds(mesh_t mesh, const vind_t *indices,  int32_t index_count) {
+static void _mesh_set_inds_blocking(mesh_t mesh, const void *indices, int32_t index_count, uint32_t stride) {
 	struct ind_upload_job_t {
-		mesh_t        mesh;
-		const vind_t *indices;
-		int32_t       index_count;
+		mesh_t      mesh;
+		const void *indices;
+		int32_t     index_count;
+		uint32_t    stride;
 	};
-	ind_upload_job_t job_data = {mesh, indices, index_count};
+	ind_upload_job_t job_data = {mesh, indices, index_count, stride};
 
 	assets_execute_blocking([](void *data) {
 		ind_upload_job_t *job_data = (ind_upload_job_t *)data;
-		_mesh_set_inds(job_data->mesh, job_data->indices, job_data->index_count);
+		_mesh_set_inds(job_data->mesh, job_data->indices, job_data->index_count, job_data->stride);
 
 		return (bool32_t)true;
 	}, &job_data);
+}
+
+///////////////////////////////////////////
+
+// The size of a single index, or 0 for a format that indices can't be in.
+static uint32_t mesh_ind_fmt_stride(vert_fmt_ index_format) {
+	switch (index_format) {
+	case vert_fmt_u16: return sizeof(uint16_t);
+	case vert_fmt_u32: return sizeof(uint32_t);
+	default:
+		log_err("Mesh indices must be either vert_fmt_u16 or vert_fmt_u32!");
+		return 0;
+	}
+}
+
+///////////////////////////////////////////
+
+void mesh_set_inds(mesh_t mesh, const vind_t *indices, int32_t index_count) {
+	_mesh_set_inds_blocking(mesh, indices, index_count, sizeof(vind_t));
+}
+
+///////////////////////////////////////////
+
+void mesh_set_inds_as(mesh_t mesh, vert_fmt_ index_format, const void *index_data, int32_t index_count) {
+	uint32_t stride = mesh_ind_fmt_stride(index_format);
+	if (stride == 0) return;
+	_mesh_set_inds_blocking(mesh, index_data, index_count, stride);
 }
 
 ///////////////////////////////////////////
@@ -321,18 +436,23 @@ asset_action_result_ mesh_load_upload(asset_task_t*, asset_header_t* asset, void
 	// discard. The load task exclusively owns verts/inds until this
 	// point, so there's no race with the main thread for those.
 	if (load->vert_count > 0) _mesh_set_verts(mesh, load->verts, load->vert_count, load->vert_format, false, false);
-	if (load->ind_count  > 0) _mesh_set_inds     (mesh, load->inds,  load->ind_count);
+	uint32_t ind_stride = load->ind_stride == 2 ? sizeof(uint16_t) : sizeof(vind_t);
+	if (load->ind_count  > 0) _mesh_set_inds     (mesh, load->inds,  load->ind_count, ind_stride, false);
 
 	if (!mesh->discard_data) {
-		sk_free(mesh->verts);
-		sk_free(mesh->inds );
-		mesh->verts               = (vert_t*)load->verts;
-		mesh->vert_capacity_bytes = load->vert_count * vert_format_get_stride(load->vert_format);
-		mesh->inds                = load->inds;
-		mesh->ind_capacity        = load->ind_count;
-
-		load->verts = nullptr;
-		load->inds  = nullptr;
+		if (load->verts != nullptr) {
+			sk_free(mesh->verts);
+			mesh->verts               = load->verts;
+			mesh->vert_capacity_bytes = load->vert_count * vert_format_get_stride(load->vert_format);
+			load->verts               = nullptr;
+			if (mesh_has_skin(mesh)) _mesh_skin_reset_deformed(mesh);
+		}
+		if (load->inds != nullptr) {
+			sk_free(mesh->inds);
+			mesh->inds               = load->inds;
+			mesh->ind_capacity_bytes = load->ind_count * ind_stride;
+			load->inds               = nullptr;
+		}
 	}
 	_mesh_clear_collision(mesh);
 
@@ -353,9 +473,38 @@ void mesh_load_on_failure(asset_header_t* asset, void *) {
 
 ///////////////////////////////////////////
 
-// Shared implementation for default and custom format data uploads, the
-// caller keeps its own reference to format_id.
-static void _mesh_set_data(mesh_t mesh, int32_t format_id, const void* vertices, int32_t vertex_count, const vind_t* indices, int32_t index_count, mesh_data_ flags, int32_t priority) {
+void mesh_set_data_owned(mesh_t mesh, int32_t format_id, void *verts, int32_t vert_count, void *inds, int32_t ind_count, int32_t ind_stride, bool32_t calc_bounds) {
+	struct owned_job_t {
+		mesh_t      mesh;
+		mesh_load_t load;
+	};
+	owned_job_t job_data = {};
+	job_data.mesh             = mesh;
+	job_data.load.verts       = verts;
+	job_data.load.inds        = inds;
+	job_data.load.vert_count  = vert_count;
+	job_data.load.ind_count   = ind_count;
+	job_data.load.ind_stride  = ind_stride;
+	job_data.load.vert_format = format_id;
+	job_data.load.calc_bounds = calc_bounds;
+
+	assets_execute_blocking([](void *data) {
+		owned_job_t *job_data = (owned_job_t *)data;
+		mesh_load_process(nullptr, &job_data->mesh->header, &job_data->load);
+		mesh_load_upload (nullptr, &job_data->mesh->header, &job_data->load);
+		return (bool32_t)true;
+	}, &job_data);
+
+	// The upload nulls out whatever the mesh kept for itself
+	sk_free(job_data.load.verts);
+	sk_free(job_data.load.inds);
+}
+
+///////////////////////////////////////////
+
+// vertices are in the src_id format, and the caller keeps its own reference
+// to it. The mesh either adopts that format, or converts to its own.
+static void _mesh_set_data(mesh_t mesh, int32_t src_id, bool32_t adopt_format, const void* vertices, int32_t vertex_count, const void* indices, int32_t index_count, uint32_t ind_stride, mesh_data_ flags, int32_t priority) {
 	bool32_t calc_bounds = (flags & mesh_data_calc_bounds) != 0;
 
 	if (!(flags & mesh_data_async)) {
@@ -363,17 +512,22 @@ static void _mesh_set_data(mesh_t mesh, int32_t format_id, const void* vertices,
 			mesh_t        mesh;
 			const void*   vertices;
 			int32_t       vertex_count;
-			const vind_t* indices;
+			const void*   indices;
 			int32_t       index_count;
-			int32_t       format_id;
+			uint32_t      ind_stride;
+			int32_t       src_id;
+			bool32_t      adopt_format;
 			bool32_t      calc_bounds;
 		};
-		mesh_upload_job_t job_data = {mesh, vertices, vertex_count, indices, index_count, format_id, calc_bounds};
+		mesh_upload_job_t job_data = {mesh, vertices, vertex_count, indices, index_count, ind_stride, src_id, adopt_format, calc_bounds};
 
 		assets_execute_blocking([](void *data) {
 			mesh_upload_job_t *job_data = (mesh_upload_job_t *)data;
-			if (job_data->vertex_count > 0) _mesh_set_verts(job_data->mesh, job_data->vertices, job_data->vertex_count, job_data->format_id, job_data->calc_bounds, true);
-			if (job_data->index_count  > 0) _mesh_set_inds     (job_data->mesh, job_data->indices,  job_data->index_count);
+			if (job_data->vertex_count > 0) {
+				if (job_data->adopt_format) _mesh_set_verts          (job_data->mesh, job_data->vertices, job_data->vertex_count, job_data->src_id, job_data->calc_bounds, true);
+				else                        _mesh_set_verts_converted(job_data->mesh, job_data->vertices, job_data->vertex_count, job_data->src_id, job_data->calc_bounds);
+			}
+			if (job_data->index_count  > 0) _mesh_set_inds     (job_data->mesh, job_data->indices,  job_data->index_count, job_data->ind_stride);
 			return (bool32_t)true;
 		}, &job_data);
 	} else {
@@ -381,11 +535,8 @@ static void _mesh_set_data(mesh_t mesh, int32_t format_id, const void* vertices,
 		mesh->vert_count   = vertex_count;
 		mesh->ind_count    = index_count;
 
-		uint32_t stride = vert_format_get_stride(format_id);
-
-		// The load's format reference protects against the mesh's format
-		// being swapped from another thread mid-task.
-		vert_format_addref(format_id);
+		int32_t  format_id = adopt_format ? src_id : mesh->vert_format;
+		uint32_t stride    = vert_format_get_stride(format_id);
 
 		// The load task exclusively owns the vert/ind data until
 		// upload completes. mesh->verts/inds stay null during
@@ -395,14 +546,19 @@ static void _mesh_set_data(mesh_t mesh, int32_t format_id, const void* vertices,
 		load_data->calc_bounds = calc_bounds;
 		load_data->vert_count  = vertex_count;
 		load_data->ind_count   = index_count;
-		load_data->vert_format = format_id;
 		if (vertex_count > 0) {
 			load_data->verts = sk_malloc(vertex_count * stride);
-			memcpy(load_data->verts, vertices, vertex_count * stride);
+			format_id = mesh_convert_verts(src_id, vertices, format_id, mesh->vert_auto, load_data->verts, vertex_count);
 		}
+
+		// The load's format reference protects against the mesh's format
+		// being swapped from another thread mid-task.
+		vert_format_addref(format_id);
+		load_data->vert_format = format_id;
+		load_data->ind_stride = ind_stride;
 		if (index_count > 0) {
-			load_data->inds = sk_malloc_t(vind_t, index_count);
-			memcpy(load_data->inds, indices, sizeof(vind_t) * index_count);
+			load_data->inds = sk_malloc(index_count * ind_stride);
+			memcpy(load_data->inds, indices, index_count * ind_stride);
 		}
 
 		static const asset_action_t actions[] = {
@@ -418,7 +574,7 @@ static void _mesh_set_data(mesh_t mesh, int32_t format_id, const void* vertices,
 		task.free_data    = mesh_load_free;
 		task.on_failure   = mesh_load_on_failure;
 		task.priority     = priority;
-		task.sort         = asset_sort(priority, asset_complexity_bytes(vertex_count * stride + index_count * sizeof(vind_t)));
+		task.sort         = asset_sort(priority, asset_complexity_bytes(vertex_count * stride + index_count * ind_stride));
 
 		assets_add_task(task);
 	}
@@ -427,37 +583,117 @@ static void _mesh_set_data(mesh_t mesh, int32_t format_id, const void* vertices,
 ///////////////////////////////////////////
 
 void mesh_set_data(mesh_t mesh, const vert_t* vertices, int32_t vertex_count, const vind_t* indices, int32_t index_count, mesh_data_ flags, int32_t priority) {
-	_mesh_set_data(mesh, VERT_FORMAT_DEFAULT, vertices, vertex_count, indices, index_count, flags, priority);
+	_mesh_set_data(mesh, VERT_FORMAT_VERT, false, vertices, vertex_count, indices, index_count, sizeof(vind_t), flags, priority);
 }
 
 ///////////////////////////////////////////
 
-void mesh_set_data_fmt(mesh_t mesh, const vert_component_t* format, int32_t component_count, const void* vertex_data, int32_t vertex_count, const vind_t* indices, int32_t index_count, mesh_data_ flags, int32_t priority) {
-	int32_t format_id = vert_format_ref(format, component_count);
-	if (format_id < 0) return;
-	if (format_id != mesh->vert_format && mesh_has_skin(mesh)) {
-		log_err("mesh_set_data_fmt: can't change the vertex format of a mesh with skinning data");
-		vert_format_release(format_id);
+void mesh_set_data_auto(mesh_t mesh, const vert_t* vertices, int32_t vertex_count, const vind_t* indices, int32_t index_count, mesh_data_ flags, int32_t priority) {
+	if (vertex_count > 65536 || index_count <= 0) {
+		_mesh_set_data(mesh, VERT_FORMAT_VERT, false, vertices, vertex_count, indices, index_count, sizeof(vind_t), flags, priority);
 		return;
 	}
 
-	_mesh_set_data(mesh, format_id, vertex_data, vertex_count, indices, index_count, flags, priority);
+	uint16_t* narrow = sk_malloc_t(uint16_t, index_count);
+	mesh_narrow_inds(indices, narrow, index_count, vertex_count);
+	_mesh_set_data(mesh, VERT_FORMAT_VERT, false, vertices, vertex_count, narrow, index_count, sizeof(uint16_t), flags, priority);
+	sk_free(narrow);
+}
+
+///////////////////////////////////////////
+
+void mesh_set_data_as(mesh_t mesh, const vert_component_t* format, int32_t component_count, const void* vertex_data, int32_t vertex_count, vert_fmt_ index_format, const void* index_data, int32_t index_count, mesh_data_ flags, int32_t priority) {
+	uint32_t ind_stride = mesh_ind_fmt_stride(index_format);
+	if (ind_stride == 0) return;
+
+	// No vertex format means vert_t, which converts to what the mesh stores
+	if (format == nullptr || component_count <= 0) {
+		_mesh_set_data(mesh, VERT_FORMAT_VERT, false, vertex_data, vertex_count, index_data, index_count, ind_stride, flags, priority);
+		return;
+	}
+
+	int32_t format_id = vert_format_ref(format, component_count);
+	if (format_id < 0) return;
+	mesh->vert_auto = false;
+
+	_mesh_set_data(mesh, format_id, true, vertex_data, vertex_count, index_data, index_count, ind_stride, flags, priority);
 
 	vert_format_release(format_id);
 }
 
 ///////////////////////////////////////////
 
-void mesh_get_inds(mesh_t mesh, vind_t** out_indices, int32_t* out_index_count, memory_ reference_mode) {
-	*out_index_count = mesh->inds == nullptr ? 0 : (int32_t)mesh->ind_count;
-	*out_indices     = nullptr;
-	
-	if (reference_mode == memory_copy && mesh->inds != nullptr && mesh->ind_count > 0) {
-		*out_indices = sk_malloc_t(vind_t, mesh->ind_count);
-		memcpy(*out_indices, mesh->inds, sizeof(vind_t) * mesh->ind_count);
-	} else if (reference_mode == memory_reference) {
-		*out_indices = mesh->inds;
+static inline uint32_t mesh_ind(const mesh_t mesh, uint32_t i) {
+	return mesh->ind_stride == 2
+		? ((const uint16_t*)mesh->inds)[i]
+		: ((const vind_t  *)mesh->inds)[i];
+}
+
+///////////////////////////////////////////
+
+bool32_t mesh_get_inds(mesh_t mesh, vind_t *out_indices, int32_t index_capacity) {
+	if (mesh->inds == nullptr || index_capacity < (int32_t)mesh->ind_count)
+		return false;
+
+	if (mesh->ind_stride == 2) {
+		const uint16_t* inds = (const uint16_t*)mesh->inds;
+		for (uint32_t i = 0; i < mesh->ind_count; i++) out_indices[i] = inds[i];
+	} else {
+		memcpy(out_indices, mesh->inds, sizeof(vind_t) * mesh->ind_count);
 	}
+	return true;
+}
+
+///////////////////////////////////////////
+
+void mesh_get_inds_raw(mesh_t mesh, vert_fmt_ *out_index_type, void **out_index_data, int32_t *out_index_count, memory_ reference_mode) {
+	*out_index_type = mesh_get_ind_type(mesh);
+	*out_index_data   = nullptr;
+	*out_index_count  = mesh->inds == nullptr ? 0 : (int32_t)mesh->ind_count;
+
+	if (reference_mode == memory_copy) {
+		if (mesh->inds != nullptr && mesh->ind_count > 0) {
+			uint32_t bytes = mesh->ind_count * mesh->ind_stride;
+			*out_index_data = sk_malloc(bytes);
+			memcpy(*out_index_data, mesh->inds, bytes);
+		}
+	} else if (reference_mode == memory_reference) {
+		*out_index_data = mesh->inds;
+	}
+}
+
+///////////////////////////////////////////
+
+bool32_t mesh_get_inds_as(mesh_t mesh, vert_fmt_ index_format, void *out_index_data, int32_t index_capacity) {
+	uint32_t stride = mesh_ind_fmt_stride(index_format);
+	if (stride == 0) return false;
+	if (stride == sizeof(vind_t))
+		return mesh_get_inds(mesh, (vind_t*)out_index_data, index_capacity);
+
+	// 32 bit indices don't narrow, they may not fit
+	if (mesh->inds == nullptr || mesh->ind_stride != stride || index_capacity < (int32_t)mesh->ind_count)
+		return false;
+
+	memcpy(out_index_data, mesh->inds, stride * mesh->ind_count);
+	return true;
+}
+
+///////////////////////////////////////////
+
+int32_t mesh_get_vert_type(mesh_t mesh, vert_component_t *out_type, int32_t component_capacity) {
+	int32_t                 count      = 0;
+	const vert_component_t* components = vert_format_get_components(mesh->vert_format, &count);
+
+	// Null or a small capacity still gets the count, for sizing a buffer
+	if (out_type != nullptr && component_capacity >= count)
+		memcpy(out_type, components, sizeof(vert_component_t) * count);
+	return count;
+}
+
+///////////////////////////////////////////
+
+vert_fmt_ mesh_get_ind_type(mesh_t mesh) {
+	return mesh->ind_stride == sizeof(uint16_t) ? vert_fmt_u16 : vert_fmt_u32;
 }
 
 ///////////////////////////////////////////
@@ -516,12 +752,17 @@ bool mesh_calculate_normals(int32_t format_id, void *verts, int32_t vert_count, 
 		XMStoreFloat4(&acc[i3], XMVectorAdd(XMLoadFloat4(&acc[i3]), n));
 	}
 
-	bool norm_direct = norm_fmt == vert_fmt_f32 && norm_ct == 3;
+	bool norm_f32 = norm_fmt == vert_fmt_f32           && norm_ct == 3;
+	bool norm_i8  = norm_fmt == vert_fmt_i8_normalized && norm_ct >= 3;
 	for (int32_t i = 0; i < vert_count; i++) {
-		XMFLOAT4 n;
-		XMStoreFloat4(&n, XMVector3Normalize(XMLoadFloat4(&acc[i])));
-		if (norm_direct) memcpy(data + i*stride + norm_off, &n, sizeof(vec3));
-		else             vert_format_encode(format_id, data + i*stride, vert_semantic_normal, 0, vec4{n.x, n.y, n.z, 0});
+		XMVECTOR normal = XMVector3Normalize(XMLoadFloat4(&acc[i]));
+		if      (norm_f32) xm_store_v3(data + i*stride + norm_off, normal);
+		else if (norm_i8 ) xm_store_n8(data + i*stride + norm_off, normal);
+		else {
+			XMFLOAT4 n;
+			XMStoreFloat4(&n, normal);
+			vert_format_encode(format_id, data + i*stride, vert_semantic_normal, 0, vec4{n.x, n.y, n.z, 0});
+		}
 	}
 
 	sk_free(scratch);
@@ -744,7 +985,8 @@ void mesh_update_skin(mesh_t mesh, const matrix *bone_transforms, int32_t bone_c
 	int32_t   pos_off  = vert_format_semantic_offset(mesh->vert_format, vert_semantic_position, 0, &pos_fmt,  &pos_ct);
 	int32_t   norm_off = vert_format_semantic_offset(mesh->vert_format, vert_semantic_normal,   0, &norm_fmt, &norm_ct);
 	bool      pos_f32  = pos_fmt  == vert_fmt_f32 && pos_ct  >= 3;
-	bool      norm_f32 = norm_fmt == vert_fmt_f32 && norm_ct == 3;
+	bool      norm_f32 = norm_fmt == vert_fmt_f32           && norm_ct == 3;
+	bool      norm_i8  = norm_fmt == vert_fmt_i8_normalized && norm_ct >= 3;
 	uint32_t  stride   = mesh->vert_stride;
 	const uint8_t* rest = (const uint8_t*)mesh->verts;
 	uint8_t*       def  = (      uint8_t*)mesh->skin_data.deformed_verts;
@@ -764,6 +1006,8 @@ void mesh_update_skin(mesh_t mesh, const matrix *bone_transforms, int32_t bone_c
 		}
 		if (norm_f32) {
 			norm = xm_load_v3(rest + i*stride + norm_off);
+		} else if (norm_i8) {
+			norm = xm_load_n8(rest + i*stride + norm_off);
 		} else if (norm_off >= 0) {
 			vec4 n = {};
 			vert_format_decode(mesh->vert_format, rest + i*stride, vert_semantic_normal, 0, &n);
@@ -800,6 +1044,8 @@ void mesh_update_skin(mesh_t mesh, const matrix *bone_transforms, int32_t bone_c
 		}
 		if (norm_f32) {
 			xm_store_v3(def + i*stride + norm_off, new_norm);
+		} else if (norm_i8) {
+			xm_store_n8(def + i*stride + norm_off, new_norm);
 		} else if (norm_off >= 0) {
 			XMFLOAT4 n;
 			XMStoreFloat4(&n, new_norm);
@@ -872,8 +1118,21 @@ void mesh_on_load_remove(mesh_t mesh, void (*on_load)(mesh_t mesh, void *context
 ///////////////////////////////////////////
 
 mesh_t mesh_create() {
+	vert_storage_t storage = vert_format_default_ref();
+	mesh_t         result  = mesh_create_fmt(storage.format, storage.automatic);
+	vert_format_release(storage.format);
+	return result;
+}
+
+///////////////////////////////////////////
+
+mesh_t mesh_create_fmt(int32_t format_id, bool32_t automatic) {
 	mesh_t result = (_mesh_t*)assets_allocate(asset_type_mesh);
-	vert_format_addref(result->vert_format);
+	result->vert_format = format_id;
+	result->vert_auto   = automatic;
+	result->vert_stride = vert_format_get_stride(format_id);
+	result->ind_stride  = sizeof(vind_t);
+	vert_format_addref(format_id);
 	// Initialize gpu_mesh with empty vertex type — actual vertex format
 	// is assigned when vertex data is provided via mesh_set_verts.
 	// This allows index-only meshes for vertex-pulling (SV_VertexID).
@@ -889,10 +1148,7 @@ mesh_t mesh_copy(mesh_t mesh) {
 		return nullptr;
 	}
 
-	mesh_t result = (mesh_t)assets_allocate(asset_type_mesh);
-	vert_format_addref(result->vert_format);
-	result->gpu_mesh.vert_type  = render_get_default_vert();
-	result->gpu_mesh.ind_format = skr_index_fmt_u32;
+	mesh_t result = mesh_create_fmt(mesh->vert_format, mesh->vert_auto);
 	result->bounds       = mesh->bounds;
 	result->discard_data = mesh->discard_data;
 	result->ind_draw     = mesh->ind_draw;
@@ -900,14 +1156,11 @@ mesh_t mesh_copy(mesh_t mesh) {
 	if (mesh->discard_data) {
 		log_err("mesh_copy not yet implemented for meshes with discard data set!");
 	} else {
-		if (mesh->vert_format == VERT_FORMAT_DEFAULT) {
-			mesh_set_verts(result, mesh->verts, mesh->vert_count, false);
-		} else {
-			int32_t                 component_count = 0;
-			const vert_component_t* components      = vert_format_get_components(mesh->vert_format, &component_count);
-			mesh_set_verts_fmt(result, components, component_count, mesh->verts, mesh->vert_count, false);
-		}
-		mesh_set_inds (result, mesh->inds,  mesh->ind_count);
+		int32_t                 component_count = 0;
+		const vert_component_t* components      = vert_format_get_components(mesh->vert_format, &component_count);
+		mesh_set_verts_as(result, components, component_count, mesh->verts, mesh->vert_count, false);
+		result->vert_auto = mesh->vert_auto;
+		_mesh_set_inds_blocking(result, mesh->inds, mesh->ind_count, mesh->ind_stride);
 		if (mesh_has_skin(mesh))
 			mesh_set_skin_inv(result, mesh->skin_data.bone_data, mesh->vert_count, mesh->skin_data.bone_inverse_transforms, mesh->skin_data.bone_count);
 	}
@@ -942,7 +1195,7 @@ const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
 	coll.planes = sk_malloc_t(plane_t, mesh->ind_count/3);
 
 	// memcpy tolerates the unaligned positions packed formats can produce
-	for (uint32_t i = 0; i < mesh->ind_count; i++) memcpy(&coll.pts[i], pos + mesh->inds[i]*stride, sizeof(vec3));
+	for (uint32_t i = 0; i < mesh->ind_count; i++) memcpy(&coll.pts[i], pos + mesh_ind(mesh, i)*stride, sizeof(vec3));
 
 	for (uint32_t i = 0; i < mesh->ind_count; i += 3) {
 		vec3    dir1   = coll.pts[i+1] - coll.pts[i];
@@ -1124,35 +1377,12 @@ bool32_t mesh_get_triangle(mesh_t mesh, uint32_t triangle_index, vert_t* a, vert
 	if (mesh->ind_count < 3 || triangle_index > mesh->ind_count - 3)
 		return false;
 
-	if (mesh->vert_format == VERT_FORMAT_DEFAULT) {
-		*a = mesh->verts[mesh->inds[triangle_index]];
-		*b = mesh->verts[mesh->inds[triangle_index + 1]];
-		*c = mesh->verts[mesh->inds[triangle_index + 2]];
-		return true;
-	}
-
-	// Custom formats decode into vert_t, components the format doesn't
-	// have read as vert_create style defaults.
+	// Components the mesh's format doesn't have come back as vert_create
+	// style defaults.
 	vert_t* out[3] = {a, b, c};
 	for (int32_t i = 0; i < 3; i++) {
-		const void* vert = (uint8_t*)mesh->verts + mesh->inds[triangle_index + i] * mesh->vert_stride;
-		vec4 pos  = {0,0,0,1};
-		vec4 norm = {0,1,0,0};
-		vec4 uv   = {0,0,0,0};
-		vec4 col  = {1,1,1,1};
-		vert_format_decode(mesh->vert_format, vert, vert_semantic_position, 0, &pos );
-		vert_format_decode(mesh->vert_format, vert, vert_semantic_normal,   0, &norm);
-		vert_format_decode(mesh->vert_format, vert, vert_semantic_texcoord, 0, &uv  );
-		vert_format_decode(mesh->vert_format, vert, vert_semantic_color,    0, &col );
-		*out[i] = vert_t{
-			{pos.x, pos.y, pos.z},
-			{norm.x, norm.y, norm.z},
-			{uv.x, uv.y},
-			color32{
-				(uint8_t)roundf(fmaxf(0, fminf(1, col.x)) * 255),
-				(uint8_t)roundf(fmaxf(0, fminf(1, col.y)) * 255),
-				(uint8_t)roundf(fmaxf(0, fminf(1, col.z)) * 255),
-				(uint8_t)roundf(fmaxf(0, fminf(1, col.w)) * 255) } };
+		const void* vert = (uint8_t*)mesh->verts + mesh_ind(mesh, triangle_index + i) * mesh->vert_stride;
+		vert_format_convert(mesh->vert_format, vert, VERT_FORMAT_VERT, out[i], 1);
 	}
 	return true;
 }
@@ -1243,7 +1473,7 @@ mesh_t mesh_gen_plane(vec2 dimensions, vec3 plane_normal, vec3 plane_top_directi
 		} }
 	}
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
@@ -1333,7 +1563,7 @@ mesh_t mesh_gen_circle(float diameter, vec3 plane_normal, vec3 plane_top_directi
 		}
 	}
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
@@ -1403,7 +1633,7 @@ mesh_t mesh_gen_cube(vec3 dimensions, int32_t subdivisions) {
 		}
 	}
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
@@ -1472,7 +1702,7 @@ mesh_t mesh_gen_sphere(float diameter, int32_t subdivisions) {
 		}
 	}
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
@@ -1541,7 +1771,7 @@ mesh_t mesh_gen_cylinder(float diameter, float depth, vec3 dir, int32_t subdivis
 	verts[(subdivisions+1)*4]   = {  z_off,  dir, {0.5f,0.01f}, {255,255,255,255} };
 	verts[(subdivisions+1)*4+1] = { -z_off, -dir, {0.5f,0.99f}, {255,255,255,255} };
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
@@ -1611,7 +1841,7 @@ mesh_t mesh_gen_cone(float diameter, float depth, vec3 dir, int32_t subdivisions
 	verts[(subdivisions+1)*4]   = {  z_off,  dir, {0.5f,0.01f}, {255,255,255,255} };
 	verts[(subdivisions+1)*4+1] = { vec3{}, -dir, {0.5f,0.99f}, {255,255,255,255} };
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
@@ -1701,7 +1931,7 @@ mesh_t mesh_gen_rounded_cube(vec3 dimensions, float edge_radius, int32_t subdivi
 		}
 	}
 
-	mesh_set_data(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
+	mesh_set_data_auto(result, verts, vert_count, inds, ind_count, mesh_data_calc_bounds);
 
 	sk_free(verts);
 	sk_free(inds);
