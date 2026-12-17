@@ -38,10 +38,10 @@ namespace StereoKit
 		/// <summary>This will block the execution of the application until
 		/// all asset tasks at or below the priority value have completed
 		/// loading. To block until all assets are loaded, pass in
-		/// int.MaxValue for the priority. This keeps stepping the asset
-		/// system while it waits, so `OnLoaded` callbacks fire from inside
-		/// this call. Calling it from an asset loading thread logs an error
-		/// and returns right away.</summary>
+		/// int.MaxValue for the priority. `OnLoaded` callbacks don't fire
+		/// from inside this call, they run at the end of the frame. Calling
+		/// it from an asset loading thread logs an error and returns right
+		/// away.</summary>
 		/// <param name="priority">Block the app until this priority level,
 		/// and every more urgent (lower) one, is complete.</param>
 		public static void BlockForPriority(int priority) => NativeAPI.assets_block_for_priority(priority);
@@ -49,11 +49,11 @@ namespace StereoKit
 		/// <summary>This will block execution until the given asset reaches
 		/// the specified loading state. If the asset has already reached or
 		/// passed that state, this returns immediately. If the asset is in
-		/// an error state, this also returns immediately. This keeps
-		/// stepping the asset system while it waits, so `OnLoaded` callbacks
-		/// can fire from inside this call. MaterialBuffer and ComputeBuffer
-		/// are ignored, and calling this from an asset loading thread logs an
-		/// error and returns right away.</summary>
+		/// an error state, this also returns immediately. `OnLoaded`
+		/// callbacks don't fire from inside this call, they run at the end
+		/// of the frame. MaterialBuffer and ComputeBuffer are ignored, and
+		/// calling this from an asset loading thread logs an error and
+		/// returns right away.</summary>
 		/// <param name="asset">The asset to wait on.</param>
 		/// <param name="state">The state to wait for, such as
 		/// AssetState.Loaded or AssetState.LoadedMeta.</param>
@@ -142,6 +142,17 @@ namespace StereoKit
 			}
 		}
 
+		// assets_get_index hands back a reference, which a wrapper takes over or
+		// this releases. The list can shift between calls, so the type is rechecked.
+		private static IAsset AssetAtIndex(int index, AssetType type)
+		{
+			IntPtr inst = NativeAPI.assets_get_index(index);
+			if (inst == IntPtr.Zero) return null;
+			IAsset asset = NativeAPI.asset_get_type(inst) == type ? AssetTypeToAsset(type, inst) : null;
+			if (asset == null) NativeAPI.assets_releaseref_threadsafe(inst);
+			return asset;
+		}
+
 		/// <summary>Allows for enumerating all StereoKit assets matching the
 		/// specified type.</summary>
 		/// <typeparam name="T">Any `IAsset` type.</typeparam>
@@ -156,8 +167,7 @@ namespace StereoKit
 				AssetType currType = NativeAPI.assets_get_type(i);
 				if (assetType == AssetType.None || currType == assetType)
 				{
-					IntPtr inst  = NativeAPI.assets_get_index(i);
-					IAsset asset = AssetTypeToAsset(currType, inst);
+					IAsset asset = AssetAtIndex(i, currType);
 					if (asset != null)
 						yield return (T)asset;
 				}
@@ -178,8 +188,7 @@ namespace StereoKit
 				AssetType currType = NativeAPI.assets_get_type(i);
 				if (assetType == AssetType.None || currType == assetType)
 				{
-					IntPtr inst  = NativeAPI.assets_get_index(i);
-					IAsset asset = AssetTypeToAsset(currType, inst);
+					IAsset asset = AssetAtIndex(i, currType);
 					if (asset != null)
 						yield return asset;
 				}
@@ -193,8 +202,7 @@ namespace StereoKit
 			int count = NativeAPI.assets_count();
 			for (int i = 0; i < count; i++)
 			{
-				IntPtr inst  = NativeAPI.assets_get_index(i);
-				IAsset asset = AssetTypeToAsset(NativeAPI.assets_get_type(i), inst);
+				IAsset asset = AssetAtIndex(i, NativeAPI.assets_get_type(i));
 				if (asset != null)
 					yield return asset;
 			}

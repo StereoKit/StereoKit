@@ -198,6 +198,7 @@ void demo_bvh_update() {
 			line_add(q, r, color32{0,255,0,255}, color32{0,255,0,255}, 0.005f);
 			line_add(r, p, color32{0,255,0,255}, color32{0,255,0,255}, 0.005f);
 		}
+		mesh_release(isec_mesh);
 	}
 	else
 	{

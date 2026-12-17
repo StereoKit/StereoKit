@@ -86,10 +86,10 @@ namespace StereoKit
 		/// would appear strange, such as a metal/rough map. </summary>
 		public Tex FallbackOverride { set { NativeAPI.tex_set_fallback(_inst, value._inst); } }
 
-		/// <summary>This event fires on the main thread when the Tex
-		/// finishes loading, or right away if it's already loaded. It
-		/// doesn't fire for a Tex that fails to load, check `AssetState`
-		/// for that.</summary>
+		/// <summary>This event fires on the main thread, at the end of the
+		/// frame the Tex finishes loading in, or right away if it's already
+		/// loaded. It doesn't fire for a Tex that fails to load, check
+		/// `AssetState` for that.</summary>
 		public event Action<Tex> OnLoaded {
 			add {
 				if (_callbacks == null) _callbacks = new List<Assets.CallbackData>();

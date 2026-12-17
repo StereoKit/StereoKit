@@ -176,12 +176,7 @@ const char* model_get_id(const model_t model) {
 ///////////////////////////////////////////
 
 model_t model_find(const char *id) {
-	model_t result = (model_t)assets_find(id, asset_type_model);
-	if (result != nullptr) {
-		model_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (model_t)assets_find(id, asset_type_model);
 }
 
 ///////////////////////////////////////////
@@ -208,7 +203,13 @@ model_t model_copy(model_t model) {
 		if (vis->mesh    ) mesh_addref    (vis->mesh);
 	}
 	for (int32_t i = 0; i < result->nodes.count; i++) {
-		result->nodes[i].name = string_copy(result->nodes[i].name);
+		model_node_t*       node = &result->nodes[i];
+		dictionary_t<char*> src  = node->info;
+		node->name = string_copy(node->name);
+		node->info = {};
+		for (int32_t e = 0; e < src.capacity; e++) {
+			if (src.items[e].hash != 0) node->info.set(src.items[e].key, string_copy(src.items[e].value));
+		}
 	}
 
 	// If the original Model is animating, we want to set this Model up with
@@ -569,7 +570,8 @@ bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, 
 	if (!bounds_ray_intersect(model->bounds, model_space_ray, &bounds_at))
 		return false;
 
-	float closest = FLT_MAX;
+	float  closest      = FLT_MAX;
+	mesh_t closest_mesh = nullptr;
 	for (int32_t i = 0; i < model->nodes.count; i++) {
 		const model_node_t *n = &model->nodes[i];
 		if (!n->solid || n->visual == -1 || model->visuals[n->visual].mesh == nullptr)
@@ -583,13 +585,14 @@ bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, 
 			float d = vec3_distance_sq(local_ray.pos, at.pos);
 			if (closest > d) {
 				closest = d;
-				if (opt_out_mesh      ) *opt_out_mesh       = model->visuals[n->visual].mesh;
+				closest_mesh = model->visuals[n->visual].mesh;
 				if (opt_out_start_inds) *opt_out_start_inds = local_start_inds;
 				if (opt_out_matrix    ) *opt_out_matrix     = n->transform_model;
 				*out_pt = matrix_transform_ray(n->transform_model, at);
 			}
 		}
 	}
+	if (opt_out_mesh && closest_mesh) { mesh_addref(closest_mesh); *opt_out_mesh = closest_mesh; }
 	return closest != FLT_MAX;
 }
 

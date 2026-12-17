@@ -138,15 +138,15 @@ static void depth_step() {
 	if (!sensor_depth_try_get_latest_frame(&frame))
 		return;
 
-	tex_t depth_tex = sensor_depth_get_texture();
-	if (depth_tex == nullptr)
-		return;
-
 	depth_ensure_grid(frame.width, frame.height);
 	if (depth_grid_mesh == nullptr)
 		return;
 
+	tex_t depth_tex = sensor_depth_get_texture();
+	if (depth_tex == nullptr)
+		return;
 	material_set_texture(depth_prepass_mat, "depth_tex", depth_tex);
+	tex_release(depth_tex);
 	material_set_vector4(depth_prepass_mat, "depth_dims", {
 		(float)frame.width, (float)frame.height,
 		1.0f / (float)frame.width, 1.0f / (float)frame.height });

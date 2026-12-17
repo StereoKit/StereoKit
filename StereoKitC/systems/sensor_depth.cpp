@@ -113,10 +113,13 @@ bool32_t sensor_depth_set_capabilities(sensor_depth_caps_ flags) {
 ///////////////////////////////////////////
 
 tex_t sensor_depth_get_texture() {
+	tex_t result = nullptr;
 	switch (sensor_depth_sys) {
-	case sensor_depth_system_openxr_meta: return xr_ext_meta_environment_depth_get_texture();
-	default: return nullptr;
+	case sensor_depth_system_openxr_meta: result = xr_ext_meta_environment_depth_get_texture(); break;
+	default: break;
 	}
+	if (result) tex_addref(result);
+	return result;
 }
 
 ///////////////////////////////////////////

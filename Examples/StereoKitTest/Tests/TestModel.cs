@@ -11,6 +11,7 @@ class TestModel : ITest
 	int   frameToMeta        = -1;
 	int   frameToLoaded      = -1;
 	int   frameToCallback    = -1;
+	int   frameAllLoaded     = -1;
 
 	// Procedural model
 	Model proceduralModel;
@@ -363,12 +364,15 @@ class TestModel : ITest
 		if (!asyncTestsRun)
 			Tests.RunContinue();
 
-		// Once all formats are loaded, run the full test suite
-		if (!asyncTestsRun &&
+		// Once all formats are loaded, run the full test suite a frame later,
+		// since OnLoaded runs at the end of the frame an asset finished in.
+		if (frameAllLoaded < 0 &&
 			asyncGltf .AssetState >= AssetState.Loaded &&
 			asyncStl  .AssetState >= AssetState.Loaded &&
 			asyncObj  .AssetState >= AssetState.Loaded &&
 			animModel .AssetState >= AssetState.Loaded)
+			frameAllLoaded = framesSinceRequest;
+		if (!asyncTestsRun && frameAllLoaded >= 0 && framesSinceRequest > frameAllLoaded)
 		{
 			asyncTestsRun = true;
 			Log.Info($"Async model load: LoadedMeta at frame {frameToMeta}, Loaded at frame {frameToLoaded}, OnLoaded at frame {frameToCallback}");

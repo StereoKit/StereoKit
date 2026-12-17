@@ -579,9 +579,9 @@ namespace StereoKit
 		/// </typeparam>
 		/// <param name="name">Name of the shader parameter in the HLSL.</param>
 		/// <param name="buffer">The buffer to assign, or null to clear.
-		/// </param>
-		/// <returns>True if a matching resource was found in the
-		/// shader.</returns>
+		/// The Material keeps its own reference to it.</param>
+		/// <returns>True if a matching cbuffer was found in the shader,
+		/// and the buffer is large enough to fill it.</returns>
 		public bool SetConstant<T>(string name, MaterialBuffer<T> buffer) where T: struct
 			=> NativeAPI.material_set_constant(_inst, name, buffer?._inst ?? IntPtr.Zero);
 

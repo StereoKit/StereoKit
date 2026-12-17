@@ -818,12 +818,7 @@ void mesh_update_skin(mesh_t mesh, const matrix *bone_transforms, int32_t bone_c
 ///////////////////////////////////////////
 
 mesh_t mesh_find(const char *id) {
-	mesh_t result = (mesh_t)assets_find(id, asset_type_mesh);
-	if (result != nullptr) {
-		mesh_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (mesh_t)assets_find(id, asset_type_mesh);
 }
 
 ///////////////////////////////////////////

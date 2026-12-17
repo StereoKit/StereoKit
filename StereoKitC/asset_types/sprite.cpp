@@ -31,12 +31,7 @@ bool         sprite_warning   = false;
 ///////////////////////////////////////////
 
 sprite_t sprite_find(const char* id) {
-	sprite_t result = (sprite_t)assets_find(id, asset_type_sprite);
-	if (result != nullptr) {
-		sprite_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (sprite_t)assets_find(id, asset_type_sprite);
 }
 
 ///////////////////////////////////////////

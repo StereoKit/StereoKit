@@ -74,10 +74,11 @@ namespace StereoKit
 		/// set, so one with only vertices stays at None.</summary>
 		public AssetState AssetState => NativeAPI.mesh_asset_state(_inst);
 
-		/// <summary>This event fires when the Mesh has finished loading
-		/// and has data ready for rendering. If the Mesh is already Loaded
-		/// when you subscribe, it fires right away. A Mesh you fill yourself
-		/// counts as loaded once its indices are set.</summary>
+		/// <summary>This event fires on the main thread, at the end of the
+		/// frame the Mesh finished loading in, once it has data ready for
+		/// rendering. If the Mesh is already Loaded when you subscribe, it
+		/// fires right away. A Mesh you fill yourself counts as loaded once
+		/// its indices are set.</summary>
 		public event Action<Mesh> OnLoaded {
 			add {
 				if (_callbacks == null) _callbacks = new List<Assets.CallbackData>();

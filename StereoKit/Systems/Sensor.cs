@@ -38,9 +38,7 @@ namespace StereoKit
 			{
 				get {
 					IntPtr ptr = NativeAPI.sensor_depth_get_texture();
-					if (ptr == IntPtr.Zero) return null;
-					NativeAPI.tex_addref(ptr);
-					return new Tex(ptr);
+					return ptr == IntPtr.Zero ? null : new Tex(ptr);
 				}
 			}
 

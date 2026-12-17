@@ -10,8 +10,10 @@
 // synthetic tasks here give controlled timing that real file loads can't.
 #include <asset_types/assets.h>
 #include <libraries/atomic_util.h>
+#include <libraries/array.h>
 
 #include <stdio.h>
+#include <string.h>
 #include <limits.h>
 
 #if defined(_WIN32)
@@ -552,6 +554,131 @@ static void ast_test_shutdown() {
 
 ///////////////////////////////////////////
 
+// An asset waiting in the destroy queue can't be picked back up by
+// index or id, and a raw-pointer revival that queues it twice destroys it once.
+static void ast_test_queued_release() {
+	assets_destroy_released();
+	tex_t           tex    = tex_create(tex_type_image, tex_format_rgba32);
+	asset_header_t* header = ast_header(tex);
+	int32_t         index  = -1;
+	for (int32_t i = 0; i < assets_count() && index == -1; i++) {
+		asset_t at = assets_get_index(i);
+		if (at == tex) index = i;
+		if (at != nullptr) asset_release(at);
+	}
+	char id[64];
+	snprintf(id, sizeof(id), "%s", tex_get_id(tex));
+	int32_t count = assets_count();
+
+	tex_release(tex);
+	AST_CHECK(assets_get_index(index) == nullptr,               "get_index refuses an asset queued for destruction");
+	AST_CHECK(tex_find(id)            == nullptr,               "find refuses an asset queued for destruction");
+	AST_CHECK(assets_count() == count,                          "a released asset waits for the destroy pass");
+
+	assets_addref(header);
+	tex_release(tex);
+	assets_destroy_released();
+	AST_CHECK(assets_count() == count - 1,                      "an asset queued twice is destroyed once");
+}
+
+///////////////////////////////////////////
+
+namespace sk { extern array_t<asset_header_t*> assets; }
+
+// By id, since stepping can create and free other assets at the same address.
+static bool ast_registered(const char* id) {
+	id_hash_t hash = hash_string(id);
+	for (int32_t i = 0; i < assets.count; i++)
+		if (assets[i]->id == hash) return true;
+	return false;
+}
+
+static int32_t ast_loaded_calls = 0;
+static void    ast_count_loaded(tex_t, void*) { ast_loaded_calls += 1; }
+
+// The end of the frame is the only place assets are destroyed or OnLoaded
+// runs, so drawing then releasing is safe, and blocking getters run neither.
+static void ast_test_end_of_frame() {
+	material_t material = material_find(default_id_material);
+	mesh_t     mesh     = mesh_gen_cube({ 1,1,1 });
+	mesh_set_id    (mesh, "ast/drawn_then_released");
+	render_add_mesh(mesh, material, matrix_identity, { 1,1,1,1 }, render_layer_0);
+	mesh_release   (mesh);
+
+	tex_t loading = tex_create(tex_type_image, tex_format_rgba32);
+	tex_on_load(loading, ast_count_loaded, nullptr);
+	static const asset_action_t actions[] = { { ast_action_load_slow } };
+	ast_ctx_t ctx = {};
+	ast_add_task(loading, &ctx, actions, 1, nullptr, asset_state_none);
+	tex_get_width(loading);
+	AST_CHECK(ast_registered("ast/drawn_then_released"),   "a blocking getter doesn't destroy a released asset");
+	AST_CHECK(ast_loaded_calls == 0,                       "a blocking getter doesn't run OnLoaded");
+
+	sk_step(nullptr);
+	AST_CHECK(!ast_registered("ast/drawn_then_released"),  "the frame's end destroys an asset released after drawing");
+	AST_CHECK(ast_wait(&ast_loaded_calls, 1, 3000),        "OnLoaded runs at the frame's end");
+	AST_CHECK(ast_wait(&ctx.freed,        1, 3000),        "the load task finished");
+
+	mesh_t  held  = mesh_gen_cube({ 1,1,1 });
+	model_t model = model_create_mesh(held, material);
+	mesh_set_id (held,  "ast/held_by_model");
+	model_set_id(model, "ast/holding_model");
+	mesh_release (held);
+	model_release(model);
+	assets_destroy_released();
+	AST_CHECK(!ast_registered("ast/holding_model") && !ast_registered("ast/held_by_model"), "a model and the mesh only it held go in one pass");
+
+	tex_release     (loading);
+	material_release(material);
+}
+
+///////////////////////////////////////////
+
+// Every asset handle the API hands back is owned by the caller, out parameters included.
+static void ast_test_returned_refs() {
+	mesh_t     mesh     = mesh_gen_cube({ 1,1,1 });
+	material_t material = material_find(default_id_material);
+	model_t    model    = model_create_mesh(mesh, material);
+	material_release(material);
+
+	int32_t  refs_before = ((asset_header_t*)mesh)->refs;
+	mesh_t   hit         = nullptr;
+	ray_t    at          = {};
+	bool32_t found       = model_ray_intersect_bvh_detailed(model, ray_t{ {0,0,2}, {0,0,-1} }, cull_none, &at, &hit, nullptr, nullptr);
+	AST_CHECK(found && hit == mesh,                               "bvh_detailed reports the mesh it hit");
+	AST_CHECK(((asset_header_t*)mesh)->refs == refs_before + 1,   "bvh_detailed's mesh out param adds a reference");
+	mesh_release(hit);
+	AST_CHECK(((asset_header_t*)mesh)->refs == refs_before,       "releasing the returned mesh balances it");
+
+	model_release(model);
+	mesh_release (mesh);
+}
+
+///////////////////////////////////////////
+
+// A copy owns its node info, so releasing one leaves the other intact.
+static void ast_test_model_copy_info() {
+	mesh_t     mesh     = mesh_gen_cube({ 1,1,1 });
+	material_t material = material_find(default_id_material);
+	model_t    model    = model_create_mesh(mesh, material);
+	material_release(material);
+	mesh_release    (mesh);
+
+	model_node_id root = model_node_get_root(model);
+	model_node_info_set(model, root, "key", "value");
+	model_t copy = model_copy(model);
+	AST_CHECK(strcmp(model_node_info_get(copy, root, "key"), "value") == 0, "a model copy carries node info");
+
+	model_node_info_set(copy, root, "key", "changed");
+	model_release(copy);
+	assets_destroy_released();
+	const char* original = model_node_info_get(model, root, "key");
+	AST_CHECK(original != nullptr && strcmp(original, "value") == 0,     "releasing a copy leaves the original's node info");
+	model_release(model);
+}
+
+///////////////////////////////////////////
+
 int asset_tests_run() {
 	sk_settings_t settings = {};
 	settings.app_name      = "StereoKitC Asset Tests";
@@ -574,6 +701,10 @@ int asset_tests_run() {
 	ast_test_sliced_action     ();
 	ast_test_wait_signal       ();
 	ast_test_main_affinity     ();
+	ast_test_queued_release    ();
+	ast_test_end_of_frame      ();
+	ast_test_returned_refs     ();
+	ast_test_model_copy_info   ();
 	ast_test_shutdown          ();
 
 	if (ast_failures == 0) log_info("[asset_test] all tests passed!");

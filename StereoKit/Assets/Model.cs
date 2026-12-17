@@ -96,9 +96,10 @@ namespace StereoKit
 		/// Model with a variety of asset error codes!</summary>
 		public AssetState AssetState => NativeAPI.model_asset_state(_inst);
 
-		/// <summary>This event fires when the Model has finished loading
-		/// its hierarchy and submitted all mesh and texture data for
-		/// upload.</summary>
+		/// <summary>This event fires on the main thread, at the end of the
+		/// frame the Model finished loading its hierarchy and submitting all
+		/// mesh and texture data for upload. If the Model is already loaded
+		/// when you subscribe, it fires right away.</summary>
 		public event Action<Model> OnLoaded {
 			add {
 				if (_callbacks == null) _callbacks = new List<Assets.CallbackData>();

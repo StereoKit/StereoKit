@@ -1539,12 +1539,7 @@ void tex_set_fallback(tex_t texture, tex_t fallback) {
 ///////////////////////////////////////////
 
 tex_t tex_find(const char *id) {
-	tex_t result = (tex_t)assets_find(id, asset_type_tex);
-	if (result != nullptr) {
-		tex_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (tex_t)assets_find(id, asset_type_tex);
 }
 
 ///////////////////////////////////////////

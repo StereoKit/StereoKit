@@ -1468,12 +1468,7 @@ vec3 render_unproject_pt(vec3 normalized_screen_pt) {
 ///////////////////////////////////////////
 
 render_list_t render_list_find(const char* id) {
-	render_list_t result = (render_list_t)assets_find(id, asset_type_render_list);
-	if (result != nullptr) {
-		render_list_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (render_list_t)assets_find(id, asset_type_render_list);
 }
 
 ///////////////////////////////////////////
