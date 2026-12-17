@@ -16,6 +16,7 @@
 #include "spatial_tests.h"
 #include "tex_tests.h"
 #include "future_tests.h"
+#include "vert_tests.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -46,8 +47,10 @@ int main(int argc, char* argv[]) {
 	if (all || has_flag(argc, argv, "-spatialtest"))     failures += spatial_tests_run();
 	if (all || has_flag(argc, argv, "-textest"))         failures += tex_tests_run();
 	if (all || has_flag(argc, argv, "-futuretest"))      failures += future_tests_run();
+	if (all || has_flag(argc, argv, "-verttest"))        failures += vert_tests_run();
 
 	if (has_flag(argc, argv, "-audiobench")) failures += audio_bench_run();
+	if (has_flag(argc, argv, "-vertbench"))  failures += vert_bench_run();
 
 	int render_at = flag_index(argc, argv, "-audiorender");
 	if (render_at >= 0) {

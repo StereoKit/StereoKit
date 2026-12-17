@@ -9,9 +9,13 @@
 #include "../libraries/ferr_hash.h"
 #include "../libraries/ferr_thread.h"
 #include "../libraries/atomic_util.h"
+#include "../libraries/ferr_halffloat.h"
+#include "../sk_math_dx.h"
 
 #include <string.h>
 #include <math.h>
+
+using namespace DirectX;
 
 namespace sk {
 
@@ -32,8 +36,17 @@ struct vert_format_state_t {
 	vert_format_entry_t** entries; // zero-ref slots are reused, ids stay valid forever
 	int32_t               count;
 	ft_mutex_t            lock;    // guards entry creation/destruction, refcounts are atomic
+	vert_storage_t        app_default; // fixed from sk_init on, so threads can read it freely
 };
 static vert_format_state_t local = {};
+
+// The default format when it's set before sk_init, there's no registry to
+// put it in until then. Null is StereoKit's own default.
+static vert_component_t* early_default       = nullptr;
+static int32_t           early_default_count = 0;
+
+static bool vert_format_validate       (const vert_component_t* components, int32_t count);
+static bool vert_format_default_resolve(const vert_component_t* format, int32_t component_count, vert_storage_t* out_storage);
 
 ///////////////////////////////////////////
 
@@ -186,29 +199,53 @@ bool vert_format_sys_init() {
 	local.entries = sk_malloc_zero_t(vert_format_entry_t*, VERT_FORMAT_MAX);
 	local.lock    = ft_mutex_create();
 
-	// Id 0 is the built-in vert_t format, and the reference taken here is
-	// the registry's own, keeping it alive for the registry's whole life.
-	vert_component_t default_components[] = {
-		vert_component(vert_semantic_position, vert_fmt_f32,           3),
-		vert_component(vert_semantic_normal,   vert_fmt_f32,           3),
-		vert_component(vert_semantic_texcoord, vert_fmt_f32,           2),
-		vert_component(vert_semantic_color,    vert_fmt_u8_normalized, 4),
+	// The references taken here are the registry's own, keeping the
+	// built-in formats alive for the registry's whole life.
+	vert_component_t packed[] = {
+		vert_component(vert_semantic_position, vert_fmt_f32,            3),
+		vert_component(vert_semantic_normal,   vert_fmt_i8_normalized,  4),
+		vert_component(vert_semantic_texcoord, vert_fmt_u16_normalized, 2),
+		vert_component(vert_semantic_color,    vert_fmt_u8_normalized,  4),
+	};
+	vert_component_t packed_f16[] = {
+		vert_component(vert_semantic_position, vert_fmt_f32,            3),
+		vert_component(vert_semantic_normal,   vert_fmt_i8_normalized,  4),
+		vert_component(vert_semantic_texcoord, vert_fmt_f16,            2),
+		vert_component(vert_semantic_color,    vert_fmt_u8_normalized,  4),
+	};
+	vert_component_t vert[] = {
+		vert_component(vert_semantic_position, vert_fmt_f32,            3),
+		vert_component(vert_semantic_normal,   vert_fmt_f32,            3),
+		vert_component(vert_semantic_texcoord, vert_fmt_f32,            2),
+		vert_component(vert_semantic_color,    vert_fmt_u8_normalized,  4),
 	};
 	ft_mutex_lock  (local.lock);
-	int32_t id = vert_format_ref_unlocked(default_components, _countof(default_components));
+	int32_t id_packed = vert_format_ref_unlocked(packed,     _countof(packed));
+	int32_t id_f16    = vert_format_ref_unlocked(packed_f16, _countof(packed_f16));
+	int32_t id_vert   = vert_format_ref_unlocked(vert,       _countof(vert));
 	ft_mutex_unlock(local.lock);
-	return id == VERT_FORMAT_DEFAULT;
+	if (id_packed != VERT_FORMAT_PACKED || id_f16 != VERT_FORMAT_PACKED_F16 || id_vert != VERT_FORMAT_VERT)
+		return false;
+
+	// A format that was set before now gets registered for real
+	if (!vert_format_default_resolve(early_default, early_default_count, &local.app_default))
+		vert_format_default_resolve(nullptr, 0, &local.app_default);
+	sk_free(early_default);
+	early_default_count = 0;
+	return true;
 }
 
 ///////////////////////////////////////////
 
 void vert_format_sys_shutdown() {
 	if (local.entries == nullptr) return;
+	vert_format_release(local.app_default.format);
+
 	for (int32_t i = 0; i < local.count; i++) {
 		vert_format_entry_t* entry = local.entries[i];
 		if (entry == nullptr) continue;
-		// The registry holds one reference to the default format itself.
-		int32_t expected = i == VERT_FORMAT_DEFAULT ? 1 : 0;
+		// The registry holds one reference to each built-in format itself.
+		int32_t expected = i < VERT_FORMAT_BUILTIN_COUNT ? 1 : 0;
 		if (entry->refs > expected)
 			log_warnf("Vertex format %d leaked with %d references!", i, entry->refs - expected);
 		skr_vert_type_destroy(&entry->skr_type);
@@ -403,7 +440,336 @@ int32_t vert_format_semantic_offset(int32_t id, vert_semantic_ semantic, int32_t
 
 ///////////////////////////////////////////
 
-int32_t mesh_fmt_stride(const vert_component_t* format, int32_t component_count) {
+// Squared normal lengths in this range count as unit length already.
+static const float normal_unit_min_sq = 0.94f;
+static const float normal_unit_max_sq = 1.06f;
+
+///////////////////////////////////////////
+
+// Each vector holds the uvs of 2 vertices, u v u v.
+static bool vert_uv_range_fits_x2(XMVECTOR uv_min, XMVECTOR uv_max) {
+	XMFLOAT4 mn, mx;
+	XMStoreFloat4(&mn, uv_min);
+	XMStoreFloat4(&mx, uv_max);
+	return vert_format_uv_range_fits(
+		vec2{ fminf(mn.x, mn.z), fminf(mn.y, mn.w) },
+		vec2{ fmaxf(mx.x, mx.z), fmaxf(mx.y, mx.w) });
+}
+
+///////////////////////////////////////////
+
+// 4 floats in -1 to 1, as 4 integers in -127 to 127.
+static inline void vert_pack_snorm8_x4(XMVECTOR value, uint32_t* out_x4) {
+	// Rounds half away from zero, by adding a 0.5 that has the value's sign
+	value = XMVectorMultiply(XMVectorClamp(value, g_XMNegativeOne, g_XMOne), XMVectorReplicate(127.0f));
+	value = XMVectorAdd     (value, XMVectorOrInt(g_XMOneHalf, XMVectorAndInt(value, g_XMNegativeZero)));
+	XMStoreInt4(out_x4, XMConvertVectorFloatToInt(value, 0));
+}
+
+///////////////////////////////////////////
+
+// Packs 4 vertices at once, with each normal axis and both pairs of uvs
+// going through SIMD together.
+static inline void vert_format_pack_x4(vert_streams_t src, vert_packed_t* dst, bool uv_f16, XMVECTOR* ref_uv_min, XMVECTOR* ref_uv_max) {
+	const uint8_t* src_pos  = (const uint8_t*)src.pos;
+	const uint8_t* src_norm = (const uint8_t*)src.norm;
+	const uint8_t* src_uv   = (const uint8_t*)src.uv;
+	const uint8_t* src_col  = (const uint8_t*)src.col;
+
+	// Transposing gives all 4 x values in one vector, then y, then z
+	XMMATRIX norm;
+	norm.r[0] = XMLoadFloat3((const XMFLOAT3*)(src_norm                    ));
+	norm.r[1] = XMLoadFloat3((const XMFLOAT3*)(src_norm + src.norm_stride  ));
+	norm.r[2] = XMLoadFloat3((const XMFLOAT3*)(src_norm + src.norm_stride*2));
+	norm.r[3] = XMLoadFloat3((const XMFLOAT3*)(src_norm + src.norm_stride*3));
+	norm = XMMatrixTranspose(norm);
+
+	// Normals that are already close to unit length are left alone, so
+	// vertices that were packed before will pack to the same bytes again.
+	XMVECTOR len_sq = XMVectorMultiply   (norm.r[0], norm.r[0]);
+	len_sq          = XMVectorMultiplyAdd(norm.r[1], norm.r[1], len_sq);
+	len_sq          = XMVectorMultiplyAdd(norm.r[2], norm.r[2], len_sq);
+	XMVECTOR off    = XMVectorOrInt(
+		XMVectorLess   (len_sq, XMVectorReplicate(normal_unit_min_sq)),
+		XMVectorGreater(len_sq, XMVectorReplicate(normal_unit_max_sq)));
+	// Most meshes come with unit normals, and skip this entirely. The rest
+	// get an estimate, which is far more precise than the 8 bits it lands in.
+	if (!XMVector4EqualInt(off, g_XMZero)) {
+		XMVECTOR scale = XMVectorSelect(g_XMOne, XMVectorReciprocalSqrtEst(len_sq), off);
+		// That was a divide by zero for a zero length normal, which stays zero
+		scale = XMVectorSelect(scale, g_XMZero, XMVectorEqual(len_sq, g_XMZero));
+		norm.r[0] = XMVectorMultiply(norm.r[0], scale);
+		norm.r[1] = XMVectorMultiply(norm.r[1], scale);
+		norm.r[2] = XMVectorMultiply(norm.r[2], scale);
+	}
+
+	uint32_t x[4], y[4], z[4];
+	vert_pack_snorm8_x4(norm.r[0], x);
+	vert_pack_snorm8_x4(norm.r[1], y);
+	vert_pack_snorm8_x4(norm.r[2], z);
+
+	// Each of these is the uvs of 2 vertices, u v u v
+	XMVECTOR uv_a = XMVectorPermute<0, 1, 4, 5>(XMLoadFloat2((const XMFLOAT2*)(src_uv                  )), XMLoadFloat2((const XMFLOAT2*)(src_uv + src.uv_stride  )));
+	XMVECTOR uv_b = XMVectorPermute<0, 1, 4, 5>(XMLoadFloat2((const XMFLOAT2*)(src_uv + src.uv_stride*2)), XMLoadFloat2((const XMFLOAT2*)(src_uv + src.uv_stride*3)));
+	uint16_t uv[8];
+	if (uv_f16) {
+		float uv_f[8];
+		XMStoreFloat4((XMFLOAT4*)&uv_f[0], uv_a);
+		XMStoreFloat4((XMFLOAT4*)&uv_f[4], uv_b);
+		fhf_f32_to_f16_x8(uv_f, uv);
+	} else {
+		*ref_uv_min = XMVectorMin(*ref_uv_min, XMVectorMin(uv_a, uv_b));
+		*ref_uv_max = XMVectorMax(*ref_uv_max, XMVectorMax(uv_a, uv_b));
+
+		const XMVECTOR uv_scale = XMVectorReplicate(65535.0f);
+		uint32_t       uv_i[8];
+		XMStoreInt4(&uv_i[0], XMConvertVectorFloatToInt(XMVectorMultiplyAdd(XMVectorSaturate(uv_a), uv_scale, g_XMOneHalf), 0));
+		XMStoreInt4(&uv_i[4], XMConvertVectorFloatToInt(XMVectorMultiplyAdd(XMVectorSaturate(uv_b), uv_scale, g_XMOneHalf), 0));
+		for (int32_t i = 0; i < 8; i++) uv[i] = (uint16_t)uv_i[i];
+	}
+
+	for (int32_t i = 0; i < 4; i++) {
+		memcpy(&dst[i].pos, src_pos + src.pos_stride * i, sizeof(vec3));
+		dst[i].norm[0] = (int8_t)(int32_t)x[i];
+		dst[i].norm[1] = (int8_t)(int32_t)y[i];
+		dst[i].norm[2] = (int8_t)(int32_t)z[i];
+		dst[i].norm[3] = 0;
+		dst[i].uv  [0] = uv[i*2  ];
+		dst[i].uv  [1] = uv[i*2+1];
+		memcpy(&dst[i].col, src_col + src.col_stride * i, sizeof(color32));
+	}
+}
+
+///////////////////////////////////////////
+
+static inline vert_streams_t vert_streams_at(vert_streams_t src, int32_t index) {
+	src.pos  = (const uint8_t*)src.pos  + (size_t)src.pos_stride  * index;
+	src.norm = (const uint8_t*)src.norm + (size_t)src.norm_stride * index;
+	src.uv   = (const uint8_t*)src.uv   + (size_t)src.uv_stride   * index;
+	src.col  = (const uint8_t*)src.col  + (size_t)src.col_stride  * index;
+	return src;
+}
+
+///////////////////////////////////////////
+
+bool vert_format_pack_streams(vert_streams_t src, vert_packed_t* dst, int32_t count, bool uv_f16) {
+	// A stride of 0 has every vertex read the same default value
+	static const vec3    default_norm = { 0, 1, 0 };
+	static const vec2    default_uv   = { 0, 0 };
+	static const color32 default_col  = { 255, 255, 255, 255 };
+	if (src.norm == nullptr) { src.norm = &default_norm; src.norm_stride = 0; }
+	if (src.uv   == nullptr) { src.uv   = &default_uv;   src.uv_stride   = 0; }
+	if (src.col  == nullptr) { src.col  = &default_col;  src.col_stride  = 0; }
+
+	XMVECTOR uv_min = g_XMZero;
+	XMVECTOR uv_max = g_XMZero;
+
+	int32_t i = 0;
+	for (; i + 4 <= count; i += 4)
+		vert_format_pack_x4(vert_streams_at(src, i), &dst[i], uv_f16, &uv_min, &uv_max);
+
+	// The last few go through the same code, so a vertex packs to the same
+	// bytes wherever it sits in the array.
+	if (i < count) {
+		vert_t        tail_src[4] = {};
+		vert_packed_t tail_dst[4];
+		for (int32_t t = 0; t < count - i; t++) {
+			vert_streams_t at = vert_streams_at(src, i + t);
+			memcpy(&tail_src[t].pos,  at.pos,  sizeof(vec3));
+			memcpy(&tail_src[t].norm, at.norm, sizeof(vec3));
+			memcpy(&tail_src[t].uv,   at.uv,   sizeof(vec2));
+			memcpy(&tail_src[t].col,  at.col,  sizeof(color32));
+		}
+		vert_streams_t tail = {
+			&tail_src->pos,  sizeof(vert_t),
+			&tail_src->norm, sizeof(vert_t),
+			&tail_src->uv,   sizeof(vert_t),
+			&tail_src->col,  sizeof(vert_t) };
+		vert_format_pack_x4(tail, tail_dst, uv_f16, &uv_min, &uv_max);
+		memcpy(&dst[i], tail_dst, sizeof(vert_packed_t) * (count - i));
+	}
+
+	return vert_uv_range_fits_x2(uv_min, uv_max);
+}
+
+///////////////////////////////////////////
+
+bool vert_format_pack(const vert_t* src, vert_packed_t* dst, int32_t count, bool uv_f16) {
+	vert_streams_t streams = {
+		&src->pos,  sizeof(vert_t),
+		&src->norm, sizeof(vert_t),
+		&src->uv,   sizeof(vert_t),
+		&src->col,  sizeof(vert_t) };
+	return vert_format_pack_streams(streams, dst, count, uv_f16);
+}
+
+///////////////////////////////////////////
+
+bool vert_format_uvs_fit_unorm(const void* uvs, uint32_t stride, int32_t count) {
+	const uint8_t* at     = (const uint8_t*)uvs;
+	XMVECTOR       uv_min = g_XMZero;
+	XMVECTOR       uv_max = g_XMZero;
+	for (int32_t i = 0; i < count; i++) {
+		XMVECTOR uv = XMLoadFloat2((const XMFLOAT2*)(at + (size_t)stride * i));
+		uv_min = XMVectorMin(uv_min, uv);
+		uv_max = XMVectorMax(uv_max, uv);
+	}
+	return vert_uv_range_fits_x2(uv_min, uv_max);
+}
+
+///////////////////////////////////////////
+
+void vert_format_unpack(const vert_packed_t* src, vert_t* dst, int32_t count, bool uv_f16) {
+	for (int32_t i = 0; i < count; i++) {
+		dst[i].pos  = src[i].pos;
+		dst[i].norm = {
+			fmaxf(src[i].norm[0] / 127.0f, -1),
+			fmaxf(src[i].norm[1] / 127.0f, -1),
+			fmaxf(src[i].norm[2] / 127.0f, -1) };
+		dst[i].col  = src[i].col;
+
+		if (uv_f16) {
+			uint16_t uv_h[4] = { src[i].uv[0], src[i].uv[1], 0, 0 };
+			float    uv_f[4];
+			fhf_f16_to_f32_x4(uv_h, uv_f);
+			dst[i].uv = { uv_f[0], uv_f[1] };
+		} else {
+			dst[i].uv = { src[i].uv[0] / 65535.0f, src[i].uv[1] / 65535.0f };
+		}
+	}
+}
+
+///////////////////////////////////////////
+
+static vec4 vert_semantic_default(vert_semantic_ semantic) {
+	switch (semantic) {
+	case vert_semantic_position: return { 0,0,0,1 };
+	case vert_semantic_normal:   return { 0,1,0,0 };
+	case vert_semantic_color:    return { 1,1,1,1 };
+	default:                     return { 0,0,0,0 };
+	}
+}
+
+///////////////////////////////////////////
+
+void vert_format_convert(int32_t src_id, const void* src, int32_t dst_id, void* dst, int32_t count) {
+	if (count <= 0) return;
+
+	const vert_format_entry_t* src_fmt = local.entries[src_id];
+	const vert_format_entry_t* dst_fmt = local.entries[dst_id];
+	if (src_id == dst_id) {
+		memcpy(dst, src, (size_t)count * src_fmt->stride);
+		return;
+	}
+
+	bool src_packed = src_id == VERT_FORMAT_PACKED || src_id == VERT_FORMAT_PACKED_F16;
+	bool dst_packed = dst_id == VERT_FORMAT_PACKED || dst_id == VERT_FORMAT_PACKED_F16;
+	if (src_id == VERT_FORMAT_VERT && dst_packed) { vert_format_pack  ((const vert_t*       )src, (vert_packed_t*)dst, count, dst_id == VERT_FORMAT_PACKED_F16); return; }
+	if (dst_id == VERT_FORMAT_VERT && src_packed) { vert_format_unpack((const vert_packed_t*)src, (vert_t*       )dst, count, src_id == VERT_FORMAT_PACKED_F16); return; }
+
+	// Everything else goes a component at a time, the lookups happen once
+	// per component rather than once per vertex.
+	uint32_t dst_offset = 0;
+	for (int32_t d = 0; d < dst_fmt->component_count; d++) {
+		const vert_component_t* dst_c     = &dst_fmt->components[d];
+		uint32_t                dst_size  = vert_fmt_size((vert_fmt_)dst_c->format);
+
+		const vert_component_t* src_c      = nullptr;
+		uint32_t                src_offset = 0;
+		for (int32_t s = 0; s < src_fmt->component_count; s++) {
+			const vert_component_t* c = &src_fmt->components[s];
+			if (c->semantic == dst_c->semantic && c->semantic_slot == dst_c->semantic_slot) { src_c = c; break; }
+			src_offset += vert_fmt_size((vert_fmt_)c->format) * c->count;
+		}
+
+		const uint8_t* from = (const uint8_t*)src + src_offset;
+		uint8_t*       to   = (      uint8_t*)dst + dst_offset;
+		if (src_c != nullptr && src_c->format == dst_c->format && src_c->count == dst_c->count) {
+			uint32_t bytes = dst_size * dst_c->count;
+			for (int32_t i = 0; i < count; i++)
+				memcpy(to + (size_t)i * dst_fmt->stride, from + (size_t)i * src_fmt->stride, bytes);
+		} else {
+			vec4         fallback  = vert_semantic_default((vert_semantic_)dst_c->semantic);
+			const float* fallbacks = &fallback.x;
+			vert_fmt_    src_type  = src_c != nullptr ? (vert_fmt_)src_c->format : vert_fmt_none;
+			uint32_t     src_size  = vert_fmt_size(src_type);
+			int32_t      src_count = src_c != nullptr ? src_c->count : 0;
+			// Integer normals can't go past 1, so clamping would bend them
+			bool         normalize = dst_c->semantic == vert_semantic_normal && dst_c->count >= 3 &&
+				(dst_c->format == vert_fmt_i8_normalized || dst_c->format == vert_fmt_i16_normalized);
+			for (int32_t i = 0; i < count; i++) {
+				const uint8_t* v_from = from + (size_t)i * src_fmt->stride;
+				uint8_t*       v_to   = to   + (size_t)i * dst_fmt->stride;
+				float          values[4];
+				for (int32_t e = 0; e < dst_c->count; e++) {
+					values[e] = e < src_count
+						? vert_fmt_decode_element(src_type, v_from + e * src_size)
+						: fallbacks[e];
+				}
+				if (normalize) {
+					float len_sq = values[0]*values[0] + values[1]*values[1] + values[2]*values[2];
+					if (len_sq > 0 && (len_sq < normal_unit_min_sq || len_sq > normal_unit_max_sq)) {
+						float scale = 1.0f / sqrtf(len_sq);
+						values[0] *= scale;
+						values[1] *= scale;
+						values[2] *= scale;
+					}
+				}
+				for (int32_t e = 0; e < dst_c->count; e++)
+					vert_fmt_encode_element((vert_fmt_)dst_c->format, v_to + e * dst_size, values[e]);
+			}
+		}
+		dst_offset += dst_size * dst_c->count;
+	}
+}
+
+///////////////////////////////////////////
+
+vert_storage_t vert_format_default_ref() {
+	vert_format_addref(local.app_default.format);
+	return local.app_default;
+}
+
+///////////////////////////////////////////
+
+// A null format means StereoKit's own default. This adds a reference to
+// the resulting format, and returns false for an invalid format.
+static bool vert_format_default_resolve(const vert_component_t* format, int32_t component_count, vert_storage_t* out_storage) {
+	if (format == nullptr || component_count <= 0) {
+		*out_storage = { VERT_FORMAT_PACKED, true };
+		vert_format_addref(VERT_FORMAT_PACKED);
+		return true;
+	}
+	int32_t id = vert_format_ref(format, component_count);
+	if (id < 0) return false;
+	*out_storage = { id, false };
+	return true;
+}
+
+///////////////////////////////////////////
+
+void assets_set_vert_type(const vert_component_t* format, int32_t component_count) {
+	if (local.entries != nullptr) {
+		log_err("assets_set_vert_type: this must be called before StereoKit is initialized!");
+		return;
+	}
+
+	// The registry doesn't exist yet, so a copy waits for sk_init
+	bool use_default = format == nullptr || component_count <= 0;
+	if (!use_default && !vert_format_validate(format, component_count)) return;
+
+	sk_free(early_default);
+	early_default_count = 0;
+	if (!use_default) {
+		early_default       = sk_malloc_t(vert_component_t, component_count);
+		early_default_count = component_count;
+		memcpy(early_default, format, sizeof(vert_component_t) * component_count);
+	}
+}
+
+///////////////////////////////////////////
+
+int32_t vert_type_stride(const vert_component_t* format, int32_t component_count) {
 	int32_t stride = 0;
 	for (int32_t i = 0; i < component_count; i++)
 		stride += vert_fmt_size((vert_fmt_)format[i].format) * format[i].count;

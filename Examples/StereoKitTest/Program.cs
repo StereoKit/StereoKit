@@ -37,6 +37,7 @@ class Program
 		// CLI arguments
 		bool headless            =  ParamPresent(args, "-headless");
 		bool xr                  =  ParamPresent(args, "-xr"); // Force XR in testing mode
+		bool sim                 =  ParamPresent(args, "-sim"); // Force simulator mode
 		Tests.IsTesting          =  ParamPresent(args, "-test");
 		Tests.MakeScreenshots    = !ParamPresent(args, "-noscreens");
 		Tests.ScreenshotRoot     =  ParamVal    (args, "-screenfolder",     "../../../tools/screenshots");
@@ -48,9 +49,12 @@ class Program
 
 		if (Tests.IsTesting)
 		{
-			settings.mode        = headless ? AppMode.Offscreen : xr ? AppMode.XR : AppMode.Simulator;
+			settings.mode        = AppMode.Simulator;
 			settings.standbyMode = StandbyMode.None;
 		}
+		if      (sim)      settings.mode = AppMode.Simulator;
+		else if (xr)       settings.mode = AppMode.XR;
+		else if (headless) settings.mode = AppMode.Offscreen;
 
 		// OpenXR extensions need added before SK.Initialize, so does
 		// LogWindow for early log registration!

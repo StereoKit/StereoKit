@@ -5,7 +5,7 @@
 #include "../_stereokit.h"
 #include "../sk_memory.h"
 #include "../asset_types/assets.h"
-#include "../asset_types/mesh_.h"
+#include "../asset_types/mesh.h"
 #include "../xr_backends/openxr.h"
 #include "../xr_backends/simulator.h"
 #include "../xr_backends/extensions/msft_scene_understanding.h"
@@ -77,7 +77,7 @@ static void depth_ensure_grid(uint32_t w, uint32_t h) {
 	depth_grid_h = h;
 
 	// Index-only mesh — shader derives position from SV_VertexID.
-	depth_grid_mesh = mesh_create();
+	depth_grid_mesh = mesh_create_fmt(VERT_FORMAT_PACKED, true);
 	mesh_set_id       (depth_grid_mesh, "default/mesh_depth_grid");
 	mesh_set_keep_data(depth_grid_mesh, false);
 

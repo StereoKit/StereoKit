@@ -35,7 +35,7 @@ int indexof(int iV, int iT, int iN, array_t<vec3> *verts, array_t<vec3> *norms, 
 
 ///////////////////////////////////////////
 
-static mesh_t obj_load_mesh(const void *file_data, const char *filename, int32_t priority) {
+static mesh_t obj_load_mesh(const void *file_data, const char *filename, int32_t priority, vert_storage_t storage) {
 	char id[512];
 	snprintf(id, sizeof(id), "%s/mesh", filename);
 	mesh_t mesh = mesh_find(id);
@@ -102,11 +102,11 @@ static mesh_t obj_load_mesh(const void *file_data, const char *filename, int32_t
 	}
 
 	if (norms.count <= 0)
-		mesh_calculate_normals(VERT_FORMAT_DEFAULT, &verts[0], verts.count, &faces[0], faces.count);
+		mesh_calculate_normals(VERT_FORMAT_VERT, &verts[0], verts.count, &faces[0], faces.count);
 
-	mesh = mesh_create();
+	mesh = mesh_create_fmt(storage.format, storage.automatic);
 	mesh_set_id  (mesh, id);
-	mesh_set_data(mesh, &verts[0], verts.count, &faces[0], faces.count, mesh_data_calc_bounds, priority);
+	mesh_set_data_auto(mesh, &verts[0], verts.count, &faces[0], faces.count, mesh_data_calc_bounds, priority);
 
 	poss  .free();
 	norms .free();
@@ -136,10 +136,10 @@ bool modelfmt_obj_metadata(model_t model, const char *filename, const void *file
 
 ///////////////////////////////////////////
 
-bool modelfmt_obj_meshes(model_t model, const char *filename, shader_t, int32_t priority, tex_data_, void *format_data) {
+bool modelfmt_obj_meshes(model_t model, const char *filename, shader_t, int32_t priority, tex_data_, vert_storage_t storage, void *format_data) {
 	simple_load_t *load = (simple_load_t *)format_data;
 
-	mesh_t mesh = obj_load_mesh(load->file_data, filename, priority);
+	mesh_t mesh = obj_load_mesh(load->file_data, filename, priority, storage);
 	if (mesh) {
 		model_node_set_mesh(model, 0, mesh);
 		mesh_release(mesh);

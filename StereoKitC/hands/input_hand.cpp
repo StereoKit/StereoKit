@@ -8,6 +8,7 @@
 #include "../sk_math.h"
 #include "../sk_memory.h"
 #include "../systems/input.h"
+#include "../asset_types/mesh.h"
 #include "../libraries/array.h"
 #include "input_hand.h"
 #include "hand_poses.h"
@@ -61,7 +62,7 @@ hand_sim_id_t          hand_pinch_pose_id = -1;
 vec3                   hand_pinch_offset  = {};
 bool32_t               hand_finger_glow_visible = true;
 
-void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_t** ref_verts, vind_t** ref_inds);
+void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_packed_t** ref_verts, vind_t** ref_inds);
 
 ///////////////////////////////////////////
 
@@ -538,7 +539,7 @@ const vec3 sincos_norm[] = {
 
 const float texcoord_v[SK_FINGERJOINTS + 1] = { 1, 1-0.44f, 1-0.69f, 1-0.85f, 1-0.96f, 1-0.99f };
 
-void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_t **ref_verts, vind_t **ref_inds) {
+void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_packed_t **ref_verts, vind_t **ref_inds) {
 	assert(mesh != nullptr);
 
 	const int32_t  ring_count  = _countof(sincos);
@@ -546,13 +547,13 @@ void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_
 	const uint32_t vert_count  = (_countof(sincos) * slice_count + 1) * SK_FINGERS; // verts: per joint, per finger
 	const uint32_t ind_count   = (3 * 5 * 2 * (slice_count - 1) + (8 * 3)) * (SK_FINGERS); // inds: per face, per connecting faces, per joint section, per finger, plus 2 caps
 
-	vert_t *verts     = *ref_verts;
-	vind_t *inds      = *ref_inds;
-	bool    set_inds  = false;
+	vert_packed_t *verts    = *ref_verts;
+	vind_t        *inds     = *ref_inds;
+	bool           set_inds = false;
 
 	// if this mesh hasn't been initialized yet
 	if (*ref_verts == nullptr) {
-		*ref_verts = sk_malloc_t(vert_t, vert_count);
+		*ref_verts = sk_malloc_t(vert_packed_t, vert_count);
 		*ref_inds  = sk_malloc_t(vind_t, ind_count );
 		verts      = *ref_verts;
 		inds       = *ref_inds;
@@ -620,24 +621,22 @@ void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_
 			float x = ((float)f / SK_FINGERS) + (0.5f/SK_FINGERS);
 		for (int32_t j = 0; j < slice_count; j++) {
 			float y = texcoord_v[f==0 ? maxi(0,j-1) : j];
-			
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 255,255,255,255 };
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 255,255,255,255 };
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 255,255,255,255 };
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 200,200,200,255 };
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 200,200,200,255 };
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 200,200,200,255 };
-			verts[v  ].uv  = { x,y };
-			verts[v++].col = { 200,200,200,255 };
-		} 
-		verts[v  ].uv  = { x,0 };
-		verts[v++].col = { 255,255,255,255 };
+
+			// The first 3 verts of a ring are the brighter back of the finger
+			uint16_t uv_x = vert_pack_unorm16(x);
+			uint16_t uv_y = vert_pack_unorm16(y);
+			for (int32_t i = 0; i < ring_count; i++) {
+				uint8_t shade = i < 3 ? 255 : 200;
+				verts[v].uv[0] = uv_x;
+				verts[v].uv[1] = uv_y;
+				verts[v].col   = { shade, shade, shade, 255 };
+				v++;
+			}
+		}
+		verts[v].uv[0] = vert_pack_unorm16(x);
+		verts[v].uv[1] = 0;
+		verts[v].col   = { 255,255,255,255 };
+		v++;
 		}
 
 		set_inds = true;
@@ -666,6 +665,8 @@ void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_
 			// Make local right and up axis vectors
 			vec3 right = orientation * vec3_right;
 			vec3 up    = orientation * vec3{ 0, skew_scale, 0 };
+			// Normals leave the skew out, which keeps them unit length
+			vec3 norm_up = up * (1.0f / skew_scale);
 
 			// Find the scale for this joint
 			float scale = pose.radius;
@@ -673,7 +674,7 @@ void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_
 
 			// Use the local axis to create a ring of verts
 			for (int32_t i = 0; i < ring_count; i++) {
-				verts[v].norm = (up*sincos_norm[i].y + right*sincos_norm[i].x) * SK_SQRT2;
+				vert_pack_normal(norm_up*sincos_norm[i].y + right*sincos_norm[i].x, verts[v].norm);
 				verts[v].pos  = pose.position + (up*sincos[i].y + right*sincos[i].x)*scale;
 				v++;
 			}
@@ -683,19 +684,20 @@ void input_gen_fallback_mesh(const hand_joint_t fingers[][5], mesh_t mesh, vert_
 				scale = scale * 0.75f;
 				for (int32_t i = 0; i < ring_count; i++) {
 					vec3 at = pose.position + tip_fwd * pose.radius * 0.65f;
-					verts[v].norm = (up*sincos_norm[i].y + right*sincos_norm[i].x) * SK_SQRT2;
+					// Same normals as the ring before this one
+					memcpy(verts[v].norm, verts[v - ring_count].norm, sizeof(verts[v].norm));
 					verts[v].pos  = at + (up*sincos[i].y + right*sincos[i].x)*scale + tip_up * pose.radius*0.25f;
 					v++;
 				}
 			}
 		}
-		verts[v].norm = tip_fwd;
-		verts[v].pos  = pose_last.position + verts[v].norm * pose_last.radius + tip_up * pose_last.radius * 0.9f;
+		vert_pack_normal(tip_fwd, verts[v].norm);
+		verts[v].pos  = pose_last.position + tip_fwd * pose_last.radius + tip_up * pose_last.radius * 0.9f;
 		v++;
 	}
 
 	// Update verts first, then inds, so the mesh state transitions correctly
-	mesh_set_verts(mesh, verts, vert_count);
+	mesh_set_verts_id(mesh, VERT_FORMAT_PACKED, verts, vert_count, true);
 	if (set_inds)
 		mesh_set_inds(mesh, inds, ind_count);
 }

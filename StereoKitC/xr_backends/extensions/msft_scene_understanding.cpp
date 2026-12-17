@@ -11,7 +11,7 @@
 #include "ext_management.h"
 #include "../../_stereokit.h"
 #include "../../systems/render.h"
-#include "../../asset_types/mesh_.h"
+#include "../../asset_types/mesh.h"
 #include "../../systems/vert_format.h"
 #include <float.h>
 
@@ -327,11 +327,11 @@ void oxr_su_update_meshes(array_t<scene_mesh_t> *mesh_list) {
 			continue;
 		}
 
-		if (mesh.mesh == nullptr) mesh.mesh = mesh_create();
+		if (mesh.mesh == nullptr) mesh.mesh = mesh_create_fmt(VERT_FORMAT_PACKED, true);
 		for (uint32_t v = 0; v < v_count; v++) {
 			local.verts_tmp[v] = { *(vec3 *)&v_buffer.vertices[v], {0,1,0}, {}, {255,255,255,255} };
 		}
-		mesh_calculate_normals(VERT_FORMAT_DEFAULT, local.verts_tmp.data, v_count, i_buffer.indices, i_count);
+		mesh_calculate_normals(VERT_FORMAT_VERT, local.verts_tmp.data, v_count, i_buffer.indices, i_count);
 		mesh_set_keep_data(mesh.mesh, local.scene_last_req.raycast);
 		mesh_set_data     (mesh.mesh, local.verts_tmp.data, v_count, i_buffer.indices, i_count);
 	}
@@ -345,7 +345,7 @@ int32_t oxr_su_mesh_get_or_add(uint64_t buffer_id) {
 			return i;
 		}
 	}
-	return local.meshes.add(scene_mesh_t{ buffer_id, mesh_create(), 1 });
+	return local.meshes.add(scene_mesh_t{ buffer_id, mesh_create_fmt(VERT_FORMAT_PACKED, true), 1 });
 }
 
 

@@ -36,6 +36,30 @@ namespace StereoKit
 		/// complete.</param>
 		public static void BlockForPriority(int priority) => NativeAPI.assets_block_for_priority(priority);
 
+		/// <summary>Sets the vertex type that new Meshes store their
+		/// vertices as, for the whole app! This must be called before
+		/// `SK.Initialize`, and applies to every Mesh that's created,
+		/// generated, or loaded as part of a Model. A type is also a
+		/// request, so loading a GLTF with a type that has a tangent or a
+		/// second texture coordinate will fill those in from the file.
+		///
+		/// StereoKit's default is a 24 byte type, see VertexPacked. A
+		/// single Mesh can use a different type through
+		/// `Mesh.SetVerts&lt;T&gt;`.</summary>
+		public static void SetVertType<T>() where T : unmanaged
+			=> SetVertType(VertLayout<T>.Components);
+
+		/// <summary>Sets the vertex type that new Meshes store their
+		/// vertices as, for the whole app! This must be called before
+		/// `SK.Initialize`, and applies to every Mesh that's created,
+		/// generated, or loaded as part of a Model. A single Mesh can use a
+		/// different type through `Mesh.SetVerts&lt;T&gt;`.</summary>
+		/// <param name="type">The components of the vertex type, in the
+		/// order they're stored. Null goes back to StereoKit's default.
+		/// </param>
+		public static void SetVertType(VertComponent[] type)
+			=> NativeAPI.assets_set_vert_type(type, type == null ? 0 : type.Length);
+
 		/// <summary>This will block execution until the given asset reaches
 		/// the specified loading state. If the asset has already reached or
 		/// passed that state, this returns immediately. If the asset is in
