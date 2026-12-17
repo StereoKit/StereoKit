@@ -570,6 +570,7 @@ static void ast_test_queued_release() {
 	snprintf(id, sizeof(id), "%s", tex_get_id(tex));
 	int32_t count = assets_count();
 
+	AST_CHECK(index >= 0,                                       "a new asset is reachable by index");
 	tex_release(tex);
 	AST_CHECK(assets_get_index(index) == nullptr,               "get_index refuses an asset queued for destruction");
 	AST_CHECK(tex_find(id)            == nullptr,               "find refuses an asset queued for destruction");

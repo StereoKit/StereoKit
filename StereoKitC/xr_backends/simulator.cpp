@@ -120,8 +120,9 @@ bool simulator_init() {
 		return false;
 	}
 
-	// Use BGRA to match typical swapchain format
-	sim_surface = render_pipeline_surface_create(tex_format_bgra32, render_preferred_depth_fmt(), 1);
+	// The OS swapchain stays BGRA, other formats go through the present blit.
+	tex_format_ color_fmt = settings->color_format != tex_format_none ? settings->color_format : tex_format_bgra32;
+	sim_surface = render_pipeline_surface_create(color_fmt, render_preferred_depth_fmt(), 1);
 	skr_vec2i_t surface_size = skr_surface_get_size(&sim_skr_surface);
 	if (surface_size.x > 0 && surface_size.y > 0)
 		sim_surface_resize(sim_surface, surface_size.x, surface_size.y);
