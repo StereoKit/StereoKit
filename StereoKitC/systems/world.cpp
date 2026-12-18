@@ -30,7 +30,7 @@ static uint32_t   depth_grid_h           = 0;
 static bool       depth_started_by_world = false;
 static bool       depth_enabled          = false;
 
-static matrix depth_build_vp(const sensor_depth_view_t *eye, float near_z, float far_z) {
+static matrix depth_build_vp(const view_info_t *eye, float near_z, float far_z) {
 	// View matrix: transforms world -> depth eye space
 	matrix view_mat = pose_matrix_inv(eye->pose);
 

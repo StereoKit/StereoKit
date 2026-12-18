@@ -1,3 +1,4 @@
+using System;
 using StereoKit;
 
 class DocDevice : ITest
@@ -29,7 +30,35 @@ class DocDevice : ITest
 	}
 	/// :End:
 
+	/// :CodeSample: Device.DisplayFOV Device.DisplayFOVOverlap Device.DisplayViewCount Device.GetDisplayView FOVInfo ViewInfo
+	/// ### Placing HUD elements where both eyes can see them
+	/// `Device.DisplayFOVOverlap` gives the part of the field of view that
+	/// both eyes share, which is the comfortable zone for head-locked HUD
+	/// indicators. On stereo headsets, `Device.DisplayViewCount` is 2 (or more
+	/// on headsets with foveated insets), and `Device.GetDisplayView` hands
+	/// you each eye's exact pose and field of view.
+	static void StereoSafeHud()
+	{
+		FOVInfo overlap = Device.DisplayFOVOverlap;
+		if (overlap.Horizontal > 0 && overlap.Vertical > 0)
+		{
+			const float dist  = 1.0f;
+			const float inset = 4.0f;
+			Vec3 corner = new Vec3(
+				MathF.Tan((overlap.right - inset) * Units.deg2rad) * dist,
+				MathF.Tan((overlap.top   - inset) * Units.deg2rad) * dist,
+				-dist);
+			Matrix at = Matrix.TRS(corner, Quat.FromAngles(0, 180, 0), 1.5f) * Input.Head.ToMatrix();
+			Text.Add("Stereo safe", at, Pivot.TopRight, Align.TopRight);
+		}
+	}
+	/// :End:
+
 	public void Initialize() { }
 	public void Shutdown  () { }
-	public void Step      () => PassthroughWindow();
+	public void Step()
+	{
+		PassthroughWindow();
+		StereoSafeHud();
+	}
 }

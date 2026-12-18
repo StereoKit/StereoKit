@@ -10,6 +10,7 @@
 
 #include "openxr.h"
 #include "openxr_platform.h"
+#include "openxr_view.h"
 #include "extensions/fb_colorspace.h"
 #include "extensions/composition_depth.h"
 #include "extensions/meta_environment_depth.h"
@@ -96,6 +97,7 @@ struct device_display_t {
 
 	uint32_t                          view_cap;
 	XrView                           *view_xr;
+	XrView                           *view_head_xr; // Relative to the head, view_xr is busy while rendering
 	XrViewConfigurationView          *view_configs;
 	XrCompositionLayerProjectionView *view_layers;
 	XrCompositionLayerDepthInfoKHR   *view_depths;
@@ -109,6 +111,7 @@ void device_display_delete(device_display_t *display) {
 	swapchain_delete(&display->swapchain_color);
 	swapchain_delete(&display->swapchain_depth);
 	sk_free(display->view_xr);
+	sk_free(display->view_head_xr);
 	sk_free(display->view_configs);
 	sk_free(display->view_layers);
 	sk_free(display->view_depths);
@@ -432,6 +435,7 @@ bool openxr_display_create(XrViewConfigurationType view_type, device_display_t *
 	out_display->render_surface   = -1;
 	out_display->projection_layer = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
 	out_display->view_xr          = sk_malloc_t(XrView,                           out_display->view_cap);
+	out_display->view_head_xr     = sk_malloc_t(XrView,                           out_display->view_cap);
 	out_display->view_configs     = sk_malloc_t(XrViewConfigurationView,          out_display->view_cap);
 	out_display->view_layers      = sk_malloc_t(XrCompositionLayerProjectionView, out_display->view_cap);
 	out_display->view_depths      = sk_malloc_t(XrCompositionLayerDepthInfoKHR,   out_display->view_cap);
@@ -439,6 +443,7 @@ bool openxr_display_create(XrViewConfigurationType view_type, device_display_t *
 	out_display->view_transforms  = sk_malloc_t(matrix,                           out_display->view_cap);
 	for (uint32_t i = 0; i < out_display->view_cap; i++) {
 		out_display->view_xr         [i] = { XR_TYPE_VIEW };
+		out_display->view_head_xr    [i] = { XR_TYPE_VIEW };
 		out_display->view_configs    [i] = { XR_TYPE_VIEW_CONFIGURATION_VIEW };
 		out_display->view_depths     [i] = { XR_TYPE_COMPOSITION_LAYER_DEPTH_INFO_KHR };
 		out_display->view_layers     [i] = { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW };
@@ -764,10 +769,21 @@ bool openxr_preferred_blend(XrViewConfigurationType view_type, display_blend_ pr
 // The app step runs before its frame's xrWaitFrame, so the next frame steps
 // by the gap between the last two reported display times, one frame behind
 // the display. A skipped frame shows up as a double step on the frame after.
-static XrTime xr_pace_prev = 0;  // predictedDisplayTime from the report before this one
+static XrTime xr_pace_prev   = 0; // predictedDisplayTime from the report before this one
+static XrTime xr_pace_period = 0; // predictedDisplayPeriod from that same report
 
 void openxr_step_time_reset() {
-	xr_pace_prev = 0;
+	xr_pace_prev   = 0;
+	xr_pace_period = 0;
+}
+
+///////////////////////////////////////////
+
+// Lets the step see the display time its xrWaitFrame will report, exact
+// unless a frame gets dropped.
+void openxr_step_time_predict() {
+	if (xr_pace_prev == 0 || xr_pace_period <= 0) return;
+	xr_time = xr_pace_prev + xr_pace_period;
 }
 
 ///////////////////////////////////////////
@@ -860,7 +876,10 @@ bool openxr_render_frame() {
 	if (frame_state.predictedDisplayPeriod > 0)
 		device_data.display_refresh_rate = 1e9f / (float)frame_state.predictedDisplayPeriod;
 	frame_pacer_step((uint64_t)frame_state.predictedDisplayTime, (uint64_t)xr_pace_prev);
-	xr_pace_prev = frame_state.predictedDisplayTime;
+	xr_pace_prev   = frame_state.predictedDisplayTime;
+	xr_pace_period = frame_state.predictedDisplayPeriod;
+
+	openxr_views_update_head(xr_time);
 
 	// Meta's environment depth images are only valid when acquired during a running
 	// OpenXR frame (between xrBeginFrame and xrEndFrame)
@@ -893,14 +912,7 @@ bool openxr_render_frame() {
 				render_pipeline_surface_set_enabled(display->render_surface, false);
 				continue;
 			}
-			;
 
-			if (i == xr_display_primary_idx) {
-				device_data.display_fov.right  = display->view_xr[0].fov.angleRight * rad2deg;
-				device_data.display_fov.left   = display->view_xr[0].fov.angleLeft  * rad2deg;
-				device_data.display_fov.top    = display->view_xr[0].fov.angleUp    * rad2deg;
-				device_data.display_fov.bottom = display->view_xr[0].fov.angleDown  * rad2deg;
-			}
 			backend_openxr_composition_layer(&display->projection_layer, sizeof(XrCompositionLayerProjection), 0);
 		}
 
@@ -1136,27 +1148,37 @@ void openxr_display_swapchain_release(device_display_t *display) {
 
 ///////////////////////////////////////////
 
-void openxr_views_update_fov(XrTime time) {
+void openxr_views_update_head(XrTime time) {
 	if (xr_display_primary_idx == -1) return;
 	device_display_t* disp = &xr_displays[xr_display_primary_idx];
 
-	// Find the state and location of each viewpoint at the predicted time
 	uint32_t         view_count  = 0;
 	XrViewState      view_state  = { XR_TYPE_VIEW_STATE };
 	XrViewLocateInfo locate_info = { XR_TYPE_VIEW_LOCATE_INFO };
 	locate_info.viewConfigurationType = disp->type;
 	locate_info.displayTime           = time;
-	locate_info.space                 = xr_head_space; // We don't need app space here, and app space may not be valid yet
-	if (XR_FAILED(xrLocateViews(xr_session, &locate_info, &view_state, disp->view_cap, &view_count, disp->view_xr)))
+	locate_info.space                 = xr_head_space;
+	if (XR_FAILED(xrLocateViews(xr_session, &locate_info, &view_state, disp->view_cap, &view_count, disp->view_head_xr)))
 		return;
+	if ((view_state.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) == 0)
+		return;
+	bool position_valid = (view_state.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT) != 0;
 
-	// Copy over the FoV so it's available to the users
-	if (view_count > 0) {
-		device_data.display_fov.right  = disp->view_xr[0].fov.angleRight * rad2deg;
-		device_data.display_fov.left   = disp->view_xr[0].fov.angleLeft  * rad2deg;
-		device_data.display_fov.top    = disp->view_xr[0].fov.angleUp    * rad2deg;
-		device_data.display_fov.bottom = disp->view_xr[0].fov.angleDown  * rad2deg;
+	int32_t count = (int32_t)view_count < device_display_view_max ? (int32_t)view_count : device_display_view_max;
+	for (int32_t i = 0; i < count; i++) {
+		const XrView* xr_view = &disp->view_head_xr[i];
+		view_info_t*  view    = &device_data.display_views[i];
+		view->pose.position = position_valid
+			? vec3{ xr_view->pose.position.x, xr_view->pose.position.y, xr_view->pose.position.z }
+			: vec3_zero;
+		view->pose.orientation = { xr_view->pose.orientation.x, xr_view->pose.orientation.y, xr_view->pose.orientation.z, xr_view->pose.orientation.w };
+		view->fov = {
+			xr_view->fov.angleLeft  * rad2deg,
+			xr_view->fov.angleRight * rad2deg,
+			xr_view->fov.angleUp    * rad2deg,
+			xr_view->fov.angleDown  * rad2deg };
 	}
+	device_data.display_view_count = count;
 }
 
 } // namespace sk

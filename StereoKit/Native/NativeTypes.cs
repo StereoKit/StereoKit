@@ -45,9 +45,11 @@ namespace StereoKit
 		[MarshalAs(UnmanagedType.Bool)] public bool worldRaycastPresent;
 	}
 
-	/// <summary>This describes the field of view of a display, in degrees.</summary>
+	/// <summary>This describes the field of view of a display, in degrees. Each edge is
+	/// an angle away from the forward direction, measured along that edge's own
+	/// axis, so left and bottom are usually negative.</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public partial struct FovInfo
+	public partial struct FOVInfo
 	{
 		/// <summary>The left edge of the field of view, in degrees.</summary>
 		public float left;
@@ -57,6 +59,17 @@ namespace StereoKit
 		public float top;
 		/// <summary>The bottom edge of the field of view, in degrees.</summary>
 		public float bottom;
+	}
+
+	/// <summary>A single perspective viewpoint, such as one eye of a display or a
+	/// depth sensor camera.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	public partial struct ViewInfo
+	{
+		/// <summary>Where this viewpoint is, in world space.</summary>
+		public Pose pose;
+		/// <summary>The field of view of this viewpoint, relative to its pose.</summary>
+		public FOVInfo fov;
 	}
 
 	/// <summary>A snapshot of how frames have been reaching the display recently, for
@@ -201,17 +214,6 @@ namespace StereoKit
 		public float scrollChange;
 	}
 
-	/// <summary>Per-eye view metadata for a sensor depth frame, providing the
-	/// camera pose and field of view used to capture that eye's depth.</summary>
-	[StructLayout(LayoutKind.Sequential)]
-	public partial struct SensorDepthView
-	{
-		/// <summary>The pose of this eye's depth camera in world space.</summary>
-		public Pose pose;
-		/// <summary>The field of view of this eye's depth camera, in degrees.</summary>
-		public FovInfo fov;
-	}
-
 	/// <summary>Per-frame metadata for sensor depth. Contains timestamps, dimensions,
 	/// near/far planes, and per-eye camera metadata.</summary>
 	[StructLayout(LayoutKind.Sequential)]
@@ -233,7 +235,7 @@ namespace StereoKit
 		public float farZ;
 		/// <summary>Per-eye depth camera metadata. Index 0 is left, index 1 is right.</summary>
 		[MarshalAs(UnmanagedType.ByValArray, SizeConst = 2)]
-		public SensorDepthView[] views;
+		public ViewInfo[] views;
 	}
 
 	/// <summary>A point on a lathe for a mesh generation algorithm. This is the 'silhouette'

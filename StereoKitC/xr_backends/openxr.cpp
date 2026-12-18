@@ -701,6 +701,7 @@ void openxr_shutdown() {
 
 void openxr_step_begin() {
 	openxr_poll_events();
+	if (xr_has_session) openxr_step_time_predict();
 
 	// Poll sk_app events for keyboard, mouse, file dialogs, etc.
 	// OpenXR may not have a window, but can still receive input events
@@ -831,7 +832,7 @@ bool openxr_poll_events() {
 					// it to be available as soon as the session begins, for
 					// apps that are listening to sk_app_focus changing to
 					// determine if FoV is ready.
-					openxr_views_update_fov(xr_time);
+					openxr_views_update_head(xr_time);
 
 					// After session begins, we want to break out of the
 					// polling loop so we can call ext_management_evt_session_ready
@@ -842,7 +843,7 @@ bool openxr_poll_events() {
 			case XR_SESSION_STATE_SYNCHRONIZED: break; // We're connected to a session, but not visible to users yet.
 			case XR_SESSION_STATE_VISIBLE:      break; // We're visible to users, but not in focus or receiving input. Modal OS dialogs could be visible here.
 			case XR_SESSION_STATE_FOCUSED:      break; // We're visible and focused. This is the "normal" operating state of an app.
-			case XR_SESSION_STATE_STOPPING:     xrEndSession(xr_session); xr_has_session = false; result = false; break; // We should not render in this state. We may be minimized, suspended, or otherwise out of action for the moment.
+			case XR_SESSION_STATE_STOPPING:     xrEndSession(xr_session); xr_has_session = false; openxr_step_time_reset(); result = false; break; // We should not render in this state. We may be minimized, suspended, or otherwise out of action for the moment.
 			case XR_SESSION_STATE_EXITING:      sk_quit(quit_reason_user);                        result = false; break; // Runtime wants us to terminate the app, usually from a user's request.
 			case XR_SESSION_STATE_LOSS_PENDING: sk_quit(quit_reason_session_lost);                result = false; break; // The OpenXR runtime may have had some form of failure. It is theoretically possible to recover from this state by occasionally attempting to xrGetSystem, but we don't currently do this.
 			default: break;

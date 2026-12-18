@@ -55,7 +55,12 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        device_display_get_refresh_rate();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          device_display_get_width();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          device_display_get_height();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern FovInfo      device_display_get_fov();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern FOVInfo      device_display_get_fov();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern FOVInfo      device_display_get_fov_overlap();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          device_display_view_count();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern ViewInfo     device_display_get_view(int index);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      device_display_get_frustum();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      device_display_get_frustum_overlap();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern DeviceTracking device_get_tracking();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       device_get_name();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       device_get_runtime();
@@ -187,6 +192,21 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_grow_to_fit_pt(Bounds bounds, Vec3 pt);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_grow_to_fit_box(Bounds bounds, Bounds box, Matrix* opt_box_transform);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_transform(Bounds bounds, Matrix transform);
+
+		///////////////////////////////////////////
+
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_view(ViewInfo view, float near_plane, float far_plane);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_matrix(Matrix* view_projection);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_transform(Frustum* frustum, Matrix* transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_transform_pose(Frustum* frustum, Pose* pose);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_point_contains(Frustum* frustum, Vec3 pt);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_bounds_contains(Frustum* frustum, Bounds bounds);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_bounds_matrix_contains(Frustum* frustum, Bounds bounds, Matrix* transform);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_sphere_contains(Frustum* frustum, Sphere sphere);
 
 		///////////////////////////////////////////
 

@@ -145,7 +145,7 @@ class DemoSensorDepth : ITest
 		model.Draw(modelPose.ToMatrix(modelScale), Color.White);
 	}
 
-	void SetPointCloudEyeParams(Material mat, SensorDepthView eye, int eyeLayer, Color color)
+	void SetPointCloudEyeParams(Material mat, ViewInfo eye, int eyeLayer, Color color)
 	{
 		mat["point_size"]     = pointSize;
 		mat["depth_near"]     = latestFrame.nearZ;

@@ -160,6 +160,15 @@ typedef struct sphere_t {
 	  is the radius, not the diameter.*/
 	float radius;
 } sphere_t;
+/*A convex volume bounded by six planes, like the region a camera can
+  see. Each plane's normal is unit length and points inward, so a point is
+  inside when dot(normal, point) + d is zero or more for every plane. A
+  zeroed frustum contains everything.*/
+typedef struct frustum_t {
+	/*The bounding planes, in the order left, right, top, bottom, near,
+	  far.*/
+	plane_t planes[6];
+} frustum_t;
 /*A position and an orientation, without scale. A zeroed pose has a
   zeroed quat, which isn't a valid rotation, so start from `pose_identity`
   instead.*/
@@ -1086,7 +1095,9 @@ typedef enum display_type_ {
 	display_type_flatscreen,
 } display_type_;
 
-/*This describes the field of view of a display, in degrees.*/
+/*This describes the field of view of a display, in degrees. Each edge is
+  an angle away from the forward direction, measured along that edge's own
+  axis, so left and bottom are usually negative.*/
 typedef struct fov_info_t {
 	/*The left edge of the field of view, in degrees.*/
 	float left;
@@ -1098,6 +1109,15 @@ typedef struct fov_info_t {
 	float bottom;
 } fov_info_t;
 
+/*A single perspective viewpoint, such as one eye of a display or a depth
+  sensor camera.*/
+typedef struct view_info_t {
+	/*Where this viewpoint is, in world space.*/
+	pose_t     pose;
+	/*The field of view of this viewpoint, relative to its pose.*/
+	fov_info_t fov;
+} view_info_t;
+
 SK_API display_type_    device_display_get_type   (void);
 SK_API display_blend_   device_display_get_blend  (void);
 SK_API bool32_t         device_display_set_blend  (display_blend_ blend);
@@ -1105,7 +1125,12 @@ SK_API bool32_t         device_display_valid_blend(display_blend_ blend);
 SK_API float            device_display_get_refresh_rate(void);
 SK_API int32_t          device_display_get_width  (void);
 SK_API int32_t          device_display_get_height (void);
-SK_API fov_info_t       device_display_get_fov    (void);
+SK_API fov_info_t       device_display_get_fov            (void);
+SK_API fov_info_t       device_display_get_fov_overlap    (void);
+SK_API int32_t          device_display_view_count         (void);
+SK_API view_info_t      device_display_get_view           (int32_t index);
+SK_API frustum_t        device_display_get_frustum        (void);
+SK_API frustum_t        device_display_get_frustum_overlap(void);
 SK_API device_tracking_ device_get_tracking       (void);
 SK_API const char*      device_get_name           (void);
 SK_API const char*      device_get_runtime        (void);
@@ -1444,6 +1469,15 @@ SK_API bounds_t bounds_grow_to_fit_pt  (bounds_t bounds, vec3 pt);
 SK_API bounds_t bounds_grow_to_fit_box (bounds_t bounds, bounds_t box, const matrix *opt_box_transform sk_default(nullptr));
 SK_API bounds_t bounds_transform       (bounds_t bounds, matrix transform);
 SK_API vec3     ray_point_closest      (ray_t ray, vec3 pt);
+
+SK_API frustum_t frustum_from_view             (view_info_t view, float near_plane, float far_plane);
+SK_API frustum_t frustum_from_matrix           (const sk_ref(matrix) view_projection);
+SK_API frustum_t frustum_transform             (const sk_ref(frustum_t) frustum, const sk_ref(matrix) transform);
+SK_API frustum_t frustum_transform_pose        (const sk_ref(frustum_t) frustum, const sk_ref(pose_t) pose);
+SK_API bool32_t  frustum_point_contains        (const sk_ref(frustum_t) frustum, vec3 pt);
+SK_API bool32_t  frustum_bounds_contains       (const sk_ref(frustum_t) frustum, bounds_t bounds);
+SK_API bool32_t  frustum_bounds_matrix_contains(const sk_ref(frustum_t) frustum, bounds_t bounds, const sk_ref(matrix) transform);
+SK_API bool32_t  frustum_sphere_contains       (const sk_ref(frustum_t) frustum, sphere_t sphere);
 
 ///////////////////////////////////////////
 
@@ -4554,15 +4588,6 @@ SK_API void                  world_set_origin_offset         (pose_t offset);
 
 ///////////////////////////////////////////
 
-/*Per-eye view metadata for a sensor depth frame, providing the
-  camera pose and field of view used to capture that eye's depth.*/
-typedef struct sensor_depth_view_t {
-	/*The pose of this eye's depth camera in world space.*/
-	pose_t     pose;
-	/*The field of view of this eye's depth camera, in degrees.*/
-	fov_info_t fov;
-} sensor_depth_view_t;
-
 /*Per-frame metadata for sensor depth. Contains timestamps, dimensions,
   near/far planes, and per-eye camera metadata.*/
 typedef struct sensor_depth_frame_t {
@@ -4581,7 +4606,7 @@ typedef struct sensor_depth_frame_t {
 	/*Far clip plane of the depth projection, in meters.*/
 	float                    far_z;
 	/*Per-eye depth camera metadata. Index 0 is left, index 1 is right.*/
-	sensor_depth_view_t      views[2];
+	view_info_t              views[2];
 } sensor_depth_frame_t;
 
 /*Capabilities for configuring the sensor depth system. These control

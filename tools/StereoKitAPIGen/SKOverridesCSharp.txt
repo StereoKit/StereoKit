@@ -17,6 +17,7 @@ char32_t uint
 spatial_entity_t ulong
 # Hand-written API capitalizes acronyms, like Color.HSV and Renderer.SetFOV
 gpu_memory_t GPUMemory
+fov_info_t FOVInfo
 # Match the casing of TryGetBounds2D and friends
 spatial_component_bounds2d Bounds2D
 spatial_component_bounds3d Bounds3D
@@ -134,7 +135,7 @@ audio_env_t AudioEnvironment
 # Skip code generation for hand-written types (use @noimpl directive)
 # Math types with operators, constructors, helpers
 @noimpl vec2 vec3 vec4 color32 color128 quat matrix
-@noimpl pose_t bounds_t ray_t plane_t sphere_t
+@noimpl pose_t bounds_t ray_t plane_t sphere_t frustum_t
 
 # Complex structs in NativeTypes.cs with special handling
 @noimpl sk_settings_t rect_t sound_play_t

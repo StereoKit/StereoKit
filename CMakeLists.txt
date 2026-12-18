@@ -419,6 +419,8 @@ target_sources(StereoKitC PRIVATE
 
 # Utils
 target_sources(StereoKitC PRIVATE
+  StereoKitC/utils/frustum.h
+  StereoKitC/utils/frustum.cpp
   StereoKitC/utils/sdf.h
   StereoKitC/utils/sdf.cpp
   StereoKitC/utils/random.h
@@ -1029,6 +1031,8 @@ if (SK_BUILD_TESTS AND NOT ANDROID AND NOT SK_BUILD_SHARED_LIBS)
     tools/tests/future_tests.cpp
     tools/tests/vert_tests.h
     tools/tests/vert_tests.cpp
+    tools/tests/frustum_tests.h
+    tools/tests/frustum_tests.cpp
   )
 
   # See the StereoKitCTest note: pin the standard so u8 literals stay char.

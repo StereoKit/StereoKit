@@ -387,9 +387,12 @@ projection_ render_get_projection() {
 void render_update_projection() {
 	if (!local.initialized) return;
 
-	// Both paths need the aspect ratio
-	float aspect = (float)device_display_get_width() / device_display_get_height();
+	// Offscreen has no display size
+	int32_t width  = device_display_get_width ();
+	int32_t height = device_display_get_height();
+	float   aspect = width > 0 && height > 0 ? (float)width / height : 1;
 
+	fov_info_t fov = {};
 	if (local.projection_type == projection_perspective) {
 		
 		math_fast_to_matrix(
@@ -400,18 +403,10 @@ void render_update_projection() {
 				local.clip_planes.y),
 			&local.default_camera_proj);
 
-		// Update the FoV data
-		backend_xr_type_ type = backend_xr_get_type();
-		if (type == backend_xr_type_none ||
-			type == backend_xr_type_simulator) {
-
-			fov_info_t fov;
-			fov.top    = local.fov * 0.5f;
-			fov.bottom = -fov.top;
-			fov.right  =  fov.top * aspect;
-			fov.left   = -fov.right;
-			device_data.display_fov = fov;
-		}
+		fov.top    = local.fov * 0.5f;
+		fov.bottom = -fov.top;
+		fov.right  = atanf(tanf(fov.top * deg2rad) * aspect) * rad2deg;
+		fov.left   = -fov.right;
 	} else {
 
 		math_fast_to_matrix(
@@ -421,6 +416,14 @@ void render_update_projection() {
 				local.ortho_near_clip,
 				local.ortho_far_clip),
 			&local.default_camera_proj);
+	}
+
+	// Without an XR runtime, the one view is the camera, which is the head
+	backend_xr_type_ type = backend_xr_get_type();
+	if (type == backend_xr_type_none ||
+		type == backend_xr_type_simulator) {
+		device_data.display_views[0]   = { pose_identity, fov };
+		device_data.display_view_count = 1;
 	}
 }
 
@@ -532,6 +535,12 @@ matrix render_get_projection_matrix() {
 
 vec2 render_get_clip() {
 	return local.clip_planes;
+}
+
+///////////////////////////////////////////
+
+vec2 render_get_ortho_clip() {
+	return { local.ortho_near_clip, local.ortho_far_clip };
 }
 
 ///////////////////////////////////////////

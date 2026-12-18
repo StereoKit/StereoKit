@@ -210,6 +210,41 @@ namespace StereoKit
 		public DisplayBlend displayType { get => DisplayBlend.None;  set { } }
 	}
 
+	public partial struct FOVInfo
+	{
+		/// <summary>Total horizontal field of view in degrees, `right - left`.</summary>
+		public float Horizontal => right - left;
+		/// <summary>Total vertical field of view in degrees, `top - bottom`.</summary>
+		public float Vertical   => top - bottom;
+
+		/// <summary>Creates a field of view from edge angles away from
+		/// forward, in degrees. Left and bottom are usually negative.</summary>
+		/// <param name="left">Left edge angle, in degrees.</param>
+		/// <param name="right">Right edge angle, in degrees.</param>
+		/// <param name="top">Top edge angle, in degrees.</param>
+		/// <param name="bottom">Bottom edge angle, in degrees.</param>
+		public FOVInfo(float left, float right, float top, float bottom)
+		{
+			this.left   = left;
+			this.right  = right;
+			this.top    = top;
+			this.bottom = bottom;
+		}
+	}
+
+	public partial struct ViewInfo
+	{
+		/// <summary>Creates a viewpoint from a world space Pose and a field
+		/// of view relative to it.</summary>
+		/// <param name="pose">Where this viewpoint is, in world space.</param>
+		/// <param name="fov">Field of view relative to its pose, in degrees.</param>
+		public ViewInfo(Pose pose, FOVInfo fov)
+		{
+			this.pose = pose;
+			this.fov  = fov;
+		}
+	}
+
 	public partial struct AudioEnvironment
 	{
 		// Built-in presets: starting points in the environment parameter
