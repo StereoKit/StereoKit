@@ -224,18 +224,20 @@ class TestDisplayFrustum : ITest
 			DrawFOV(view.pose, view.fov, i == 0 ? colorLeft : colorRight, 0.003f);
 		}
 
-		// Screen locked text, tucked into the top right of what both eyes see.
+		// Screen locked text, top center and a third of the way toward the middle of what both eyes see.
 		FOVInfo overlapFov = Device.DisplayFOVOverlap;
 		if (overlapFov.right > overlapFov.left)
 		{
-			const float dist  = 1;
-			const float inset = 3;
-			Vec3 corner = V.XYZ(
-				MathF.Tan((overlapFov.right - inset) * Units.deg2rad) * dist,
-				MathF.Tan((overlapFov.top   - inset) * Units.deg2rad) * dist,
+			const float dist = 1;
+			float centerX = (overlapFov.left   + overlapFov.right) * 0.5f;
+			float centerY = (overlapFov.bottom + overlapFov.top  ) * 0.5f;
+			float topY    = overlapFov.top - (overlapFov.top - centerY) / 3f;
+			Vec3  spot    = V.XYZ(
+				MathF.Tan(centerX * Units.deg2rad) * dist,
+				MathF.Tan(topY    * Units.deg2rad) * dist,
 				-dist);
-			Matrix at = Matrix.TRS(corner, Quat.FromAngles(0, 180, 0), 2.5f) * Input.Head.ToMatrix();
-			Text.Add("Both eyes see this", at, colorBoth.ToLinear(), Pivot.TopRight, Align.TopRight);
+			Matrix at = Matrix.TRS(spot, Quat.FromAngles(0, 180, 0), 2.5f) * Input.Head.ToMatrix();
+			Text.Add("Both eyes see this", at, colorBoth.ToLinear(), Pivot.TopCenter, Align.TopCenter);
 		}
 
 		Frustum total   = frozen ? frozenTotal   : Device.DisplayFrustum;

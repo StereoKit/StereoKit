@@ -42,14 +42,16 @@ class DocDevice : ITest
 		FOVInfo overlap = Device.DisplayFOVOverlap;
 		if (overlap.Horizontal > 0 && overlap.Vertical > 0)
 		{
-			const float dist  = 1.0f;
-			const float inset = 4.0f;
-			Vec3 corner = new Vec3(
-				MathF.Tan((overlap.right - inset) * Units.deg2rad) * dist,
-				MathF.Tan((overlap.top   - inset) * Units.deg2rad) * dist,
+			const float dist = 1.0f;
+			float centerX = (overlap.left   + overlap.right) * 0.5f;
+			float centerY = (overlap.bottom + overlap.top  ) * 0.5f;
+			float topY    = overlap.top - (overlap.top - centerY) / 3f;
+			Vec3  spot    = new Vec3(
+				MathF.Tan(centerX * Units.deg2rad) * dist,
+				MathF.Tan(topY    * Units.deg2rad) * dist,
 				-dist);
-			Matrix at = Matrix.TRS(corner, Quat.FromAngles(0, 180, 0), 1.5f) * Input.Head.ToMatrix();
-			Text.Add("Stereo safe", at, Pivot.TopRight, Align.TopRight);
+			Matrix at = Matrix.TRS(spot, Quat.FromAngles(0, 180, 0), 1.5f) * Input.Head.ToMatrix();
+			Text.Add("Stereo safe", at, Pivot.TopCenter, Align.TopCenter);
 		}
 	}
 	/// :End:
