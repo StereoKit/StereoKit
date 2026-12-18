@@ -6,23 +6,34 @@
 using StereoKit;
 using StereoKit.Framework;
 using System;
+using System.IO;
 
 class DemoPicker : ITest
 {
 	string title       = "File Picker";
-	string description = "Applications need to save and load files at runtime! StereoKit has a cross-platform, MR compatible file picker built in, Platform.FilePicker.\n\nOn systems/conditions where a native file picker is available, that's what you'll get! Otherwise, StereoKit will fall back to a custom picker built with StereoKit's UI.";
+	string description = "Applications need to save and load files at runtime! StereoKit has a cross-platform, MR compatible file picker built in, Platform.FilePicker.\n\nOn systems/conditions where a native file picker is available, that's what you'll get! Otherwise, StereoKit will fall back to a custom picker built with StereoKit's UI.\n\nGrab the model to move it, or grab it with two hands to scale it.";
 
-	Model    model      = null;
-	float    modelScale     = 1;
-	bool     modelScaleDone = false;
-	int      modelTask  = 0;
-	bool     showNodes  = false;
-	bool     editNodes  = false;
-	bool     showModel  = true;
-	Pose     modelPose  = (Matrix.T(-0.4f,-0.3f,0) * Demo.contentPose).Pose;
-	Pose     menuPose   = Demo.contentPose.Pose;
-	Material jointMaterial;
-	ViewMode viewMode;
+	const  float FitSize   = 0.5f; // Diagonal of a freshly loaded model, in meters
+	const  float Smoothing = 15;   // Higher catches up to the hand faster
+	static readonly float SnapCos = MathF.Cos(10 * Units.deg2rad); // Tilt within 10 degrees snaps upright
+
+	static readonly Pose ModelHome = (Matrix.T(-0.4f,-0.3f,0) * Demo.contentPose).Pose;
+
+	Model       model       = null;
+	Pose        modelPose   = ModelHome;
+	float       modelScale  = 1;
+	Pose        shownPose   = ModelHome;
+	float       shownScale  = 1;
+	Vec3        modelCenter = Vec3.Zero;
+	bool        autoFit     = false;
+	int         modelTask   = 0;
+	bool        showNodes   = false;
+	bool        editNodes   = false;
+	bool        showModel   = true;
+	Pose        menuPose    = Demo.contentPose.Pose;
+	Material    jointMaterial;
+	ViewMode    viewMode;
+	LinePoint[] spinner     = new LinePoint[24];
 
 	public enum ViewMode
 	{
@@ -31,31 +42,121 @@ class DemoPicker : ITest
 		Anim,
 	}
 
-	public static void ModelInspector(Model model, Pose modelPose, Material jointMaterial, ref float modelScale, ref ViewMode mode, ref bool showNodes, ref bool showModel, ref bool editNodes)
+	public void Initialize()
 	{
-		bool metaReady = model.AssetState >= AssetState.LoadedMeta;
-		bool fullReady = model.AssetState >= AssetState.Loaded;
+		jointMaterial = Material.Default.Copy();
+		jointMaterial.DepthTest   = DepthTest.Always;
+		jointMaterial.QueueOffset = 1;
+	}
+	public void Shutdown() => Platform.FilePickerClose();
+
+	public void Step() {
+		UI.WindowBegin("Settings", ref menuPose);
+
+		/// :CodeSample: Platform.FilePicker Platform.FilePickerVisible
+		/// ### Opening a Model
+		/// This is a simple button that will open a 3D model selection
+		/// file picker, and make a call to OnLoadModel after a file has
+		/// been successfully picked!
+		if (UI.Button("Open Model") && !Platform.FilePickerVisible) {
+			Platform.FilePicker(PickerMode.Open, OnLoadModel, null, Assets.ModelFormats);
+		}
+		/// :End:
+
+		if (model != null)
+		{
+			UI.SameLine();
+			UI.Label(ShortName(model.Id));
+			StepInspector();
+		}
+
+		UI.WindowEnd();
+
+		if (model != null)
+			StepModel();
+
+		Demo.ShowSummary(title, description, new Bounds(V.XY0(0,-0.1f), V.XYZ(.34f, .34f, .1f)));
+	}
+
+	/// :CodeSample: Platform.FilePicker Platform.FilePickerVisible
+	/// Once you have the filename, it's simply a matter of loading it
+	/// from file. Models load asynchronously, so this also waits for the
+	/// load to finish before playing the Model's first animation.
+	private void OnLoadModel(string filename)
+	{
+		model = Model.FromFile(filename);
+		model.OnLoaded += (m) => {
+			if (m.Anims.Count > 0)
+				m.PlayAnim(m.Anims[0], AnimMode.Loop);
+		};
+		ResetView();
+	}
+	/// :End:
+
+	void ResetView()
+	{
+		modelTask   = Assets.CurrentTask;
+		modelPose   = ModelHome;
+		modelScale  = 1;
+		shownPose   = ModelHome;
+		shownScale  = 1;
+		modelCenter = Vec3.Zero;
+		autoFit     = true;
+		if (viewMode == ViewMode.Anim)
+			viewMode = ViewMode.Visuals;
+	}
+
+	void Fit()
+	{
+		Bounds bounds = model.Bounds;
+		float  mag    = bounds.dimensions.Magnitude;
+		if (mag <= 0) return;
+		modelScale  = FitSize / mag;
+		modelCenter = bounds.center;
+	}
+
+	void StepInspector()
+	{
+		AssetState state     = model.AssetState;
+		bool       metaReady = state >= AssetState.LoadedMeta;
+		bool       fullReady = state >= AssetState.Loaded;
+
+		if (state < 0)
+		{
+			UI.Label($"Failed to load ({state})");
+			return;
+		}
+		if (!fullReady)
+		{
+			int total = Assets.TotalTasks - modelTask;
+			UI.HProgressBar(total > 0 ? (Assets.CurrentTask - modelTask) / (float)total : 0);
+		}
 
 		UI.PanelAt(UI.LayoutAt, new Vec2(UI.LayoutRemaining.x, UI.LineHeight));
-		if (UI.Radio("Visuals",   mode == ViewMode.Visuals)) mode = ViewMode.Visuals;
+		if (UI.Radio("Visuals",   viewMode == ViewMode.Visuals)) viewMode = ViewMode.Visuals;
 		UI.SameLine();
-		if (UI.Radio("Tools",     mode == ViewMode.Tools  )) mode = ViewMode.Tools;
+		if (UI.Radio("Tools",     viewMode == ViewMode.Tools  )) viewMode = ViewMode.Tools;
 		UI.SameLine();
 		UI.PushEnabled(fullReady && model.Anims.Count > 0);
-		if (UI.Radio("Animation", mode == ViewMode.Anim   )) mode = ViewMode.Anim;
+		if (UI.Radio("Animation", viewMode == ViewMode.Anim   )) viewMode = ViewMode.Anim;
 		UI.PopEnabled();
 
 		if (!metaReady)
 		{
 			UI.Label("Loading...");
 		}
-		else if (mode == ViewMode.Tools)
+		else if (viewMode == ViewMode.Tools)
 		{
 			UI.Toggle("Show Nodes", ref showNodes);
 			UI.Toggle("Edit Nodes", ref editNodes);
 			UI.Toggle("Show Model", ref showModel);
+			if (UI.Button("Reset Pose"))
+			{
+				modelPose = ModelHome;
+				Fit();
+			}
 		}
-		else if (mode == ViewMode.Visuals)
+		else if (viewMode == ViewMode.Visuals)
 		{
 			foreach (var node in model.Visuals)
 			{
@@ -86,9 +187,8 @@ class DemoPicker : ITest
 				UI.Label(node.Name);
 			}
 		}
-		else if (mode == ViewMode.Anim && fullReady)
+		else if (viewMode == ViewMode.Anim && fullReady)
 		{
-			UI.PushEnabled(model.Anims.Count > 0);
 			foreach (Anim anim in model.Anims)
 			{
 				if (UI.ButtonImg(anim.Name, Sprite.ArrowRight))
@@ -118,82 +218,90 @@ class DemoPicker : ITest
 			{
 				model.AnimCompletion = 0;
 			}
-			UI.PopEnabled();
+		}
+	}
+
+	void StepModel()
+	{
+		AssetState state     = model.AssetState;
+		bool       metaReady = state >= AssetState.LoadedMeta;
+		bool       fullReady = state >= AssetState.Loaded;
+		if (state < 0) return;
+
+		// Bounds can still change between LoadedMeta and Loaded
+		if (autoFit && metaReady)
+		{
+			Fit();
+			shownScale = modelScale;
+		}
+		if (fullReady) autoFit = false;
+
+		Bounds bounds = model.Bounds;
+		bounds.center -= modelCenter;
+
+		// Node handles would fight with the model handle for the grab
+		bool focused = false;
+		if (!editNodes)
+		{
+			UI.Handle("PickerModel", ref modelPose, bounds, ref modelScale);
+			bool active = UI.LastElementActive.IsActive();
+			focused = active || UI.LastElementFocused.IsActive();
+			if (metaReady && active) autoFit = false;
+
+			// Grabs work from the pose at grab start, so commit the snap on release
+			if (!active) modelPose.orientation = SnapUpright(modelPose.orientation);
 		}
 
-		Hierarchy.Push(modelPose.ToMatrix(modelScale), HierarchyParent.Ignore);
+		float t = 1 - MathF.Exp(-Time.Stepf * Smoothing);
+		shownPose   = Pose.Lerp(shownPose, new Pose(modelPose.position, SnapUpright(modelPose.orientation)), t);
+		shownScale += (modelScale - shownScale) * t;
+
+		UI.PushSurface(shownPose);
+		Bounds scaled = bounds * shownScale;
+		if (focused)    Mesh.Cube.Draw(Material.UIBox, Matrix.TS(scaled.center, scaled.dimensions));
+		if (!fullReady) DrawSpinner(scaled, 0.04f);
+
+		Hierarchy.Push(Matrix.T(-modelCenter) * Matrix.S(shownScale));
 		// Step Animation manually in case showModel is false, and the
 		// call to Draw gets skipped.
 		if (fullReady) model.StepAnim();
-		if (showModel)  model.Draw(Matrix.Identity);
+		if (showModel) model.Draw(Matrix.Identity);
 		if (metaReady && showNodes) ShowNodes(model, jointMaterial);
-		if (metaReady && editNodes) EditNodes(model, Default.MaterialUIBox);
+		if (metaReady && editNodes) EditNodes(model, Material.UIBox);
 		Hierarchy.Pop();
+		UI.PopSurface();
 	}
 
-	public void Initialize()
+	static Quat SnapUpright(Quat rotation)
 	{
-		jointMaterial = Material.Default.Copy();
-		jointMaterial.DepthTest   = DepthTest.Always;
-		jointMaterial.QueueOffset = 1;
+		if (Vec3.Dot(rotation * Vec3.Up, Vec3.Up) < SnapCos) return rotation;
+		return Quat.LookDir((rotation * Vec3.Forward).X0Z.Normalized);
 	}
-	public void Shutdown() => Platform.FilePickerClose();
 
-	public void Step() {
-		UI.WindowBegin("Settings", ref menuPose);
-
-		/// :CodeSample: Platform.FilePicker Platform.FilePickerVisible
-		/// ### Opening a Model
-		/// This is a simple button that will open a 3D model selection
-		/// file picker, and make a call to OnLoadModel after a file has
-		/// been successfully picked!
-		if (UI.Button("Open Model") && !Platform.FilePickerVisible) {
-			Platform.FilePicker(PickerMode.Open, OnLoadModel, null, Assets.ModelFormats);
-		}
-		/// :End:
-		UI.SameLine();
-		string id = model?.Id ?? "";
-		int min = Math.Max(0, id.Length - 20);
-		int len = id.Length - min;
-		UI.Label(id.Substring(min, len));
-
-		float percent = (Assets.CurrentTask - modelTask) / (float)(Assets.TotalTasks - modelTask);
-		if (percent < 1)
-			UI.HProgressBar(percent);
-
-		if (model != null)
+	// Sits on the user's side of the bounds, so partially loaded meshes don't hide it
+	void DrawSpinner(Bounds bounds, float radius)
+	{
+		Vec3    head  = Hierarchy.ToLocal(Input.Head.position);
+		Vec3    at    = bounds.center + (head - bounds.center).Normalized * (bounds.dimensions.Magnitude * 0.5f);
+		Quat    face  = Quat.LookAt(at, head);
+		Color32 color = UI.GetThemeColor(UIColor.Primary).ToColor32Sat();
+		float   start = Time.Totalf * -6;
+		for (int i = 0; i < spinner.Length; i++)
 		{
-			if (!modelScaleDone)
-			{
-				float mag = model.Bounds.dimensions.Magnitude;
-				if (mag > 0) modelScale = 1 / mag;
-				if (model.AssetState >= AssetState.Loaded)
-					modelScaleDone = true;
-			}
-			ModelInspector(model, modelPose, jointMaterial, ref modelScale, ref viewMode, ref showNodes, ref showModel, ref editNodes);
+			float pct   = i / (float)(spinner.Length - 1);
+			float angle = start + pct * MathF.PI * 1.5f;
+			color.a = (byte)(pct * 255);
+			spinner[i] = new LinePoint(at + face * V.XYZ(MathF.Cos(angle), MathF.Sin(angle), 0) * radius, color, 0.006f * pct);
 		}
-
-		UI.WindowEnd();
-		Demo.ShowSummary(title, description, new Bounds(V.XY0(0,-0.1f), V.XYZ(.34f, .34f, .1f)));
+		Lines.Add(spinner);
 	}
 
-	/// :CodeSample: Platform.FilePicker Platform.FilePickerVisible
-	/// Once you have the filename, it's simply a matter of loading it
-	/// from file. This is an example of async loading a model, and
-	/// calculating a scale value that ensures the model is a reasonable
-	/// size.
-	private void OnLoadModel(string filename)
+	static string ShortName(string id)
 	{
-		model          = Model.FromFile(filename);
-		modelTask      = Assets.CurrentTask;
-		modelScale     = 1;
-		modelScaleDone = false;
-		model.OnLoaded += (m) => {
-			if (m.Anims.Count > 0)
-				m.PlayAnim(m.Anims[0], AnimMode.Loop);
-		};
+		const int maxLen = 24;
+		string name = Path.GetFileName(id);
+		return name.Length <= maxLen ? name : "..." + name.Substring(name.Length - maxLen);
 	}
-	/// :End:
 
 	private static void ShowNodes(Model model, Material jointMaterial)
 	{
