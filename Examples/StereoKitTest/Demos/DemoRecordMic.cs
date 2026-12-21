@@ -37,7 +37,7 @@ class DemoRecordMic : ITest
 			{
 				// Clear out our data, and start up the mic!
 				recordedData.Clear();
-				recording = Microphone.Start(null, SoundSampleRate.Default, out micStream);
+				recording = Microphone.Start(out micStream);
 				if (!recording)
 					Log.Warn("Recording failed to start!");
 			}

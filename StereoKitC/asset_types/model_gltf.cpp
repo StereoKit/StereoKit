@@ -411,6 +411,7 @@ static bool gltf_draco_decode(cgltf_data *data, cgltf_primitive *p, draco_scratc
 		at += sizeof(float) * values;
 	}
 	view->data   = blob;
+	view->offset = 0;
 	view->size   = total;
 	view->stride = 0;
 	p->has_draco_mesh_compression = false;
@@ -1036,15 +1037,13 @@ tex_t gltf_parsetexture(cgltf_data* data, cgltf_texture *tex, const char *filena
 		return nullptr;
 
 	if (img_data != nullptr) {
-		result = tex_create_mem(img_data, img_size, flags, priority);
+		result = tex_create_mem(id, img_data, img_size, flags, priority);
 		// Free base64-decoded data (tex_create_mem copies it).
 		// Buffer view pointers are into the cgltf buffer, not ours.
 		if (image->buffer_view == nullptr)
 			sk_free(img_data);
 		if (result == nullptr)
 			gltf_add_warning(warnings, "Couldn't load texture: %s", image->name);
-		else
-			tex_set_id(result, id);
 	} else if (image->uri != nullptr && strstr(image->uri, "://") == nullptr) {
 		// If it's a file path to an external image file
 		result = tex_create_file(id, flags, priority);

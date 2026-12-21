@@ -29,7 +29,7 @@ class DocRecordAudio : ITest
 			if (recording)
 			{
 				soundSamples.Clear();
-				Microphone.Start(null, SoundSampleRate.Default, out micStream);
+				Microphone.Start(out micStream);
 			}
 			else
 			{

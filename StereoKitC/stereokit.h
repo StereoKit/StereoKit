@@ -1326,6 +1326,7 @@ SK_API void     quat_to_axis_angle        (quat a, vec3 *out_axis, float *out_ro
 
 SK_API matrix   pose_matrix               (const sk_ref(pose_t) pose, vec3 scale sk_default({1,1,1}));
 SK_API matrix   pose_matrix_inv           (pose_t pose, vec3 scale sk_default({1,1,1}));
+SK_API pose_t   pose_inverse              (const sk_ref(pose_t) pose);
 SK_API void     pose_matrix_out           (const sk_ref(pose_t) pose, matrix* out_result, vec3 scale sk_default({1,1,1}));
 
 SK_API void     matrix_inverse            (const sk_ref(matrix) a, matrix* out_matrix);
@@ -1467,7 +1468,7 @@ SK_API bounds_t bounds_grow_to_fit_box (bounds_t bounds, bounds_t box, const mat
 SK_API bounds_t bounds_transform       (bounds_t bounds, matrix transform);
 SK_API vec3     ray_point_closest      (ray_t ray, vec3 pt);
 
-SK_API frustum_t frustum_from_view             (view_info_t view, float near_plane, float far_plane);
+SK_API frustum_t frustum_from_view             (const sk_ref(view_info_t) view, float near_plane, float far_plane);
 SK_API frustum_t frustum_from_matrix           (const sk_ref(matrix) view_projection);
 SK_API frustum_t frustum_transform             (const sk_ref(frustum_t) frustum, const sk_ref(matrix) transform);
 SK_API frustum_t frustum_transform_pose        (const sk_ref(frustum_t) frustum, const sk_ref(pose_t) pose);
@@ -1815,7 +1816,7 @@ SK_API mesh_t       mesh_gen_rounded_cube(vec3 dimensions, float edge_radius, in
 SK_API mesh_t       mesh_gen_cylinder    (float diameter,  float depth, vec3 direction, int32_t subdivisions sk_default(16));
 SK_API mesh_t       mesh_gen_cone        (float diameter,  float depth, vec3 direction, int32_t subdivisions sk_default(16));
 SK_API mesh_t       mesh_create_file     (const char *filename_utf8, int32_t priority sk_default(10));
-SK_API mesh_t       mesh_create_mem      (const char *filename_utf8, const void *data, size_t data_size, int32_t priority sk_default(10));
+SK_API mesh_t       mesh_create_mem      (const char *unique_id_utf8, const void *data, size_t data_size, int32_t priority sk_default(10));
 
 ///////////////////////////////////////////
 
@@ -1985,7 +1986,7 @@ SK_API tex_t        tex_create              (tex_type_ type sk_default(tex_type_
 SK_API tex_t        tex_create_rendertarget (int32_t width, int32_t height, int32_t msaa sk_default(1), tex_format_ color_format sk_default(tex_format_rgba32), tex_format_ depth_format sk_default(tex_format_depth16));
 SK_API tex_t        tex_create_color32      (const color32  *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
 SK_API tex_t        tex_create_color128     (const color128 *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
-SK_API tex_t        tex_create_mem          (const void *data, size_t data_size,                  tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
+SK_API tex_t        tex_create_mem          (const char *opt_unique_id_utf8, const void *data, size_t data_size, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_file         (const char *file_utf8,                         tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_file_arr     (const char **in_arr_files, int32_t file_count, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_cubemap_file (const char *cubemap_file_utf8,                 tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
@@ -3067,7 +3068,7 @@ SK_API sound_t      sound_find           (const char *id);
 SK_API void         sound_set_id         (sound_t sound, const char *id);
 SK_API const char*  sound_get_id         (const sound_t sound);
 SK_API sound_t      sound_create         (const char *filename_utf8);
-SK_API sound_t      sound_create_mem     (const char *id, const void *in_arr_data, size_t data_size);
+SK_API sound_t      sound_create_mem     (const char *unique_id_utf8, const void *in_arr_data, size_t data_size);
 SK_API sound_t      sound_create_stream  (float buffer_duration, sound_channels_ channels sk_default(sound_channels_mono), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default));
 SK_API sound_t      sound_create_samples (const float *in_arr_samples_at_48000s, uint64_t sample_count, sound_channels_ channels sk_default(sound_channels_mono));
 SK_API sound_channels_ sound_get_channels(sound_t sound);

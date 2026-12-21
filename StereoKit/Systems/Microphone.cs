@@ -4,16 +4,16 @@ using System.Runtime.InteropServices;
 namespace StereoKit
 {
 	/// <summary>This class provides access to the hardware's microphone, and
-	/// stores it in a Sound stream. Start and Stop recording, and check the
-	/// Sound property for the results! Remember to ensure your application
-	/// has microphone permissions enabled!</summary>
+	/// stores it in a Sound stream. Start and Stop recording, and read the
+	/// stream that Start hands back for the results! Remember to ensure your
+	/// application has microphone permissions enabled!</summary>
 	public unsafe static class Microphone
 	{
 		private static Sound micSound;
 
 		/// <summary>The stream from the most recent successful `Start`, or
 		/// null before the first one.</summary>
-		[Obsolete("Use the stream that Microphone.Start(deviceName, sampleRate, out stream) hands back.")]
+		[Obsolete("Use the stream that Microphone.Start(out stream) hands back.")]
 		public static Sound Sound { get {
 			IntPtr stream = NativeAPI.mic_get_stream();
 			if (stream == IntPtr.Zero) return null;
@@ -46,12 +46,12 @@ namespace StereoKit
 		}
 
 		/// <summary>This begins recording audio from the Microphone! Audio
-		/// goes into a Sound stream, which the `out stream` overload hands
-		/// back. If the Microphone is already recording with a different
+		/// goes into a Sound stream, which Start hands back for you to read.
+		/// If the Microphone is already recording with a different
 		/// device or rate, it will stop the previous recording and start
 		/// again.
 		/// 
-		/// If null is provided as the device, then they system's default
+		/// If null is provided as the device, then the system's default
 		/// input device will be used. Some systems may not provide access
 		/// to devices other than the system's default.
 		/// 
@@ -72,19 +72,15 @@ namespace StereoKit
 		/// resampled as needed. Each rate gets its own stream, so starting at
 		/// a new rate makes a new stream, and an older one stops filling.
 		/// </param>
-		/// <returns>True if recording started successfully, false for failure.
-		/// This could fail if the app does not have mic permissions. Note that
-		/// a deviceName that doesn't match any current device falls back to the
-		/// default device, rather than failing.</returns>
-		public static bool Start(string deviceName = null, SoundSampleRate sampleRate = SoundSampleRate.Default)
-			=> NativeAPI.mic_start(deviceName, sampleRate, null);
-
-		/// <inheritdoc cref="Start(string, SoundSampleRate)"/>
 		/// <param name="stream">The stream the Microphone records into, at
 		/// `sampleRate`. Read it with `Sound.ReadSamples`. This is null if
 		/// Start fails. Its read cursor is shared with every other holder of
 		/// the same stream, so only one part of your app should read it.
 		/// </param>
+		/// <returns>True if recording started successfully, false for failure.
+		/// This could fail if the app does not have mic permissions. Note that
+		/// a deviceName that doesn't match any current device falls back to the
+		/// default device, rather than failing.</returns>
 		public static bool Start(string deviceName, SoundSampleRate sampleRate, out Sound stream)
 		{
 			IntPtr inst;
@@ -92,6 +88,27 @@ namespace StereoKit
 			stream = inst == IntPtr.Zero ? null : new Sound(inst);
 			return result;
 		}
+
+		/// <summary>Starts recording from the system's default Microphone at
+		/// StereoKit's native 48kHz, see
+		/// `Start(deviceName, sampleRate, out stream)` for details.</summary>
+		/// <param name="stream">The stream the Microphone records into. Read
+		/// it with `Sound.ReadSamples`. This is null if Start fails.</param>
+		/// <returns>True if recording started successfully, false for
+		/// failure, such as missing mic permissions.</returns>
+		public static bool Start(out Sound stream)
+			=> Start(null, SoundSampleRate.Default, out stream);
+
+		/// <summary>Starts recording without handing back the stream, so
+		/// there's nothing to read the Microphone with. See
+		/// `Start(deviceName, sampleRate, out stream)`.</summary>
+		/// <param name="deviceName">The name of the microphone device to
+		/// use, or null for the system's default.</param>
+		/// <param name="sampleRate">Requested capture rate.</param>
+		/// <returns>True if recording started successfully.</returns>
+		[Obsolete("Use Start(out stream) or Start(deviceName, sampleRate, out stream), the stream is how you read the Microphone.")]
+		public static bool Start(string deviceName = null, SoundSampleRate sampleRate = SoundSampleRate.Default)
+			=> NativeAPI.mic_start(deviceName, sampleRate, null);
 
 		/// <summary>If the Microphone is recording, this will stop it.
 		/// </summary>

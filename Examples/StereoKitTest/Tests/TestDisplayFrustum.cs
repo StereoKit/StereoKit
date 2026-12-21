@@ -178,8 +178,17 @@ class TestDisplayFrustum : ITest
 		Frustum byMat       = fromView.Transformed(shift.ToMatrix());
 		Vec3    worldAhead  = shift.position + shift.Forward * 5;
 		Vec3    worldBehind = shift.position - shift.Forward * 5;
-		return byPose.Contains(worldAhead)  && byMat.Contains(worldAhead)
-			&& !byPose.Contains(worldBehind) && !byMat.Contains(worldBehind);
+		if (!(byPose.Contains(worldAhead)  && byMat.Contains(worldAhead)
+		  && !byPose.Contains(worldBehind) && !byMat.Contains(worldBehind)))
+			return false;
+
+		// Pose.Inverse goes the other way, matching the inverse Matrix.
+		Frustum intoPose    = fromView.Transformed(shift.Inverse);
+		Frustum intoMat     = fromView.Transformed(shift.ToMatrixInv());
+		Vec3    localAhead  = shift.ToMatrixInv().Transform(V.XYZ(0, 0, -5));
+		Vec3    localBehind = shift.ToMatrixInv().Transform(V.XYZ(0, 0,  5));
+		return intoPose.Contains(localAhead)  && intoMat.Contains(localAhead)
+			&& !intoPose.Contains(localBehind) && !intoMat.Contains(localBehind);
 	}
 
 	public void Initialize()

@@ -706,8 +706,11 @@ namespace StereoKit
 		/// <summary>Loads a single Mesh from the contents of a .stl, .ply
 		/// (ASCII or binary little-endian), or .svg file already in memory.
 		/// This loads asynchronously, just like `Mesh.FromFile`.</summary>
-		/// <param name="filename">A filename or extension used to pick the
-		/// format, like "logo.svg" or ".stl".</param>
+		/// <param name="uniqueId">The Mesh's asset Id. Loading with an Id
+		/// that's already in use returns that existing Mesh instead, so each
+		/// different mesh needs its own Id, like "logo_02.svg". .ply data is
+		/// recognized from its contents, other formats need their extension
+		/// at the end of the Id.</param>
 		/// <param name="data">The contents of the mesh file.</param>
 		/// <param name="loadPriority">The priority sort order for this asset
 		/// in the async loading system. Lower values mean loading sooner.
@@ -715,9 +718,9 @@ namespace StereoKit
 		/// <returns>A Mesh asset, or null if the file type is unrecognized!
 		/// Data that fails to load returns a Mesh in an error AssetState
 		/// instead.</returns>
-		public static Mesh FromMemory(string filename, in byte[] data, int loadPriority = 10)
+		public static Mesh FromMemory(string uniqueId, in byte[] data, int loadPriority = 10)
 		{
-			IntPtr inst = NativeAPI.mesh_create_mem(filename, data, (UIntPtr)data.Length, loadPriority);
+			IntPtr inst = NativeAPI.mesh_create_mem(uniqueId, data, (UIntPtr)data.Length, loadPriority);
 			return inst == IntPtr.Zero ? null : new Mesh(inst);
 		}
 

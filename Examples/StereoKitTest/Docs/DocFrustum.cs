@@ -44,7 +44,8 @@ class DocFrustum : ITest
 	/// scene node, or instanced group), bring the world space Frustum into
 	/// that space once with `parent.Inverse`, then test each object's local
 	/// `Bounds` directly. If your parent is a rigid `Pose` without scale,
-	/// `Transformed(Pose)` skips the matrix inverse and plane renormalization.
+	/// `Transformed(parentPose.Inverse)` does the same while skipping the
+	/// matrix inverse and plane renormalization.
 	Matrix   chunkTransform = Matrix.TR(0, 0, -2, Quat.FromAngles(0, 30, 0));
 	Bounds[] chunkBounds    = new Bounds[] {
 		new Bounds(new Vec3(-0.4f, 0, 0), Vec3.One * 0.25f),

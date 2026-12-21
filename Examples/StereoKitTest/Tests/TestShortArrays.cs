@@ -9,6 +9,7 @@ class TestShortArrays : ITest
 		Tex fromCtor = new Tex(new Color32[4], 4, 4);
 		Tex fromSet  = new Tex(TexType.Image, TexFormat.Rgba32);
 		fromSet.SetColors(4, 4, new byte[8], TexFormat.Rgba32);
+		fromSet.SetColors(4, 4, new byte[8], TexFormat.None);
 		Tex fromVolume = new Tex(TexType.Volume, TexFormat.R8);
 		fromVolume.SetColors(4, 4, 4, new byte[16], TexFormat.R8);
 		return fromCtor != null;

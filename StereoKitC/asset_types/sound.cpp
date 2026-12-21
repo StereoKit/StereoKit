@@ -298,14 +298,14 @@ sound_t sound_create(const char *filename) {
 
 ///////////////////////////////////////////
 
-sound_t sound_create_mem(const char *id, const void *data, size_t data_size) {
-	sound_t result = sound_find(id);
+sound_t sound_create_mem(const char *unique_id_utf8, const void *data, size_t data_size) {
+	sound_t result = sound_find(unique_id_utf8);
 	if (result != nullptr)
 		return result;
 
 	void* copy = sk_malloc(data_size);
 	memcpy(copy, data, data_size);
-	return sound_create_data(id, copy, data_size);
+	return sound_create_data(unique_id_utf8, copy, data_size);
 }
 
 ///////////////////////////////////////////

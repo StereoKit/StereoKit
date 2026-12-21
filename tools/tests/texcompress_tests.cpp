@@ -186,9 +186,9 @@ static void tct_test_gpu() {
 	int   len  = 0;
 	void* file = tct_qoi(256, false, &len);
 
-	tex_t quality = tex_create_mem(file, (size_t)len, tex_data_srgb);
-	tex_t data    = tex_create_mem(file, (size_t)len, tex_data_none | tex_data_compress_small);
-	tex_t raw     = tex_create_mem(file, (size_t)len, tex_data_srgb | tex_data_compress_none);
+	tex_t quality = tex_create_mem(nullptr, file, (size_t)len, tex_data_srgb);
+	tex_t data    = tex_create_mem(nullptr, file, (size_t)len, tex_data_none | tex_data_compress_small);
+	tex_t raw     = tex_create_mem(nullptr, file, (size_t)len, tex_data_srgb | tex_data_compress_none);
 	tex_format_ expect_quality = tex_compress_pick(tex_data_srgb,                  tex_data_compress_quality, tex_type_image, tex_format_rgba32,        false, 256, 256, 1, caps);
 	tex_format_ expect_data    = tex_compress_pick(tex_data_none | tex_data_compress_small, tex_data_compress_quality, tex_type_image, tex_format_rgba32_linear, false, 256, 256, 1, caps);
 
@@ -206,7 +206,7 @@ static void tct_test_gpu() {
 	const int32_t burst = 24;
 	tex_t many[burst];
 	for (int32_t i = 0; i < burst; i++)
-		many[i] = tex_create_mem(file, (size_t)len, (i & 1) ? tex_data_srgb : (tex_data_srgb | tex_data_compress_small));
+		many[i] = tex_create_mem(nullptr, file, (size_t)len, (i & 1) ? tex_data_srgb : (tex_data_srgb | tex_data_compress_small));
 	assets_block_for_priority(INT32_MAX);
 	bool all_loaded = true;
 	for (int32_t i = 0; i < burst; i++) {

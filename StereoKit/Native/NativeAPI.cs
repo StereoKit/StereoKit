@@ -124,6 +124,7 @@ namespace StereoKit
 
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       pose_matrix(Pose* pose, Vec3 scale);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       pose_matrix_inv(Pose pose, Vec3 scale);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         pose_inverse(Pose* pose);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         pose_matrix_out(Pose* pose, Matrix* out_result, Vec3 scale);
 
 		///////////////////////////////////////////
@@ -195,7 +196,7 @@ namespace StereoKit
 
 		///////////////////////////////////////////
 
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_view(ViewInfo view, float near_plane, float far_plane);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_view(ViewInfo* view, float near_plane, float far_plane);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_matrix(Matrix* view_projection);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_transform(Frustum* frustum, Matrix* transform);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_transform_pose(Frustum* frustum, Pose* pose);
@@ -296,7 +297,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_cylinder(float diameter, float depth, Vec3 direction, int subdivisions);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_cone(float diameter, float depth, Vec3 direction, int subdivisions);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, int priority);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr data, UIntPtr data_size, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string unique_id_utf8, IntPtr data, UIntPtr data_size, int priority);
 
 		///////////////////////////////////////////
 
@@ -309,7 +310,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_rendertarget(int width, int height, int msaa, TexFormat color_format, TexFormat depth_format);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_color32([In] Color32[] in_arr_data, int width, int height, TexData flags);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_color128([In] Color[] in_arr_data, int width, int height, TexData flags);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_mem(IntPtr data, UIntPtr data_size, TexData flags, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string opt_unique_id_utf8, IntPtr data, UIntPtr data_size, TexData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_file([MarshalAs(UnmanagedType.LPUTF8Str)] string file_utf8, TexData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_file_arr([In] string[] in_arr_files, int file_count, TexData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_cubemap_file([MarshalAs(UnmanagedType.LPUTF8Str)] string cubemap_file_utf8, TexData flags, int priority);

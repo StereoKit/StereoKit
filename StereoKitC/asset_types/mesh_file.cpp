@@ -142,17 +142,30 @@ static void mesh_file_add_task(mesh_t mesh, mesh_file_load_t* load, const asset_
 
 ///////////////////////////////////////////
 
-mesh_t mesh_create_mem_ex(const char* filename_utf8, const void* data, size_t data_size, int32_t priority, svg_options_t svg_options) {
-	mesh_format_ format = mesh_file_format(filename_utf8);
+// .ply has a signature, the rest go by the id's extension, like Model.
+static mesh_format_ mesh_file_format_mem(const char* id, const void* data, size_t data_size) {
+	const char* bytes = (const char*)data;
+	if (data_size >= 4 && memcmp(bytes, "ply", 3) == 0 && (bytes[3] == '\n' || bytes[3] == '\r')) return mesh_format_ply;
+	return mesh_file_format(id);
+}
+
+///////////////////////////////////////////
+
+mesh_t mesh_create_mem_ex(const char* unique_id_utf8, const void* data, size_t data_size, int32_t priority, svg_options_t svg_options) {
+	mesh_t result = mesh_find(unique_id_utf8);
+	if (result != nullptr)
+		return result;
+
+	mesh_format_ format = mesh_file_format_mem(unique_id_utf8, data, data_size);
 	if (format == mesh_format_none) {
-		log_errf("Issue loading %s! Unrecognized file extension.", filename_utf8);
+		log_errf("Issue loading %s! Unrecognized file extension.", unique_id_utf8);
 		return nullptr;
 	}
 
 	mesh_file_load_t* load = sk_malloc_zero_t(mesh_file_load_t, 1);
 	load->format      = format;
 	load->svg_options = svg_options;
-	load->filename    = string_copy(filename_utf8);
+	load->filename    = string_copy(unique_id_utf8);
 	load->file_size   = data_size;
 	// Text formats parse up to a terminator, like file reads give them.
 	load->file_data   = sk_malloc(data_size + 1);
@@ -164,7 +177,8 @@ mesh_t mesh_create_mem_ex(const char* filename_utf8, const void* data, size_t da
 		{ mesh_load_process, asset_affinity_heavy },
 		{ mesh_load_upload },
 	};
-	mesh_t result = mesh_create();
+	result = mesh_create();
+	mesh_set_id(result, unique_id_utf8);
 	mesh_file_add_task(result, load, actions, _countof(actions), priority, data_size);
 	return result;
 }
@@ -209,8 +223,8 @@ mesh_t mesh_create_file(const char* filename_utf8, int32_t priority) {
 
 ///////////////////////////////////////////
 
-mesh_t mesh_create_mem(const char* filename_utf8, const void* data, size_t data_size, int32_t priority) {
-	return mesh_create_mem_ex(filename_utf8, data, data_size, priority, svg_options_default);
+mesh_t mesh_create_mem(const char* unique_id_utf8, const void* data, size_t data_size, int32_t priority) {
+	return mesh_create_mem_ex(unique_id_utf8, data, data_size, priority, svg_options_default);
 }
 
 }

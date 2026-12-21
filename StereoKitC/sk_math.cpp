@@ -178,6 +178,13 @@ matrix pose_matrix_inv(pose_t pose, vec3 scale) {
 }
 
 ///////////////////////////////////////////
+
+pose_t pose_inverse(const pose_t &pose) {
+	quat inv = quat_inverse(pose.orientation);
+	return pose_t{ inv * -pose.position, inv };
+}
+
+///////////////////////////////////////////
 // ray_t                                 //
 ///////////////////////////////////////////
 

@@ -334,7 +334,7 @@ static void rt_texture() {
 	int32_t len = snprintf(hdr, sizeof(hdr), "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 64 +X 128\n");
 	hdr[len++] = 2; hdr[len++] = 2; hdr[len++] = 0; hdr[len++] = (char)128;
 	log_info("[robust_test] Expected warning:");
-	tex_t tex = tex_create_mem(hdr, len, tex_data_none);
+	tex_t tex = tex_create_mem(nullptr, hdr, len, tex_data_none);
 	rt_finish_loads();
 	RT_CHECK(tex_asset_state(tex) < 0, "a truncated .hdr fails to load");
 	tex_release(tex);

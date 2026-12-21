@@ -48,6 +48,17 @@ class TestMesh : ITest
 		Tests.Test(TestSyncUpload);
 		Tests.Test(TestGeneratedMeshState);
 		Tests.Test(TestCollisionAfterEdit);
+		Tests.Test(TestMemoryId);
+	}
+
+	// FromMemory's id is the cache key, like Model.FromMemory.
+	bool TestMemoryId()
+	{
+		byte[] svg   = System.Text.Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10'/></svg>");
+		Mesh   first = Mesh.FromMemory("test/mem_id.svg",  svg);
+		Mesh   again = Mesh.FromMemory("test/mem_id.svg",  svg);
+		Mesh   other = Mesh.FromMemory("test/mem_id2.svg", svg);
+		return first.Id == "test/mem_id.svg" && again.Id == first.Id && other.Id != first.Id;
 	}
 
 	bool TestCollisionAfterEdit()

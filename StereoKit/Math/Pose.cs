@@ -35,6 +35,16 @@ namespace StereoKit
 		/// vector/normalized. </summary>
 		public Ray Ray => new Ray(position, Forward);
 
+		/// <summary>The Pose that undoes this one. Where this Pose takes
+		/// things from its local space into the space it's in (usually world
+		/// space), the Inverse takes them from that space into this Pose's
+		/// local space. This is the Pose version of `ToMatrixInv`, and is
+		/// handy with things like `Frustum.Transformed`.</summary>
+		public Pose Inverse { get {
+			Quaternion inv = Quaternion.Inverse(orientation.q);
+			return new Pose(Vector3.Transform(-position.v, inv), inv);
+		} }
+
 		/// <summary>A default, empty pose. Positioned at zero, and using
 		/// Quat.Identity for orientation.</summary>
 		public static Pose Identity

@@ -57,19 +57,16 @@ namespace StereoKit
 		// sound_create_mem takes a raw byte blob; the generator types void*
 		// arrays as IntPtr[], so the byte[] form is hand-bound here.
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
-		public static extern IntPtr sound_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string id, [In] byte[] in_arr_data, UIntPtr data_size);
+		public static extern IntPtr sound_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string unique_id_utf8, [In] byte[] in_arr_data, UIntPtr data_size);
 
-		// render_list_draw_now overloads - a single camera + projection passes
-		// by pointer (ABI-equivalent to a 1-element array) so the
-		// common single-view call path doesn't have to allocate a temporary
-		// array, and settings pass as a typed struct pointer rather than
-		// the generated binding's IntPtr.
+		// A single view passes by pointer, the same ABI as a 1 element array,
+		// so the common case doesn't allocate one.
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
 		public static extern void render_list_draw_now(IntPtr list, IntPtr to_rendertarget, Matrix* in_arr_cameras, Matrix* in_arr_projections, int view_count, RenderSettingsNative* opt_settings);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
 		public static extern void render_list_draw_now(IntPtr list, IntPtr to_rendertarget, [In] Matrix[] in_arr_cameras, [In] Matrix[] in_arr_projections, int view_count, in RenderSettingsNative opt_settings);
 
-		// render_to overloads - same tricks as render_list_draw_now above.
+		// Same overloads as render_list_draw_now above.
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
 		public static extern void render_to(IntPtr to_rendertarget, int to_target_index, Matrix* in_arr_cameras, Matrix* in_arr_projections, int view_count, RenderSettingsNative* opt_settings);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
@@ -83,11 +80,11 @@ namespace StereoKit
 
 		// mesh_create_mem with byte array
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
-		public static extern IntPtr mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, [In] byte[] data, UIntPtr data_size, int priority);
+		public static extern IntPtr mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string unique_id_utf8, [In] byte[] data, UIntPtr data_size, int priority);
 
 		// tex_create_mem with byte array
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]
-		public static extern IntPtr tex_create_mem([In] byte[] data, UIntPtr data_size, TexData flags, int priority);
+		public static extern IntPtr tex_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string opt_unique_id_utf8, [In] byte[] data, UIntPtr data_size, TexData flags, int priority);
 
 		// tex_set_mem overload with byte[] data
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)]

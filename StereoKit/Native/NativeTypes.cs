@@ -57,8 +57,8 @@ namespace StereoKit
 		public float bottom;
 	}
 
-	/// <summary>A single perspective viewpoint, such as one eye of a display or a
-	/// depth sensor camera.</summary>
+	/// <summary>A single perspective viewpoint, such as one eye of a display or a depth
+	/// sensor camera.</summary>
 	[StructLayout(LayoutKind.Sequential)]
 	public partial struct ViewInfo
 	{

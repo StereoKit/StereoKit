@@ -203,10 +203,8 @@ frustum_t views_frustum_overlap(const view_info_t* views, int32_t count, float n
 	plane_t near_pl = { { 0, 0, -1 },  near_z };
 	plane_t far_pl  = { { 0, 0,  1 }, -far_z  };
 
-	// Each side uses the plane of the view that's innermost on that side,
-	// which is exact when the views are parallel. Measuring outward reach at
-	// far_z accounts for both FOV angle and eye offset (like IPD on symmetric
-	// eyes).
+	// Each side takes the innermost view's plane, exact for parallel views.
+	// Reach at far_z covers both FOV angle and eye offset.
 	int32_t pick[4] = {};
 	for (int32_t s = 0; s < 4; s++) {
 		float best_reach = FLT_MAX;
@@ -328,7 +326,7 @@ frustum_t frustum_transform(const frustum_t& frustum, const matrix& transform) {
 
 ///////////////////////////////////////////
 
-frustum_t frustum_from_view(view_info_t view, float near_plane, float far_plane) {
+frustum_t frustum_from_view(const view_info_t& view, float near_plane, float far_plane) {
 	frustum_t local = frustum_from_fov(view.fov, near_plane, far_plane);
 	return frustum_transform_pose(local, view.pose);
 }
@@ -380,8 +378,7 @@ bool32_t frustum_bounds_contains(const frustum_t& frustum, bounds_t bounds) {
 
 ///////////////////////////////////////////
 
-// Tests an oriented bounding box (local bounds placed by transform) directly
-// against the frustum planes without inflating to a world AABB.
+// Tests the oriented box directly, a world AABB of it would be looser.
 bool32_t frustum_bounds_matrix_contains(const frustum_t& frustum, bounds_t bounds, const matrix& transform) {
 	vec3 half   = bounds.dimensions * 0.5f;
 	vec3 center = matrix_transform_pt(transform, bounds.center);

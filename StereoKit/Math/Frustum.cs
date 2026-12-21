@@ -59,7 +59,7 @@ namespace StereoKit
 		/// ends, in meters.</param>
 		/// <returns>A Frustum in the same space as the view's pose.</returns>
 		public static Frustum FromView(ViewInfo view, float nearPlane, float farPlane)
-			=> NativeAPI.frustum_from_view(view, nearPlane, farPlane);
+			=> NativeAPI.frustum_from_view(&view, nearPlane, farPlane);
 
 		/// <summary>Builds a Frustum from a view-projection Matrix, like
 		/// `view * Matrix.Perspective(...)` or `view * Matrix.Orthographic(...)`.
@@ -73,10 +73,13 @@ namespace StereoKit
 		public static Frustum FromMatrix(Matrix viewProjection)
 			=> NativeAPI.frustum_from_matrix(&viewProjection);
 
-		/// <summary>Moves the Frustum into another space using a rigid Pose!
-		/// This is handy when many objects share a single parent Pose, since
-		/// you can move the Frustum into their space once instead of
-		/// transforming each object's Bounds.</summary>
+		/// <summary>Moves the Frustum by a rigid Pose, the same way the Pose
+		/// moves a point from its local space into the space it's in. So a
+		/// Frustum relative to the head goes into world space with
+		/// `Transformed(Input.Head)`. To go the other way, like bringing a
+		/// world space Frustum into the space of many objects that share one
+		/// parent Pose, pass `parentPose.Inverse`, then test each object's
+		/// local Bounds directly.</summary>
 		/// <param name="pose">The position and orientation to apply to the
 		/// Frustum's planes.</param>
 		/// <returns>A new transformed Frustum.</returns>
@@ -92,9 +95,10 @@ namespace StereoKit
 		/// <summary>Moves the Frustum into another space using a Matrix!
 		/// This has to invert the Matrix and renormalize the planes, so for
 		/// individual objects prefer `Contains(Bounds, Matrix)` instead. Where
-		/// this shines is when many objects share a single parent transform:
-		/// pass `parent.Inverse` once, then test each object's local `Bounds`
-		/// directly.</summary>
+		/// this shines is when many objects share a single parent transform,
+		/// so pass `parent.Inverse` once, then test each object's local
+		/// `Bounds` directly. For a rigid parent without scale,
+		/// `Transformed(parentPose.Inverse)` is cheaper.</summary>
 		/// <param name="transform">The transform Matrix to apply to the
 		/// Frustum's planes.</param>
 		/// <returns>A new transformed Frustum with unit-length normals.</returns>

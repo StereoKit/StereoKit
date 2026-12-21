@@ -133,6 +133,21 @@ class DocPose : ITest
 		Hierarchy.Pop();
 	}
 
-	public void Initialize() {}
+	static bool InversePose()
+	{
+		/// :CodeSample: Pose.Inverse
+		/// ### Going into a Pose's local space
+		/// A Pose takes local points out into the space it's in, and its
+		/// `Inverse` brings them back. Here a world point ahead of a
+		/// lamp becomes "1 meter forward" in the lamp's own space.
+		Pose lamp     = new Pose(V.XYZ(2, 1, 0), Quat.FromAngles(0, 90, 0));
+		Vec3 worldPt  = lamp.position + lamp.Forward;
+		Pose toLamp   = lamp.Inverse;
+		Vec3 lampPt   = toLamp.orientation * worldPt + toLamp.position;
+		/// :End:
+		return Vec3.Distance(lampPt, Vec3.Forward) < 0.0001f;
+	}
+
+	public void Initialize() => Tests.Test(InversePose);
 	public void Shutdown  () {}
 }

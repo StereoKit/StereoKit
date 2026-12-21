@@ -338,7 +338,6 @@ material_t material_copy(material_t material) {
 		}
 	}
 
-	// Copy texture and buffer bindings from source material
 	for (int32_t i = 0; i < material->resource_count; i++) {
 		if (material->buffers[i] != nullptr) material_set_storage(result, meta->resources[i].name, material->buffers[i]);
 		if (material->textures[i] == nullptr) continue;

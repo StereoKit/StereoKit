@@ -547,6 +547,10 @@ namespace StereoKit
 		TexFormat Implied(TexFormat usual, TexFormat variant)
 			=> InputFormat == variant ? variant : usual;
 
+		// None means native reads the data as the InputFormat.
+		TexFormat OrInput(TexFormat dataFormat)
+			=> dataFormat != TexFormat.None ? dataFormat : InputFormat;
+
 		// Native reads the full image size, so a short array would over-read.
 		static bool CheckSize<T>(T[] data, int width, int height, int depth, int mipCount, TexFormat format) where T : unmanaged
 		{
@@ -562,7 +566,7 @@ namespace StereoKit
 		void SetColorsPinned<T>(int width, int height, T[][] arrayData, int mipCount, int multisample, TexData flags, TexFormat dataFormat, int priority) where T : unmanaged
 		{
 			foreach (T[] layer in arrayData)
-				if (!CheckSize(layer, width, height, 1, mipCount, dataFormat)) return;
+				if (!CheckSize(layer, width, height, 1, mipCount, OrInput(dataFormat))) return;
 			GCHandle[] handles = new GCHandle[arrayData.Length];
 			IntPtr  [] ptrs    = new IntPtr  [arrayData.Length];
 			for (int i = 0; i < arrayData.Length; i++)
@@ -597,7 +601,7 @@ namespace StereoKit
 		/// the async loading system. Lower values mean loading sooner.</param>
 		public void SetColors<T>(int width, int height, T[] data, TexFormat dataFormat, TexData flags = TexData.Srgb, int priority = 10) where T : unmanaged
 		{
-			if (!CheckSize(data, width, height, 1, 1, dataFormat)) return;
+			if (!CheckSize(data, width, height, 1, 1, OrInput(dataFormat))) return;
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			NativeAPI.tex_set_colors(_inst, width, height, handle.AddrOfPinnedObject(), flags, dataFormat, priority);
 			handle.Free();
@@ -668,7 +672,7 @@ namespace StereoKit
 		/// the async loading system. Lower values mean loading sooner.</param>
 		public void SetColors<T>(int width, int height, int depth, T[] data, TexFormat dataFormat, TexData flags = TexData.Srgb, int priority = 10) where T : unmanaged
 		{
-			if (!CheckSize(data, width, height, depth, 1, dataFormat)) return;
+			if (!CheckSize(data, width, height, depth, 1, OrInput(dataFormat))) return;
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			NativeAPI.tex_set_colors_3d(_inst, width, height, depth, handle.AddrOfPinnedObject(), flags, dataFormat, priority);
 			handle.Free();
@@ -1108,7 +1112,30 @@ namespace StereoKit
 		/// check `AssetState` to see if it failed to load.</returns>
 		public static Tex FromMemory(in byte[] imageFileData, TexData flags = TexData.Srgb, int priority = 10)
 		{
-			IntPtr inst = NativeAPI.tex_create_mem(imageFileData, (UIntPtr)imageFileData.Length, flags, priority);
+			IntPtr inst = NativeAPI.tex_create_mem(null, imageFileData, (UIntPtr)imageFileData.Length, flags, priority);
+			return inst == IntPtr.Zero ? null : new Tex(inst);
+		}
+
+		/// <summary>Loads an image file stored in memory directly into a
+		/// texture, under an Id of your choosing! See `Tex` for the supported
+		/// formats.</summary>
+		/// <param name="uniqueId">The Tex's asset Id. Loading with an Id
+		/// that's already in use returns that existing Tex instead, and
+		/// ignores the new data, so each different image needs its own Id.
+		/// </param>
+		/// <param name="imageFileData">The binary data of an image file,
+		/// this is NOT a raw RGB color array!</param>
+		/// <param name="flags">What this image holds, and how StereoKit should
+		/// store it. TexData.Srgb suits most color images, while
+		/// normal/metal/rough/data images want TexData.None. Add a
+		/// compression flag to override the default compression.</param>
+		/// <param name="priority">The priority sort order for this asset in
+		/// the async loading system. Lower values mean loading sooner.</param>
+		/// <returns>A Tex asset from the given data. This is never null,
+		/// check `AssetState` to see if it failed to load.</returns>
+		public static Tex FromMemory(string uniqueId, in byte[] imageFileData, TexData flags = TexData.Srgb, int priority = 10)
+		{
+			IntPtr inst = NativeAPI.tex_create_mem(uniqueId, imageFileData, (UIntPtr)imageFileData.Length, flags, priority);
 			return inst == IntPtr.Zero ? null : new Tex(inst);
 		}
 		/// <summary>Loads an image file stored in memory into a

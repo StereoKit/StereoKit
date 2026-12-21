@@ -954,8 +954,16 @@ tex_t tex_create_mem_type(tex_type_ type, const void *data, size_t data_size, te
 
 ///////////////////////////////////////////
 
-tex_t tex_create_mem(const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
-	return tex_create_mem_type(tex_type_image, data, data_size, flags, priority);
+tex_t tex_create_mem(const char *opt_unique_id_utf8, const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
+	if (opt_unique_id_utf8 == nullptr)
+		return tex_create_mem_type(tex_type_image, data, data_size, flags, priority);
+
+	tex_t result = tex_find(opt_unique_id_utf8);
+	if (result != nullptr)
+		return result;
+	result = tex_create_mem_type(tex_type_image, data, data_size, flags, priority);
+	tex_set_id(result, opt_unique_id_utf8);
+	return result;
 }
 
 ///////////////////////////////////////////

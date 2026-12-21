@@ -20,7 +20,7 @@ class DemoMicrophone : ITest
 		micMaterial = Default.MaterialUnlit.Copy();
 		micMaterial.Transparency = Transparency.Blend;
 
-		Microphone.Start(null, SoundSampleRate.Default, out micStream);
+		Microphone.Start(out micStream);
 
 		Tests.RunForFrames(2);
 	}
@@ -75,7 +75,7 @@ class DemoMicrophone : ITest
 	/// 
 	/// This sample is a very simple window that allows users to start
 	/// recording with a device other than the default. NOTE: this example
-	/// is designed with the assumption that Microphone.Start() has been
+	/// is designed with the assumption that Microphone.Start(out micStream) has been
 	/// called already.
 	Pose     micSelectPose   = new Pose(Demo.contentPose.Translation + V.XYZ(0,-0.12f,0), Demo.contentPose.Rotation);
 	string[] micDevices      = null;

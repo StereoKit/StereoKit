@@ -289,17 +289,24 @@ namespace StereoKit
 		/// support and async decode behavior as FromFile. The data is
 		/// copied, so the array is yours again as soon as this returns.
 		/// </summary>
+		/// <param name="uniqueId">The Sound's asset Id. Loading with an Id
+		/// that's already in use returns that existing Sound instead, and
+		/// ignores the new data, so each different sound needs its own Id.
+		/// </param>
 		/// <param name="data">The complete contents of an audio file.
 		/// </param>
-		/// <param name="id">A unique identifier for this sound. Loading the
-		/// same id again returns the already loaded sound, and ignores the new
-		/// data.</param>
 		/// <returns>A sound object, or null if something went wrong.</returns>
-		public static Sound FromMemory(in byte[] data, string id)
+		public static Sound FromMemory(string uniqueId, in byte[] data)
 		{
-			IntPtr inst = NativeAPI.sound_create_mem(id, data, (UIntPtr)data.Length);
+			IntPtr inst = NativeAPI.sound_create_mem(uniqueId, data, (UIntPtr)data.Length);
 			return inst == IntPtr.Zero ? null : new Sound(inst);
 		}
+
+		/// <inheritdoc cref="FromMemory(string, in byte[])"/>
+		/// <param name="id">The Sound's asset Id.</param>
+		[Obsolete("Use FromMemory(uniqueId, data), which takes the Id first like Model and Mesh.")]
+		public static Sound FromMemory(in byte[] data, string id)
+			=> FromMemory(id, data);
 
 		/// <summary>Create a sound used for streaming audio in or out! This
 		/// is useful for things like reading from a microphone stream, or
