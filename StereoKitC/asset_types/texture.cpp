@@ -583,7 +583,7 @@ asset_action_result_ tex_load_arr_parse(asset_task_t *task, asset_header_t *asse
 			continue; // the meta checks below already ran at begin
 		}
 
-		if (!tex_load_image_data(data->file_data[i], data->file_sizes[i], data->flags, &data->type, &format, &width, &height, &array_count, &mip_count, &data->color_data[i])) {
+		if (!tex_load_image_data(data->file_data[i], data->file_sizes[i], data->flags, &data->type, &format, &width, &height, &array_count, &mip_count, &data->color_data[i]) || data->color_data[i] == nullptr) {
 			log_warnf(tex_msg_invalid_fmt, data->file_names[i]);
 			data->error = asset_state_error_unsupported;
 			goto end;
@@ -795,6 +795,7 @@ bool tex_load_image_data(void *data, size_t data_size, tex_data_ flags, tex_type
 	hdr_header_t hdr_header = hdr_parse_header(data, data_size);
 	if (hdr_header.valid) {
 		hdr_image_t img = hdr_decode_pixels_rg11b10(data, data_size, &hdr_header);
+		if (img.pixels == nullptr) return false;
 		*out_format      = tex_format_rg11b10;
 		*out_array_count = 1;
 		*out_mip_count   = 1;

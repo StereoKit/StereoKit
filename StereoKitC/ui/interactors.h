@@ -80,6 +80,7 @@ typedef int32_t interactor_t;
 void             interaction_init           ();
 void             interaction_update         ();
 void             interaction_shutdown       ();
+void             interaction_frame_end      ();
 
 void             interaction_1h_box         (id_hash_t id, interactor_event_ event_mask, int32_t priority, vec3 box_unfocused_start, vec3 box_unfocused_size, vec3 box_focused_start, vec3 box_focused_size, button_state_* out_focus_candidacy, interactor_t* out_interactor);
 void             interaction_1h_plate       (id_hash_t id, interactor_event_ event_mask, int32_t priority, vec3 plate_start, vec3 plate_size, button_state_* out_focus_candidacy, interactor_t* out_interactor, vec3* out_interaction_at_local, float* out_cancel_dist);

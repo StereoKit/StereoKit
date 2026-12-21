@@ -629,6 +629,15 @@ color128 ui_get_theme_color(ui_color_ color_type) {
 // Style stack                           //
 ///////////////////////////////////////////
 
+void ui_theming_frame_end() {
+	ui_stack_settle(&skui_font_stack,      1, "UI text styles");
+	ui_stack_settle(&skui_tint_stack,      1, "UI tints");
+	ui_stack_settle(&skui_grab_aura_stack, 0, "UI grab auras");
+	skui_tint = skui_tint_stack.last();
+}
+
+///////////////////////////////////////////
+
 void ui_push_grab_aura(bool32_t enabled) {
 	skui_grab_aura_stack.add(enabled);
 }

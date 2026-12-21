@@ -2390,6 +2390,7 @@ void audio_voice_prefetch() {
 		    atomic_load_i32(&voice->stream_eof) != 0)
 			continue;
 
+		bool rewound = false; // A rewind that decodes nothing would loop forever
 		while (ma_pcm_rb_available_write(voice->stream_ring) > AU_STREAM_PREFETCH / 4) {
 			ma_uint32 request = ma_pcm_rb_available_write(voice->stream_ring);
 			void*     into    = nullptr;
@@ -2400,12 +2401,15 @@ void audio_voice_prefetch() {
 			if (voice->sound->fuma)
 				sound_fuma_to_ambix((float*)into, decoded);
 			ma_pcm_rb_commit_write(voice->stream_ring, (ma_uint32)decoded);
+			if (decoded > 0) rewound = false;
 			if (result != MA_SUCCESS || decoded < request) {
 				// Looping streams rewind the decoder and keep filling, the
 				// ring never sees an eof.
-				if ((atomic_load_i32(&voice->params.flags) & sound_flags_loop) != 0 &&
-				    ma_decoder_seek_to_pcm_frame(voice->stream_decoder, 0) == MA_SUCCESS)
+				if ((atomic_load_i32(&voice->params.flags) & sound_flags_loop) != 0 && !rewound &&
+				    ma_decoder_seek_to_pcm_frame(voice->stream_decoder, 0) == MA_SUCCESS) {
+					rewound = true;
 					continue;
+				}
 				atomic_store_i32_rel(&voice->stream_eof, 1);
 				break;
 			}

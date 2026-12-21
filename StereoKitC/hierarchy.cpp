@@ -78,6 +78,10 @@ void hierarchy_push_pose(pose_t transform, hierarchy_parent_ parent_behavior) {
 ///////////////////////////////////////////
 
 void hierarchy_pop() {
+	if (local->stack.count == 0) {
+		log_err("Hierarchy.Pop without a Push!");
+		return;
+	}
 	local->stack.pop();
 	if (local->stack.count == 0)
 		local->enabled = false;

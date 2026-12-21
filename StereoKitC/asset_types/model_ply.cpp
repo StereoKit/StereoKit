@@ -67,6 +67,14 @@ bool modelfmt_ply_build(const void *file_data, size_t file_size, const char *nam
 		return false;
 	}
 
+	for (int32_t i = 0; i < ind_count; i++) {
+		if (inds[i] < (vind_t)vert_count) continue;
+		log_warnf("Couldn't parse PLY: %s", name);
+		sk_free(verts);
+		sk_free(inds);
+		return false;
+	}
+
 	// Point clouds have no faces, a degenerate triangle keeps the mesh valid.
 	if (ind_count == 0) {
 		inds      = sk_malloc_t(vind_t, 3);

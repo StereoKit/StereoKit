@@ -154,8 +154,10 @@ mesh_t mesh_create_mem_ex(const char* filename_utf8, const void* data, size_t da
 	load->svg_options = svg_options;
 	load->filename    = string_copy(filename_utf8);
 	load->file_size   = data_size;
-	load->file_data   = sk_malloc(data_size);
+	// Text formats parse up to a terminator, like file reads give them.
+	load->file_data   = sk_malloc(data_size + 1);
 	memcpy(load->file_data, data, data_size);
+	((uint8_t*)load->file_data)[data_size] = 0;
 
 	static const asset_action_t actions[] = {
 		{ mesh_file_build,   asset_affinity_heavy },

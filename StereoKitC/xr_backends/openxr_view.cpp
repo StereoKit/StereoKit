@@ -821,9 +821,7 @@ bool openxr_render_frame() {
 		XrResult xrWaitFrameResult = xrWaitFrame(xr_session, &wait_info, &frame_state);
 		xr_cpu_dead_accum_ticks += stm_diff(stm_now(), dead_start);
 
-		if (xrWaitFrameResult == XR_ERROR_SESSION_LOST) {
-			sk_quit(quit_reason_session_lost);
-		}
+		openxr_check_lost(xrWaitFrameResult);
 		if (XR_FAILED(xrWaitFrameResult)) {
 			log_errf("xrWaitFrame [%s]", openxr_string(xrWaitFrameResult));
 			return openxr_render_frame_abort();
@@ -867,6 +865,7 @@ bool openxr_render_frame() {
 		XrResult begin_result = xrBeginFrame(xr_session, &begin_info);
 		skr_vk_queue_unlock(queue_family);
 		if (XR_FAILED(begin_result)) {
+			openxr_check_lost(begin_result);
 			log_errf("xrBeginFrame [%s]", openxr_string(begin_result));
 			return openxr_render_frame_abort();
 		}
@@ -986,6 +985,7 @@ bool openxr_render_frame() {
 		skr_vk_queue_lock(queue_family);
 		XrResult end_result = xrEndFrame(xr_session, &end_info);
 		skr_vk_queue_unlock(queue_family);
+		openxr_check_lost(end_result);
 		xr_check(end_result,
 			"xrEndFrame");
 	}

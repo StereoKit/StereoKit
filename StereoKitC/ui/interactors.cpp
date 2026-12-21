@@ -6,6 +6,7 @@
 
 #include "interactors.h"
 #include "ui_theming.h"
+#include "ui_core.h"
 
 #include "../_stereokit.h"
 #include "../sk_math.h"
@@ -1111,6 +1112,14 @@ id_hash_t ui_push_idi(int32_t id) {
 	id_hash_t result = ui_stack_hashi(id);
 	local.id_stack.add({ result });
 	return result;
+}
+
+///////////////////////////////////////////
+
+void interaction_frame_end() {
+	ui_stack_settle(&local.id_stack,                1, "UI ids");
+	ui_stack_settle(&local.enabled_stack,           1, "UI enabled states");
+	ui_stack_settle(&local.preserve_keyboard_stack, 1, "UI preserve keyboards");
 }
 
 ///////////////////////////////////////////

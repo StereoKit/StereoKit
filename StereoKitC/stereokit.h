@@ -2042,6 +2042,7 @@ SK_API void         tex_set_loading_fallback(tex_t loading_texture);
 SK_API void         tex_set_error_fallback  (tex_t error_texture);
 SK_API void         tex_set_compression_default(tex_data_ compression);
 SK_API tex_data_    tex_get_compression_default(void);
+SK_API size_t       tex_format_size         (tex_format_ format, int32_t width, int32_t height);
 SK_API spherical_harmonics_t tex_get_cubemap_lighting(tex_t cubemap_texture);
 SK_API void                  tex_set_cubemap_lighting(tex_t cubemap_texture, const sk_ref(spherical_harmonics_t) lighting_info);
 
@@ -2524,7 +2525,7 @@ SK_API model_t       model_find                    (const char *id);
 SK_API model_t       model_copy                    (model_t model);
 SK_API model_t       model_create                  (void);
 SK_API model_t       model_create_mesh             (mesh_t mesh, material_t material);
-SK_API model_t       model_create_mem              (const char *filename_utf8, const void *data, size_t data_size, shader_t shader sk_default(nullptr), int32_t priority sk_default(10), tex_data_ tex_flags sk_default(tex_data_none));
+SK_API model_t       model_create_mem              (const char *unique_id_utf8, const void *data, size_t data_size, shader_t shader sk_default(nullptr), int32_t priority sk_default(10), tex_data_ tex_flags sk_default(tex_data_none));
 SK_API model_t       model_create_file             (const char *filename_utf8, shader_t shader sk_default(nullptr), int32_t priority sk_default(10), tex_data_ tex_flags sk_default(tex_data_none));
 SK_API void          model_set_id                  (model_t model, const char *id);
 SK_API const char*   model_get_id                  (const model_t model);

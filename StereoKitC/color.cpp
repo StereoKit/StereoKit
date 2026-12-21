@@ -146,8 +146,8 @@ gradient_t gradient_create_keys(const gradient_key_t *keys, int32_t count) {
 ///////////////////////////////////////////
 
 void gradient_add(gradient_t gradient, color128 color, float position) {
-	if (gradient->count + 1 >= gradient->capacity) {
-		gradient->capacity += 1;
+	if (gradient->count + 1 > gradient->capacity) {
+		gradient->capacity = gradient->capacity < 4 ? 4 : gradient->capacity * 2;
 		gradient->keys = sk_realloc_t(gradient_key_t, gradient->keys, gradient->capacity);
 	}
 
@@ -168,15 +168,22 @@ void gradient_add(gradient_t gradient, color128 color, float position) {
 ///////////////////////////////////////////
 
 void       gradient_set(gradient_t gradient, int32_t index, color128 color, float position) {
+	if (index < 0 || index >= gradient->count) {
+		log_errf("gradient: bad index %d", index);
+		return;
+	}
 	gradient->keys[index] = { color, position };
 }
 
 ///////////////////////////////////////////
 
 void       gradient_remove(gradient_t gradient, int32_t index) {
+	if (index < 0 || index >= gradient->count) {
+		log_errf("gradient: bad index %d", index);
+		return;
+	}
 	memmove(&gradient->keys[index], &gradient->keys[index + 1], sizeof(gradient_key_t) * (gradient->count - (index + 1)));
-	gradient->capacity -= 1;
-	
+	gradient->count -= 1;
 }
 
 ///////////////////////////////////////////

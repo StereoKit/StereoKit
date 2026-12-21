@@ -218,7 +218,9 @@ namespace StereoKit
 		/// <param name="flags">What this image holds, and how StereoKit should
 		/// store it. See TexData.</param>
 		public Tex(Color32[] colors, int width, int height, TexData flags = TexData.Srgb)
-			: this(NativeAPI.tex_create_color32(colors, width, height, flags)) { }
+			: this(CheckSize(colors, width, height, 1, 1, TexFormat.Rgba32)
+				? NativeAPI.tex_create_color32(colors, width, height, flags)
+				: NativeAPI.tex_create(TexType.Image, TexFormat.Rgba32)) { }
 		/// <summary>Creates a texture from a full precision color array, same
 		/// as the Tex.FromColors overload with flags. Colors over 1 are kept,
 		/// and this is asynchronous and compressed unless the flags say
@@ -231,7 +233,9 @@ namespace StereoKit
 		/// store it. With TexData.Srgb, colors are gamma space. See
 		/// TexData.</param>
 		public Tex(Color[] colors, int width, int height, TexData flags = TexData.Srgb)
-			: this(NativeAPI.tex_create_color128(colors, width, height, flags)) { }
+			: this(CheckSize(colors, width, height, 1, 1, TexFormat.Rgba128)
+				? NativeAPI.tex_create_color128(colors, width, height, flags)
+				: NativeAPI.tex_create(TexType.Image, TexFormat.Rgba128)) { }
 		/// <summary>Creates a texture from raw pixel bytes in any format, same
 		/// as Tex.FromColors with a format. This is asynchronous and
 		/// compressed unless the flags say otherwise.</summary>
@@ -543,8 +547,22 @@ namespace StereoKit
 		TexFormat Implied(TexFormat usual, TexFormat variant)
 			=> InputFormat == variant ? variant : usual;
 
-		void SetColorsPinned<T>(int width, int height, T[][] arrayData, int mipCount, int multisample, TexData flags, TexFormat dataFormat, int priority) where T : struct
+		// Native reads the full image size, so a short array would over-read.
+		static bool CheckSize<T>(T[] data, int width, int height, int depth, int mipCount, TexFormat format) where T : unmanaged
 		{
+			if (format == TexFormat.None) return true;
+			ulong needed = 0;
+			for (int m = 0; m < mipCount; m++)
+				needed += (ulong)NativeAPI.tex_format_size(format, Math.Max(1, width >> m), Math.Max(1, height >> m));
+			if ((ulong)data.LongLength * (ulong)sizeof(T) >= needed * (ulong)Math.Max(1, depth)) return true;
+			Log.Err("Tex data array is too small for its size and format.");
+			return false;
+		}
+
+		void SetColorsPinned<T>(int width, int height, T[][] arrayData, int mipCount, int multisample, TexData flags, TexFormat dataFormat, int priority) where T : unmanaged
+		{
+			foreach (T[] layer in arrayData)
+				if (!CheckSize(layer, width, height, 1, mipCount, dataFormat)) return;
 			GCHandle[] handles = new GCHandle[arrayData.Length];
 			IntPtr  [] ptrs    = new IntPtr  [arrayData.Length];
 			for (int i = 0; i < arrayData.Length; i++)
@@ -579,6 +597,7 @@ namespace StereoKit
 		/// the async loading system. Lower values mean loading sooner.</param>
 		public void SetColors<T>(int width, int height, T[] data, TexFormat dataFormat, TexData flags = TexData.Srgb, int priority = 10) where T : unmanaged
 		{
+			if (!CheckSize(data, width, height, 1, 1, dataFormat)) return;
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			NativeAPI.tex_set_colors(_inst, width, height, handle.AddrOfPinnedObject(), flags, dataFormat, priority);
 			handle.Free();
@@ -649,6 +668,7 @@ namespace StereoKit
 		/// the async loading system. Lower values mean loading sooner.</param>
 		public void SetColors<T>(int width, int height, int depth, T[] data, TexFormat dataFormat, TexData flags = TexData.Srgb, int priority = 10) where T : unmanaged
 		{
+			if (!CheckSize(data, width, height, depth, 1, dataFormat)) return;
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			NativeAPI.tex_set_colors_3d(_inst, width, height, depth, handle.AddrOfPinnedObject(), flags, dataFormat, priority);
 			handle.Free();

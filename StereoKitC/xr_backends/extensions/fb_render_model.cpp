@@ -157,7 +157,6 @@ bool xr_fb_render_model_load(xr_fb_model_t* ref_model) {
 		if (XR_FAILED(r)) { log_warnf("%s [%s]", "xrLoadRenderModelFB", openxr_string(r)); sk_free(buffer.buffer); return false; }
 
 		ref_model->model = model_create_mem(name, buffer.buffer, buffer.bufferCountOutput);
-		model_set_id(ref_model->model, name);
 
 		sk_free(buffer.buffer);
 

@@ -129,13 +129,12 @@
 /// - KHR_texture_basisu
 /// - KHR_texture_transform (not rotation)
 /// - EXT_meshopt_compression
+/// - KHR_meshopt_compression
+/// - KHR_draco_mesh_compression
 /// - KHR_materials_pbrSpecularGlossiness (diffuse only, see above)
 ///
-/// Notably, Draco (`KHR_draco_mesh_compression`) and `KHR_meshopt_compression`
-/// are _not_ supported. Draco compressed meshes are skipped with a warning,
-/// and a file using `KHR_meshopt_compression` won't load at all. Other
-/// `KHR_materials_*` extensions are ignored, and the material falls back to
-/// its basic PBR values.
+/// Other `KHR_materials_*` extensions are ignored, and the material falls
+/// back to its basic PBR values.
 ///
 /// ## Vector Art with SVG
 ///

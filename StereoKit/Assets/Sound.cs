@@ -179,7 +179,10 @@ namespace StereoKit
 		/// <param name="sampleCount">You can use this to write only a subset
 		/// of the samples in the array, rather than the entire array!</param>
 		public void WriteSamples(in float[] samples, int sampleCount)
-			=> NativeAPI.sound_write_samples(_inst, samples, (ulong)sampleCount);
+		{
+			if (sampleCount < 0 || sampleCount > samples.Length) { Log.Err("Sound sample count is outside the buffer."); return; }
+			NativeAPI.sound_write_samples(_inst, samples, (ulong)sampleCount);
+		}
 
 		/// <summary>Only works if this Sound is a stream type! This writes
 		/// a number of audio samples to the sample buffer, and samples 
@@ -204,7 +207,10 @@ namespace StereoKit
 		/// <param name="sampleCount">You can use this to write only a subset
 		/// of the samples in the array, rather than the entire array!</param>
 		public void WriteSamples(IntPtr samples, int sampleCount)
-			=> NativeAPI.sound_write_samples(_inst, samples, (ulong)sampleCount);
+		{
+			if (sampleCount < 0) { Log.Err("Sound sample count is outside the buffer."); return; }
+			NativeAPI.sound_write_samples(_inst, samples, (ulong)sampleCount);
+		}
 
 		/// <summary>This will read samples from the sound stream, starting
 		/// from the first unread sample. Check UnreadSamples for how many
@@ -242,7 +248,10 @@ namespace StereoKit
 		/// stream's buffer and written to the provided sample buffer.
 		/// </returns>
 		public int ReadSamples(IntPtr sampleBuffer, int sampleCount)
-			=> (int)NativeAPI.sound_read_samples(_inst, sampleBuffer, (ulong)sampleCount);
+		{
+			if (sampleCount < 0) { Log.Err("Sound sample count is outside the buffer."); return 0; }
+			return (int)NativeAPI.sound_read_samples(_inst, sampleBuffer, (ulong)sampleCount);
+		}
 
 		/// <summary>Looks for a Sound asset that's already loaded, matching the given id!</summary>
 		/// <param name="soundId">Which Sound are you looking for?</param>

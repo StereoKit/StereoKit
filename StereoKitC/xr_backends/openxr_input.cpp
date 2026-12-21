@@ -577,7 +577,8 @@ void oxri_update_frame(void*) {
 	XrActionsSyncInfo sync_info = { XR_TYPE_ACTIONS_SYNC_INFO };
 	sync_info.countActiveActionSets = 1;
 	sync_info.activeActionSets = &action_set;
-	xrSyncActions(xr_session, &sync_info);
+	if (openxr_check_lost(xrSyncActions(xr_session, &sync_info)))
+		return;
 
 	// Update poses, this is separate because we update poses multiple times
 	// per frame, once at the start, and once when we have our "predicted time"

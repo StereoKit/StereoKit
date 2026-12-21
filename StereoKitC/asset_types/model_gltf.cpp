@@ -22,6 +22,7 @@
 #include "../libraries/cgltf.h"
 
 #include <meshoptimizer.h>
+#include <sk_draco.h>
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -211,7 +212,7 @@ bool gltf_parseskin(mesh_t sk_mesh, cgltf_node *node, int primitive_id, const ch
 	// Find the skeleton for the mesh
 	bone_trs   = sk_malloc_t(matrix, bone_tr_ct);
 	if (node->skin->inverse_bind_matrices != nullptr) {
-		// Through cgltf rather than the raw buffer: EXT_meshopt_compression
+		// Through cgltf rather than the raw buffer: meshopt compression
 		// decodes into the view, leaving the view's buffer a dataless fallback
 		cgltf_size floats = cgltf_accessor_unpack_floats(node->skin->inverse_bind_matrices, bone_trs[0].m, (cgltf_size)bone_tr_ct * 16);
 		for (int32_t i = 0; i < bone_tr_ct; i++) {
@@ -259,6 +260,40 @@ bool gltf_material_is_lightmap(cgltf_material *mat) {
 
 ///////////////////////////////////////////
 
+// cgltf_validate's size math can wrap on huge file values, so check first.
+static bool gltf_ranges_valid(const cgltf_data* data) {
+	for (cgltf_size i = 0; i < data->buffer_views_count; i++) {
+		const cgltf_buffer_view* view = &data->buffer_views[i];
+		if (view->buffer && (view->offset > view->buffer->size || view->size > view->buffer->size - view->offset)) return false;
+		if (view->has_meshopt_compression) {
+			const cgltf_meshopt_compression* mc = &view->meshopt_compression;
+			if (mc->buffer == nullptr || mc->offset > mc->buffer->size || mc->size > mc->buffer->size - mc->offset) return false;
+			if (mc->stride == 0 || mc->count > view->size / mc->stride) return false;
+		}
+	}
+	for (cgltf_size i = 0; i < data->accessors_count; i++) {
+		const cgltf_accessor* acc  = &data->accessors[i];
+		cgltf_size            elem = cgltf_calc_size(acc->type, acc->component_type);
+		if (acc->count < 1 || acc->count > INT32_MAX || elem == 0) return false;
+		if (acc->buffer_view) {
+			cgltf_size size = acc->buffer_view->size;
+			if (acc->offset > size || elem > size - acc->offset) return false;
+			if (acc->stride > 0 && acc->count - 1 > (size - acc->offset - elem) / acc->stride) return false;
+		}
+		if (acc->is_sparse) {
+			const cgltf_accessor_sparse* sparse   = &acc->sparse;
+			cgltf_size                   ind_size = cgltf_calc_size(cgltf_type_scalar, sparse->indices_component_type);
+			if (sparse->indices_buffer_view == nullptr || sparse->values_buffer_view == nullptr || ind_size == 0) return false;
+			if (sparse->count > acc->count) return false;
+			if (sparse->indices_byte_offset > sparse->indices_buffer_view->size || sparse->count > (sparse->indices_buffer_view->size - sparse->indices_byte_offset) / ind_size) return false;
+			if (sparse->values_byte_offset  > sparse->values_buffer_view ->size || sparse->count > (sparse->values_buffer_view ->size - sparse->values_byte_offset ) / elem    ) return false;
+		}
+	}
+	return true;
+}
+
+///////////////////////////////////////////
+
 void gltf_meshopt_decode(cgltf_data* gltf_data) {
 	for (cgltf_size i = 0; i < gltf_data->buffer_views_count; i++) {
 		if (gltf_data->buffer_views[i].has_meshopt_compression == false) continue;
@@ -279,9 +314,10 @@ void gltf_meshopt_decode(cgltf_data* gltf_data) {
 
 		switch (comp->filter) {
 		case cgltf_meshopt_compression_filter_none: break;
-		case cgltf_meshopt_compression_filter_octahedral:  meshopt_decodeFilterOct (data, comp->count, comp->stride); break;
-		case cgltf_meshopt_compression_filter_quaternion:  meshopt_decodeFilterQuat(data, comp->count, comp->stride); break;
-		case cgltf_meshopt_compression_filter_exponential: meshopt_decodeFilterExp (data, comp->count, comp->stride); break;
+		case cgltf_meshopt_compression_filter_octahedral:  meshopt_decodeFilterOct  (data, comp->count, comp->stride); break;
+		case cgltf_meshopt_compression_filter_quaternion:  meshopt_decodeFilterQuat (data, comp->count, comp->stride); break;
+		case cgltf_meshopt_compression_filter_exponential: meshopt_decodeFilterExp  (data, comp->count, comp->stride); break;
+		case cgltf_meshopt_compression_filter_color:       meshopt_decodeFilterColor(data, comp->count, comp->stride); break;
 		default: sk_free(data); continue;
 		}
 
@@ -292,11 +328,105 @@ void gltf_meshopt_decode(cgltf_data* gltf_data) {
 
 ///////////////////////////////////////////
 
-void gltf_view_to_vert_f(void* destination_buffer, size_t dest_step, size_t vert_offset, cgltf_accessor *accessor) {
+// Draco data names the primitive's semantics by unique id. cgltf stores that
+// id as an offset into the accessors.
+static const draco_attr_t *gltf_draco_attr(const cgltf_data *data, const cgltf_primitive *p, const draco_mesh_t *mesh, const char *name) {
+	const cgltf_draco_mesh_compression *dc = &p->draco_mesh_compression;
+	for (cgltf_size i = 0; i < dc->attributes_count; i++)
+		if (strcmp(dc->attributes[i].name, name) == 0)
+			return draco_find_attr(mesh, (uint32_t)(dc->attributes[i].data - data->accessors));
+	return nullptr;
+}
+
+///////////////////////////////////////////
+
+static float gltf_draco_norm_scale(cgltf_component_type type) {
+	switch (type) {
+	case cgltf_component_type_r_8u:  return 1.0f / 255.0f;
+	case cgltf_component_type_r_8:   return 1.0f / 127.0f;
+	case cgltf_component_type_r_16u: return 1.0f / 65535.0f;
+	case cgltf_component_type_r_16:  return 1.0f / 32767.0f;
+	default:                         return 0;
+	}
+}
+
+///////////////////////////////////////////
+
+static void gltf_draco_point_at(cgltf_accessor *ref_acc, cgltf_buffer_view *view, cgltf_component_type type, size_t offset, size_t stride) {
+	ref_acc->component_type = type;
+	ref_acc->normalized     = false;
+	ref_acc->offset         = offset;
+	ref_acc->stride         = stride;
+	ref_acc->buffer_view    = view;
+	ref_acc->is_sparse      = false;
+}
+
+///////////////////////////////////////////
+
+// Decodes into the compressed view, with the accessors pointed at it as plain data
+static bool gltf_draco_decode(cgltf_data *data, cgltf_primitive *p, draco_scratch_t *ref_scratch) {
+	cgltf_buffer_view    *view = p->draco_mesh_compression.buffer_view;
+	const cgltf_accessor *pos  = cgltf_find_accessor(p, cgltf_attribute_type_position, 0);
+	if (view == nullptr || view->data != nullptr || p->indices == nullptr || p->indices->buffer_view != nullptr || pos == nullptr) return false;
+	const uint8_t *src = cgltf_buffer_view_data(view);
+	if (src == nullptr) return false;
+
+	draco_limits_t limits = { (uint32_t)(p->indices->count / 3), (uint32_t)pos->count };
+	draco_mesh_t   mesh   = {};
+	if (draco_decode_with(ref_scratch, src, view->size, &limits, &mesh) != draco_result_success) return false;
+
+	// Everything is checked before anything changes, a failure leaves the primitive as it was
+	size_t ind_bytes = sizeof(uint32_t) * (size_t)mesh.face_count * 3;
+	size_t total     = ind_bytes;
+	bool   ok        = (size_t)mesh.face_count * 3 == p->indices->count && mesh.point_count == pos->count;
+	for (cgltf_size a = 0; ok && a < p->attributes_count; a++) {
+		const cgltf_accessor *acc = p->attributes[a].data;
+		const draco_attr_t   *d   = gltf_draco_attr(data, p, &mesh, p->attributes[a].name);
+		if (d == nullptr) continue;
+		ok = acc->buffer_view == nullptr && acc->count == mesh.point_count && (cgltf_size)d->components == cgltf_num_components(acc->type)
+			&& (!d->integer || !acc->normalized || gltf_draco_norm_scale(acc->component_type) != 0);
+		total += sizeof(float) * (size_t)mesh.point_count * d->components;
+	}
+	if (!ok) { draco_mesh_free(&mesh); return false; }
+
+	uint8_t *blob = (uint8_t*)sk_malloc(total);
+	memcpy(blob, mesh.indices, ind_bytes);
+	gltf_draco_point_at(p->indices, view, cgltf_component_type_r_32u, 0, sizeof(uint32_t));
+	p->indices->type = cgltf_type_scalar;
+
+	size_t at = ind_bytes;
+	for (cgltf_size a = 0; a < p->attributes_count; a++) {
+		cgltf_accessor     *acc = p->attributes[a].data;
+		const draco_attr_t *d   = gltf_draco_attr(data, p, &mesh, p->attributes[a].name);
+		if (d == nullptr) continue;
+		size_t values  = (size_t)mesh.point_count * d->components;
+		bool   as_ints = d->integer && !acc->normalized;
+		if (d->integer && acc->normalized) {
+			float scale = gltf_draco_norm_scale(acc->component_type);
+			for (size_t v = 0; v < values; v++) ((float*)(blob + at))[v] = ((const int32_t*)d->data)[v] * scale;
+		} else {
+			memcpy(blob + at, d->data, sizeof(float) * values);
+		}
+		gltf_draco_point_at(acc, view, as_ints ? cgltf_component_type_r_32u : cgltf_component_type_r_32f, at, sizeof(float) * d->components);
+		at += sizeof(float) * values;
+	}
+	view->data   = blob;
+	view->size   = total;
+	view->stride = 0;
+	p->has_draco_mesh_compression = false;
+	draco_mesh_free(&mesh);
+	return true;
+}
+
+///////////////////////////////////////////
+
+// dest_floats caps the copy, a file's attribute can be wider than its field.
+void gltf_view_to_vert_f(void* destination_buffer, size_t dest_step, size_t vert_offset, cgltf_size dest_floats, cgltf_accessor *accessor) {
 	uint8_t*       destination = ((uint8_t*)destination_buffer) + vert_offset;
 	const uint8_t* source_buff = gltf_accessor_data(accessor);
 
-	cgltf_size component_num  = cgltf_num_components(accessor->type);
+	cgltf_size source_num     = cgltf_num_components(accessor->type);
+	cgltf_size component_num  = source_num < dest_floats ? source_num : dest_floats;
 	cgltf_size component_size = cgltf_component_size(accessor->component_type);
 	bool standard_path = source_buff == nullptr || accessor->is_sparse ||
 		(accessor->type == cgltf_type_mat3 && component_size == 2) ||
@@ -349,7 +479,7 @@ void gltf_view_to_vert_f(void* destination_buffer, size_t dest_step, size_t vert
 
 		cgltf_size com_bytes = component_num * sizeof(cgltf_float);
 		for (cgltf_size i = 0; i < accessor->count; i++)
-			memcpy(&destination[i * dest_step], &floats[i * component_num], com_bytes);
+			memcpy(&destination[i * dest_step], &floats[i * source_num], com_bytes);
 		sk_free(floats);
 	}
 }
@@ -572,7 +702,7 @@ mesh_t gltf_parsemesh(cgltf_mesh *mesh, int node_id, int primitive_id, const cha
 	cgltf_primitive *p = &m->primitives[primitive_id];
 
 	if (!gltf_can_parse_primitive(p)) {
-		if (p->has_draco_mesh_compression) gltf_add_warning(warnings, "GLTF Draco Mesh Compression not currently supported");
+		if (p->has_draco_mesh_compression) gltf_add_warning(warnings, "GLTF Draco mesh couldn't be decoded");
 		else                               gltf_add_warning(warnings, "Unimplemented GLTF primitive mode: %d", p->type);
 		return nullptr;
 	}
@@ -616,21 +746,21 @@ mesh_t gltf_parsemesh(cgltf_mesh *mesh, int node_id, int primitive_id, const cha
 		if (attr->type == cgltf_attribute_type_position) {
 			if (attr->index != 0) {
 				gltf_add_warning(warnings, "Too many vertex <~YLW>%s<~clr> channels! Only one supported, the rest will be ignored.", "position");
-			} else gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, pos), attr->data);
+			} else gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, pos), 3, attr->data);
 		} else if (attr->type == cgltf_attribute_type_normal && has_lightmap_uvs == false) {
 			has_normals = true;
 			if (attr->index != 0) {
 				gltf_add_warning(warnings, "Too many vertex <~YLW>%s<~clr> channels! Only one supported, the rest will be ignored.", "normal");
-			} else gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, norm), attr->data);
+			} else gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, norm), 3, attr->data);
 		} else if (attr->type == cgltf_attribute_type_texcoord) {
 			if (attr->index == 1 && gltf_material_is_lightmap(p->material)) {
 				// If this is lightmapped, we don't need normals and can just pack our data in there.
-				gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, norm), attr->data);
+				gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, norm), 3, attr->data);
 				has_lightmap_uvs = true;
 			} else if (attr->index != 0) {
 				if (!gltf_format_wants(storage, vert_semantic_texcoord, attr->index))
 					gltf_add_warning(warnings, "Too many vertex <~YLW>%s<~clr> channels! Only one supported, the rest will be ignored.", "uv");
-			} else gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, uv), attr->data);
+			} else gltf_view_to_vert_f(verts, sizeof(vert_t), offsetof(vert_t, uv), 2, attr->data);
 		} else if (attr->type == cgltf_attribute_type_color) {
 			if (attr->index != 0) {
 				if (!gltf_format_wants(storage, vert_semantic_color, attr->index))
@@ -690,7 +820,7 @@ mesh_t gltf_parsemesh(cgltf_mesh *mesh, int node_id, int primitive_id, const cha
 		ind_count = p->indices->count;
 		inds      = sk_malloc_zero_t(vind_t, ind_count);
 
-		if (cgltf_accessor_unpack_indices(p->indices, inds, ind_count) != ind_count)
+		if (cgltf_accessor_unpack_indices(p->indices, inds, sizeof(vind_t), ind_count) != ind_count)
 			gltf_add_warning(warnings, "Sparse or missing vertex indices aren't supported");
 	}
 
@@ -808,9 +938,9 @@ void gltf_apply_sampler(tex_t to_tex, cgltf_sampler *sampler) {
 
 	tex_sample_ sample = tex_get_sample(to_tex);
 	switch (sampler->mag_filter) {
-	case 9728: // NEAREST
-	case 9984: // NEAREST_MIPMAP_NEAREST
-	case 9986: // NEAREST_MIPMAP_LINEAR
+	case cgltf_filter_type_nearest:
+	case cgltf_filter_type_nearest_mipmap_nearest:
+	case cgltf_filter_type_nearest_mipmap_linear:
 		sample = tex_sample_point;
 		break;
 	default:
@@ -820,9 +950,9 @@ void gltf_apply_sampler(tex_t to_tex, cgltf_sampler *sampler) {
 
 	tex_address_ address = tex_get_address(to_tex);
 	switch (sampler->wrap_s) {
-	case 33071: address = tex_address_clamp;  break;
-	case 33648: address = tex_address_mirror; break;
-	case 10497: address = tex_address_wrap;   break;
+	case cgltf_wrap_mode_clamp_to_edge:   address = tex_address_clamp;  break;
+	case cgltf_wrap_mode_mirrored_repeat: address = tex_address_mirror; break;
+	case cgltf_wrap_mode_repeat:          address = tex_address_wrap;   break;
 	}
 	tex_set_options(to_tex, sample, address);
 }
@@ -1164,11 +1294,19 @@ anim_t gltf_parseanim(const cgltf_animation *anim, hashmap_t<cgltf_node*, model_
 		case cgltf_animation_path_type_scale:       curve.applies_to = anim_element_scale;       break;
 		case cgltf_animation_path_type_weights:     curve.applies_to = anim_element_weights;     break;
 		case cgltf_animation_path_type_invalid:
-		case cgltf_animation_path_type_max_enum: break;
+		case cgltf_animation_path_type_max_enum: continue;
 		}
 
-		size_t output_size    =          cgltf_accessor_unpack_floats(ch->sampler->output, nullptr, 0);
-		curve.keyframe_count  = (int32_t)cgltf_accessor_unpack_floats(ch->sampler->input,  nullptr, 0);
+		// Sampling indexes values by keyframe, so the accessors must agree.
+		size_t output_size = cgltf_accessor_unpack_floats(ch->sampler->output, nullptr, 0);
+		size_t key_count   = cgltf_accessor_unpack_floats(ch->sampler->input,  nullptr, 0);
+		size_t comps       = curve.applies_to == anim_element_rotation ? 4 : curve.applies_to == anim_element_weights ? 0 : 3;
+		size_t expected    = key_count * comps * (curve.interpolation == anim_interpolation_cubic ? 3 : 1);
+		if (key_count < 1 || key_count > INT32_MAX || ch->sampler->input->type != cgltf_type_scalar || (comps > 0 && output_size != expected)) {
+			gltf_add_warning(warnings, "Malformed animation channel skipped");
+			continue;
+		}
+		curve.keyframe_count  = (int32_t)key_count;
 		curve.keyframe_times  = sk_malloc_t(float, curve.keyframe_count);
 		curve.keyframe_values = sk_malloc(sizeof(float) * output_size);
 		cgltf_accessor_unpack_floats(ch->sampler->input,                curve.keyframe_times,  curve.keyframe_count);
@@ -1300,7 +1438,7 @@ static cgltf_options gltf_make_options() {
 			? cgltf_result_success
 			: cgltf_result_file_not_found;
 	};
-	options.file.release = [](const struct cgltf_memory_options*, const struct cgltf_file_options*, void* data) {
+	options.file.release = [](const struct cgltf_memory_options*, const struct cgltf_file_options*, void* data, cgltf_size) {
 		sk_free(data);
 	};
 	options.memory.alloc_func = [](void *, cgltf_size size) { return sk_malloc(size); };
@@ -1336,10 +1474,19 @@ bool modelfmt_gltf_metadata(model_t model, const char *filename, const void *fil
 		return false;
 	}
 
+	if (!gltf_ranges_valid(load->data)) result = cgltf_result_data_too_short;
+	else                                result = cgltf_validate(load->data);
+	if (result != cgltf_result_success) {
+		log_warnf("[%s] gltf invalid %d", filename, result);
+		cgltf_free(load->data);
+		sk_free(load);
+		return false;
+	}
+
 	gltf_meshopt_decode(load->data);
 
 	// A view still without bytes failed to decode, or was compressed by an
-	// extension we can't decode (KHR_meshopt_compression, say)
+	// extension we can't decode
 	for (cgltf_size i = 0; i < load->data->buffer_views_count; i++) {
 		if (cgltf_buffer_view_data(&load->data->buffer_views[i]) != nullptr) continue;
 
@@ -1353,6 +1500,15 @@ bool modelfmt_gltf_metadata(model_t model, const char *filename, const void *fil
 		sk_free(load);
 		return false;
 	}
+
+	// A primitive that fails to decode stays flagged, and is skipped with a warning
+	draco_scratch_t draco_scratch = {};
+	for (cgltf_size m = 0; m < load->data->meshes_count; m++) {
+		cgltf_mesh *mesh = &load->data->meshes[m];
+		for (cgltf_size i = 0; i < mesh->primitives_count; i++)
+			if (mesh->primitives[i].has_draco_mesh_compression) gltf_draco_decode(load->data, &mesh->primitives[i], &draco_scratch);
+	}
+	draco_scratch_free(&draco_scratch);
 
 	// Build the node hierarchy with materials (no textures) and no meshes
 	for (cgltf_size i = 0; i < load->data->nodes_count; i++) {

@@ -188,6 +188,19 @@ static asset_action_result_ sound_load_decode(asset_task_t*, asset_header_t* ass
 	if (ma_decoder_get_length_in_pcm_frames(&decoder, &frames) != MA_SUCCESS)
 		frames = 0;
 
+	// Zero frames can also mean "length unknown", so check for any audio.
+	if (frames == 0) {
+		float     probe[4] = {};
+		ma_uint64 probed   = 0;
+		ma_decoder_read_pcm_frames(&decoder, probe, 1, &probed);
+		if (probed == 0 || ma_decoder_seek_to_pcm_frame(&decoder, 0) != MA_SUCCESS) {
+			log_errf("Failed to parse sound '%s'.", sound->header.id_text);
+			ma_decoder_uninit(&decoder);
+			atomic_store_i32_rel((int32_t*)&sound->header.state, asset_state_error_unsupported);
+			return asset_action_fail;
+		}
+	}
+
 	// data_type and state are the publication points for main thread
 	// readers: their release stores pair with acquire loads in the getters,
 	// making the plain field writes above them visible.
@@ -365,6 +378,7 @@ sound_t sound_generate(void (*audio_generator)(float *out_samples, uint64_t fram
 
 void sound_write_samples(sound_t sound, const float *samples, uint64_t sample_count) {
 	if (sound->data_type != sound_data_ring) { log_err("Sound read/write is only supported for streaming type sounds!"); return; }
+	if (samples == nullptr || sample_count == 0) return;
 
 	// Counts are interleaved samples, the ring works in frames.
 	int32_t  ch     = sound_channel_count(sound->channels);
@@ -397,6 +411,7 @@ void sound_write_samples(sound_t sound, const float *samples, uint64_t sample_co
 
 uint64_t sound_read_samples(sound_t sound, float *out_samples, uint64_t sample_count) {
 	if (sound->data_type != sound_data_ring) { log_err("Sound read/write is only supported for streaming type sounds!"); return 0; }
+	if (out_samples == nullptr || sample_count == 0) return 0;
 
 	int32_t ch = sound_channel_count(sound->channels);
 
@@ -522,6 +537,7 @@ static bool sound_voice_stream_attach(au_voice_t* voice, sound_t sound, uint64_t
 	float*     buf = sk_malloc_t(float, AU_STREAM_PREFETCH * ch);
 	ma_pcm_rb_init(AU_SAMPLE_FORMAT, (ma_uint32)ch, AU_STREAM_PREFETCH, buf, nullptr, rb);
 
+	bool rewound = false; // A rewind that decodes nothing would loop forever
 	while (ma_pcm_rb_available_write(rb) > 0) {
 		ma_uint32 request = ma_pcm_rb_available_write(rb);
 		void*     into    = nullptr;
@@ -531,9 +547,12 @@ static bool sound_voice_stream_attach(au_voice_t* voice, sound_t sound, uint64_t
 		if (sound->fuma)
 			sound_fuma_to_ambix((float*)into, decoded);
 		ma_pcm_rb_commit_write(rb, (ma_uint32)decoded);
+		if (decoded > 0) rewound = false;
 		if (res != MA_SUCCESS || decoded < request) {
-			if (loop && ma_decoder_seek_to_pcm_frame(decoder, 0) == MA_SUCCESS)
+			if (loop && !rewound && ma_decoder_seek_to_pcm_frame(decoder, 0) == MA_SUCCESS) {
+				rewound = true;
 				continue;
+			}
 			atomic_store_i32(&voice->stream_eof, 1);
 			break;
 		}

@@ -51,9 +51,14 @@ const char *shader_get_name(shader_t shader) {
 ///////////////////////////////////////////
 
 shader_t shader_create_mem(const void *data, size_t data_size) {
-	char name[256];
-	if (!sksc_shader_file_verify(data, (uint32_t)data_size, nullptr, name, sizeof(name)))
+	char     name[256];
+	uint16_t version = 0;
+	if (!sksc_shader_file_verify(data, (uint32_t)data_size, &version, name, sizeof(name)))
 		return nullptr;
+	if (version != SKSC_FILE_VERSION) {
+		log_errf("Shader '%s' is .sks v%u, this StereoKit needs v%u. Recompile it with this StereoKit's skshaderc.", name, (uint32_t)version, (uint32_t)SKSC_FILE_VERSION);
+		return nullptr;
+	}
 
 	skr_shader_t shader = {};
 	if (skr_shader_create(data, (uint32_t)data_size, &shader) != skr_err_success) {

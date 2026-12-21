@@ -788,11 +788,23 @@ const char* openxr_state_name(XrSessionState state) {
 
 ///////////////////////////////////////////
 
+// A lost instance or session never comes back, so the app quits.
+bool openxr_check_lost(XrResult result) {
+	if (result != XR_ERROR_INSTANCE_LOST && result != XR_ERROR_SESSION_LOST) return false;
+	xr_has_session = false;
+	sk_set_app_focus(app_focus_hidden);
+	sk_quit(quit_reason_session_lost);
+	return true;
+}
+
+///////////////////////////////////////////
+
 bool openxr_poll_events() {
 	XrEventDataBuffer event_buffer = { XR_TYPE_EVENT_DATA_BUFFER };
-	bool result = true;
+	bool     result = true;
+	XrResult poll   = XR_SUCCESS;
 
-	while (xrPollEvent(xr_instance, &event_buffer) == XR_SUCCESS) {
+	while ((poll = xrPollEvent(xr_instance, &event_buffer)) == XR_SUCCESS) {
 		switch (event_buffer.type) {
 		case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: {
 			XrEventDataSessionStateChanged *changed = (XrEventDataSessionStateChanged*)&event_buffer;
@@ -806,7 +818,7 @@ bool openxr_poll_events() {
 			// Session state change is where we can begin and end sessions, as well as find quit messages!
 			switch (xr_session_state) {
 			// The runtime should never return unknown: https://www.khronos.org/registry/OpenXR/specs/1.0/man/html/XrSessionState.html
-			case XR_SESSION_STATE_UNKNOWN: abort(); break;
+			case XR_SESSION_STATE_UNKNOWN: break;
 			case XR_SESSION_STATE_IDLE:             break; // Wait till we get XR_SESSION_STATE_READY.
 			case XR_SESSION_STATE_READY: {
 				// Get the session started!
@@ -879,6 +891,7 @@ bool openxr_poll_events() {
 
 		event_buffer = { XR_TYPE_EVENT_DATA_BUFFER };
 	}
+	if (openxr_check_lost(poll)) result = false;
 	return result;
 }
 

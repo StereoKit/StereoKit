@@ -472,10 +472,11 @@ namespace StereoKit
 		/// files that reference other files, such as .gltf files with
 		/// references in them. Like `Model.FromFile`, glTF data is rotated
 		/// 180 degrees around Y so it faces StereoKit's forward.</summary>
-		/// <param name="filename">StereoKit still uses the filename of the
-		/// data for format discovery, but not asset Id creation. If you 
-		/// don't have a real filename for the data, just pass in an
-		/// extension with a leading '.' character here, like ".glb".</param>
+		/// <param name="uniqueId">The Model's asset Id. Loading with an Id
+		/// that's already in use returns that existing Model instead, so
+		/// each different model needs its own Id, like "avatar_02.glb".
+		/// .glb and .ply data are recognized from their contents, other
+		/// formats need their extension at the end of the Id.</param>
 		/// <param name="data">The binary data of a model file, this is NOT 
 		/// a raw array of vertex and index data!</param>
 		/// <param name="shader">The shader to use for the model's materials!
@@ -491,10 +492,10 @@ namespace StereoKit
 		/// </param>
 		/// <returns>A Model, or null if the file extension isn't recognized.
 		/// Otherwise, check AssetState to see if a failure occurred.</returns>
-		public static Model FromMemory(string filename, in byte[] data, Shader shader = null, TexData texFlags = TexData.None, int loadPriority = 10)
+		public static Model FromMemory(string uniqueId, in byte[] data, Shader shader = null, TexData texFlags = TexData.None, int loadPriority = 10)
 		{
 			IntPtr final = shader == null ? IntPtr.Zero : shader._inst;
-			IntPtr inst = NativeAPI.model_create_mem(filename, data, (UIntPtr)data.Length, final, loadPriority, texFlags);
+			IntPtr inst = NativeAPI.model_create_mem(uniqueId, data, (UIntPtr)data.Length, final, loadPriority, texFlags);
 			return inst == IntPtr.Zero ? null : new Model(inst);
 		}
 
@@ -503,10 +504,11 @@ namespace StereoKit
 		/// file stored in memory. Textures use the default compression. Like
 		/// `Model.FromFile`, glTF data is rotated 180 degrees around Y so it
 		/// faces StereoKit's forward.</summary>
-		/// <param name="filename">StereoKit still uses the filename of the
-		/// data for format discovery, but not asset Id creation. If you
-		/// don't have a real filename for the data, just pass in an
-		/// extension with a leading '.' character here, like ".glb".</param>
+		/// <param name="uniqueId">The Model's asset Id. Loading with an Id
+		/// that's already in use returns that existing Model instead, so
+		/// each different model needs its own Id, like "avatar_02.glb".
+		/// .glb and .ply data are recognized from their contents, other
+		/// formats need their extension at the end of the Id.</param>
 		/// <param name="data">The binary data of a model file, this is NOT
 		/// a raw array of vertex and index data!</param>
 		/// <param name="shader">The shader to use for the model's materials!
@@ -517,8 +519,8 @@ namespace StereoKit
 		/// </param>
 		/// <returns>A Model, or null if the file extension isn't recognized.
 		/// Otherwise, check AssetState to see if a failure occurred.</returns>
-		public static Model FromMemory(string filename, in byte[] data, Shader shader, int loadPriority)
-			=> FromMemory(filename, data, shader, TexData.None, loadPriority);
+		public static Model FromMemory(string uniqueId, in byte[] data, Shader shader, int loadPriority)
+			=> FromMemory(uniqueId, data, shader, TexData.None, loadPriority);
 
 		/// <summary>Creates a single mesh subset Model using the indicated
 		/// Mesh and Material! An id will be automatically generated for this

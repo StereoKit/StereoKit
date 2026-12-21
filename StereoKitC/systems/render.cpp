@@ -1518,6 +1518,10 @@ void render_list_push(render_list_t list) {
 ///////////////////////////////////////////
 
 void render_list_pop() {
+	if (local.list_stack.count == 0) {
+		log_err("RenderList.Pop without a Push!");
+		return;
+	}
 	render_list_release(local.list_stack[local.list_stack.count-1]);
 	local.list_stack.pop();
 	local.list_active = local.list_stack.count > 0 

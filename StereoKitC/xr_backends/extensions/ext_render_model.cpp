@@ -155,7 +155,6 @@ bool xr_ext_render_model_get(XrRenderModelIdEXT id, xr_render_model_t* out_model
 		if (XR_FAILED(r)) { log_warnf("%s [%s]", "xrGetRenderModelAssetDataEXT", openxr_string(r)); xrDestroyRenderModelAssetEXT(asset); xr_ext_render_model_source_destroy(&source); return false; }
 
 		source.model_asset = model_create_mem(name, data.buffer, data.bufferCountOutput);
-		model_set_id(source.model_asset, name);
 
 		sk_free(data.buffer);
 	}

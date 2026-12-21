@@ -84,6 +84,7 @@ void ui_step() {
 	ui_theming_update();
 
 	ui_push_surface(pose_identity);
+	ui_layout_frame_begin();
 
 	skui_input_target_confirmed = false;
 }
@@ -93,18 +94,15 @@ void ui_step() {
 void ui_step_late() {
 	profiler_zone();
 
-	ui_pop_surface();
+	ui_layout_frame_end();
+	hierarchy_pop();
+	interaction_frame_end();
+	ui_theming_frame_end();
 
 	// If the active input target was not confirmed to exist, we should drop
 	// input focus.
 	if (skui_input_target_confirmed == false && skui_input_target != 0)
 		skui_input_target = 0;
-
-	//if (skui_layers                 .count != 0) log_errf("ui: Mismatching number of %s calls!", "Begin/End");
-	//if (skui_id_stack               .count != 1) log_errf("ui: Mismatching number of %s calls!", "id push/pop");
-	//if (skui_tint_stack             .count != 1) log_errf("ui: Mismatching number of %s calls!", "tint push/pop");
-	//if (skui_enabled_stack          .count != 1) log_errf("ui: Mismatching number of %s calls!", "enabled push/pop");
-	//if (skui_preserve_keyboard_stack.count != 1) log_errf("ui: Mismatching number of %s calls!", "preserve keyboard push/pop");
 }
 
 ///////////////////////////////////////////
@@ -1012,6 +1010,10 @@ void ui_window_begin_16(const char16_t *text, pose_t *opt_ref_pose, vec2 window_
 
 void ui_window_end() {
 	ui_window_id win_id      = ui_layout_curr_window();
+	if (win_id < 0) {
+		log_errf("Tried to pop too many %s! Do you have a push/pop mismatch?", "UI windows");
+		return;
+	}
 	ui_window_t* win         = ui_window_get(win_id);
 	float        line_height = ui_line_height();
 

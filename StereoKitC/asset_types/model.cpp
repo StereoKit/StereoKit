@@ -80,6 +80,16 @@ static model_format_ model_get_format(const char *filename) {
 
 ///////////////////////////////////////////
 
+// Formats with a signature don't need an extension, the rest go by extension.
+static model_format_ model_get_format_mem(const char *id, const void *data, size_t data_size) {
+	const char *bytes = (const char *)data;
+	if (data_size >= 4 && memcmp(bytes, "glTF", 4) == 0)                                           return model_format_gltf;
+	if (data_size >= 4 && memcmp(bytes, "ply",  3) == 0 && (bytes[3] == '\n' || bytes[3] == '\r')) return model_format_ply;
+	return model_get_format(id);
+}
+
+///////////////////////////////////////////
+
 static asset_action_result_ model_load_file(asset_task_t *task, asset_header_t *, void *data) {
 	profiler_zone();
 	model_load_t *load = (model_load_t *)data;
@@ -242,20 +252,25 @@ model_t model_create_mesh(mesh_t mesh, material_t material) {
 
 ///////////////////////////////////////////
 
-model_t model_create_mem(const char *filename, const void *data, size_t data_size, shader_t shader, int32_t priority, tex_data_ tex_flags) {
+model_t model_create_mem(const char *unique_id, const void *data, size_t data_size, shader_t shader, int32_t priority, tex_data_ tex_flags) {
 	profiler_zone();
 
-	model_format_ format = model_get_format(filename);
+	model_t result = model_find(unique_id);
+	if (result != nullptr)
+		return result;
+
+	model_format_ format = model_get_format_mem(unique_id, data, data_size);
 	if (format == model_format_none) {
-		log_errf("Issue loading %s! Unrecognized file extension.", filename);
+		log_errf("Issue loading %s! Unrecognized file extension.", unique_id);
 		return nullptr;
 	}
 
-	model_t result = model_create();
+	result = model_create();
+	model_set_id(result, unique_id);
 	result->header.state = asset_state_loading;
 
 	model_load_t *load = sk_malloc_zero_t(model_load_t, 1);
-	load->filename  = string_copy(filename);
+	load->filename  = string_copy(unique_id);
 	load->shader    = shader;
 	load->priority  = priority;
 	load->tex_flags = tex_flags;
@@ -264,8 +279,10 @@ model_t model_create_mem(const char *filename, const void *data, size_t data_siz
 	if (shader) shader_addref(shader);
 
 	load->file_size = data_size;
-	load->file_data = sk_malloc(data_size);
+	// Text formats parse up to a terminator, like file reads give them.
+	load->file_data = sk_malloc(data_size + 1);
 	memcpy(load->file_data, data, data_size);
+	((uint8_t*)load->file_data)[data_size] = 0;
 
 	static const asset_action_t actions[] = {
 		{ model_load_metadata, asset_affinity_heavy },
@@ -866,13 +883,24 @@ void model_node_set_visible(model_t model, model_node_id node, bool32_t visible)
 
 ///////////////////////////////////////////
 
+// A node with no visual gets one placed and shown like model_node_add_child's.
+static int32_t _model_node_add_visual(model_t model, model_node_id node) {
+	model_visual_t visual = {};
+	visual.node            = node;
+	visual.transform_model = model->nodes[node].transform_model;
+	visual.visible         = true;
+	int32_t vis = model->visuals.add(visual);
+	model->nodes[node].visual = vis;
+	return vis;
+}
+
+///////////////////////////////////////////
+
 void model_node_set_material(model_t model, model_node_id node, material_t material) {
 	int32_t vis = model->nodes[node].visual;
 	if (vis < 0) {
 		if (material == nullptr) return;
-
-		vis = model->visuals.add({});
-		model->nodes[node].visual = vis;
+		vis = _model_node_add_visual(model, node);
 	}
 	material_t prev_material = model->visuals[vis].material;
 	model->visuals[vis].material = material;
@@ -887,9 +915,7 @@ void model_node_set_mesh(model_t model, model_node_id node, mesh_t mesh) {
 	int32_t vis = model->nodes[node].visual;
 	if (vis < 0) {
 		if (mesh == nullptr) return;
-
-		vis = model->visuals.add({});
-		model->nodes[node].visual = vis;
+		vis = _model_node_add_visual(model, node);
 	}
 	mesh_t prev_mesh = model->visuals[vis].mesh;
 	model->visuals[vis].mesh = mesh;
@@ -1098,6 +1124,7 @@ float model_anim_active_time(model_t model) {
 		return 0;
 
 	float max_time = model->anim_data.anims[model->anim_inst.anim_id].duration;
+	if (!(max_time > 0)) return 0;
 	switch (model->anim_inst.mode) {
 	case anim_mode_manual: return fminf(                model->anim_inst.start_time, max_time);
 	case anim_mode_once:   return fminf(time_totalf() - model->anim_inst.start_time, max_time);
@@ -1111,7 +1138,9 @@ float model_anim_active_time(model_t model) {
 float model_anim_active_completion(model_t model) {
 	if (model->anim_inst.anim_id < 0)
 		return 0;
-	return model_anim_active_time(model) / model->anim_data.anims[model->anim_inst.anim_id].duration;
+	float duration = model->anim_data.anims[model->anim_inst.anim_id].duration;
+	if (!(duration > 0)) return 1;
+	return model_anim_active_time(model) / duration;
 }
 
 ///////////////////////////////////////////

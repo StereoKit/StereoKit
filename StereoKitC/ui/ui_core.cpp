@@ -326,8 +326,8 @@ void ui_push_surface(pose_t surface_pose, vec3 layout_start, vec2 layout_dimensi
 ///////////////////////////////////////////
 
 void ui_pop_surface() {
-	ui_layout_pop();
-	hierarchy_pop();
+	if (ui_layout_try_pop())
+		hierarchy_pop();
 }
 
 }
