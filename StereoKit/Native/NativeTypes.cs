@@ -22,10 +22,6 @@ namespace StereoKit
 		/// `World.FromSpatialNode`. This allows OpenXR to talk with certain windows
 		/// APIs, such as the QR code API that provides Graph Node GUIDs for the pose.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool spatialBridgePresent;
-		/// <summary>Always false, StereoKit no longer works with externally provided
-		/// spatial anchors like UWP's `Windows.Perception.Spatial.SpatialAnchor`.</summary>
-		[Obsolete("Always false, perception anchors are no longer supported.")]
-		[MarshalAs(UnmanagedType.Bool)] public bool perceptionBridgePresent;
 		/// <summary>Does the device we're on have eye tracking support present for input
 		/// purposes? This is _not_ an indicator that the user has given the
 		/// application permission to access this information. See `Input.Gaze` for how
@@ -169,25 +165,6 @@ namespace StereoKit
 		/// The ground bounce keeps a minimum presence, but walls and ceiling
 		/// scale fully with this, so outdoor spaces sit near 0.</summary>
 		public float reflect;
-	}
-
-	/// <summary>Pointer is an abstraction of a number of different input sources,
-	/// and a way to surface input events!</summary>
-	[StructLayout(LayoutKind.Sequential)]
-	public partial struct Pointer
-	{
-		/// <summary>What input source did this pointer come from? This is a bit-flag
-		/// that contains input family and capability information.</summary>
-		public InputSource source;
-		/// <summary>Is the pointer source being tracked right now?</summary>
-		public BtnState tracked;
-		/// <summary>What is the state of the input source's 'button', if it has one?</summary>
-		public BtnState state;
-		/// <summary>A ray in the direction of the pointer.</summary>
-		public Ray ray;
-		/// <summary>Orientation of the pointer! Since a Ray has no concept of 'up',
-		/// this can be used to retrieve more orientation information.</summary>
-		public Quat orientation;
 	}
 
 	/// <summary>This stores information about the mouse! What's its state, where's it

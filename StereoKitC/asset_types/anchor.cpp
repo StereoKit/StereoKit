@@ -284,12 +284,6 @@ button_state_ anchor_get_tracked(const anchor_t anchor) {
 
 ///////////////////////////////////////////
 
-bool32_t anchor_get_perception_anchor(const anchor_t anchor, void** perception_spatial_anchor) {
-	return false;
-}
-
-///////////////////////////////////////////
-
 void anchor_mark_dirty(anchor_t anchor) {
 	if (anchor->changed == false) {
 		anchor->changed = true;

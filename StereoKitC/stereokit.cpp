@@ -132,7 +132,7 @@ bool32_t sk_init(sk_settings_t settings) {
 	if (local.settings.flatscreen_height  == 0      ) local.settings.flatscreen_height  = 720;
 	if (local.settings.render_scaling     == 0      ) local.settings.render_scaling     = 1;
 	if (local.settings.mode               == app_mode_none) local.settings.mode         = app_mode_xr;
-	if (local.settings.standby_mode       == standby_mode_default) local.settings.standby_mode = standby_mode_pause;
+	if (local.settings.standby_mode       == standby_mode_default) local.settings.standby_mode = local.settings.disable_unfocused_sleep ? standby_mode_none : standby_mode_pause;
 
 	// Default to 4x MSAA! Near free on tiled renderers, and easily affordable
 	// on desktop.

@@ -948,7 +948,8 @@ typedef struct sk_settings_t {
 	/*Obsolete, this has no effect. StereoKit no longer opens a desktop input
 	  window.*/
 	bool32_t       disable_desktop_input_window;
-	/*Obsolete and ignored, set `standby_mode` to None instead.*/
+	/*Obsolete, set `standby_mode` to None instead. While `standby_mode` is
+	  Default, true here means None.*/
 	bool32_t       disable_unfocused_sleep;
 	/*Sets `render_set_scaling` before initialization, so StereoKit doesn't
 	  create and then discard a swapchain at the wrong size. Defaults to 1.*/
@@ -994,10 +995,6 @@ typedef struct system_info_t {
 	`World.FromSpatialNode`. This allows OpenXR to talk with certain windows
 	APIs, such as the QR code API that provides Graph Node GUIDs for the pose.*/
 	bool32_t       spatial_bridge_present;
-	/*Always false, StereoKit no longer works with externally provided
-	spatial anchors like UWP's `Windows.Perception.Spatial.SpatialAnchor`.
-	Obsolete: Always false, perception anchors are no longer supported.*/
-	bool32_t       perception_bridge_present;
 	/*Does the device we're on have eye tracking support present for input
 	purposes? This is _not_ an indicator that the user has given the
 	application permission to access this information. See `Input.Gaze` for how
@@ -3371,35 +3368,6 @@ SK_API bool32_t              interaction_get_default_draw       (void);
 
 ///////////////////////////////////////////
 
-/*What type of device is the source of the pointer? This is a
-  bit-flag that can contain some input source family information.*/
-typedef enum input_source_ {
-	/*Matches with all input sources!*/
-	input_source_any           = 0x7FFFFFFF,
-	/*Matches with any hand input source.*/
-	input_source_hand          = 1 << 0,
-	/*Matches with left hand input sources.*/
-	input_source_hand_left     = 1 << 1,
-	/*Matches with right hand input sources.*/
-	input_source_hand_right    = 1 << 2,
-	/*Matches with Gaze category input sources.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze          = 1 << 4,
-	/*Matches with the head gaze input source.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze_head     = 1 << 5,
-	/*Matches with the eye gaze input source.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze_eyes     = 1 << 6,
-	/*Matches with mouse cursor simulated gaze as an input source.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze_cursor   = 1 << 7,
-	/*Matches with any input source that has an activation button!
-	Obsolete*/
-	input_source_can_press     = 1 << 8,
-} input_source_;
-SK_MakeFlag(input_source_);
-
 /*An enum for indicating which hand to use!*/
 typedef enum handed_ {
 	/*Left hand.*/
@@ -3454,23 +3422,6 @@ typedef enum hand_source_ {
 	  to StereoKit!*/
 	hand_source_overridden,
 } hand_source_;
-
-/*Pointer is an abstraction of a number of different input sources,
-and a way to surface input events!*/
-typedef struct pointer_t {
-	/*What input source did this pointer come from? This is a bit-flag
-	that contains input family and capability information.*/
-	input_source_ source;
-	/*Is the pointer source being tracked right now?*/
-	button_state_ tracked;
-	/*What is the state of the input source's 'button', if it has one?*/
-	button_state_ state;
-	/*A ray in the direction of the pointer.*/
-	ray_t         ray;
-	/*Orientation of the pointer! Since a Ray has no concept of 'up',
-	this can be used to retrieve more orientation information.*/
-	quat          orientation;
-} pointer_t;
 
 /*Index values for each finger! From 0-4, from thumb to little finger.*/
 typedef enum finger_id_ {
@@ -4205,11 +4156,6 @@ SK_API void                  input_hand_sim_pose_clear       (void);
 SK_API SK_DEPRECATED char32_t input_text_consume             (void);
 SK_API SK_DEPRECATED void    input_text_reset                (void);
 SK_API SK_DEPRECATED void    input_text_inject_char          (char32_t character);
-SK_API SK_DEPRECATED int32_t input_pointer_count             (input_source_ filter sk_default(input_source_any));
-SK_API SK_DEPRECATED pointer_t input_pointer                 (int32_t index, input_source_ filter sk_default(input_source_any));
-SK_API SK_DEPRECATED void    input_subscribe                 (input_source_ source, button_state_ input_event, void (*input_event_callback)(input_source_ source, button_state_ input_event, const sk_ref(pointer_t) in_pointer));
-SK_API SK_DEPRECATED void    input_unsubscribe               (input_source_ source, button_state_ input_event, void (*input_event_callback)(input_source_ source, button_state_ input_event, const sk_ref(pointer_t) in_pointer));
-SK_API SK_DEPRECATED void    input_fire_event                (input_source_ source, button_state_ input_event, const sk_ref(pointer_t) pointer);
 
 ///////////////////////////////////////////
 
@@ -4239,7 +4185,6 @@ SK_API pose_t                anchor_get_pose                 (const anchor_t anc
 SK_API bool32_t              anchor_get_changed              (const anchor_t anchor);
 SK_API const char*           anchor_get_name                 (const anchor_t anchor);
 SK_API button_state_         anchor_get_tracked              (const anchor_t anchor);
-SK_API bool32_t              anchor_get_perception_anchor    (const anchor_t anchor, void** out_perception_spatial_anchor);
 
 SK_API void                  anchor_delete                   (anchor_t anchor);
 SK_API void                  anchor_clear_stored             (void);
@@ -4563,9 +4508,7 @@ SK_API bool32_t              world_has_bounds                (void);
 SK_API vec2                  world_get_bounds_size           (void);
 SK_API pose_t                world_get_bounds_pose           (void);
 SK_API pose_t                world_from_spatial_graph        (uint8_t spatial_graph_node_id[16], bool32_t dynamic, int64_t qpc_time);
-SK_API pose_t                world_from_perception_anchor    (void *perception_spatial_anchor);
 SK_API bool32_t              world_try_from_spatial_graph    (uint8_t spatial_graph_node_id[16], bool32_t dynamic, int64_t qpc_time, pose_t *out_pose);
-SK_API bool32_t              world_try_from_perception_anchor(void *perception_spatial_anchor,   pose_t *out_pose);
 SK_API bool32_t              world_raycast                   (ray_t ray, ray_t *out_intersection);
 SK_API void                  world_set_occlusion             (occlusion_caps_ flags);
 SK_API occlusion_caps_       world_get_occlusion             (void);

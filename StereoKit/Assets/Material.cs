@@ -306,11 +306,15 @@ namespace StereoKit
 		{
 			set
 			{
-				// TODO: v0.4 Remove this backwards compatibility code
 #pragma warning disable CS0618 // TexScale is obsolete, but still has to work
-				if (parameter == MatParamName.TexScale) this["tex_trans"] = new Vec4( 0, 0, (float)value, (float)value);
+				if (parameter == MatParamName.TexScale)
+				{
+					// Scale is tex_trans's zw, so the offset in xy stays
+					Vec4 trans = GetVector4("tex_trans");
+					this["tex_trans"] = new Vec4(trans.x, trans.y, (float)value, (float)value);
+				}
 #pragma warning restore CS0618
-				else                                    this[MaterialParamString(parameter)] = value;
+				else this[MaterialParamString(parameter)] = value;
 			}
 		}
 		private string MaterialParamString(MatParamName parameter)

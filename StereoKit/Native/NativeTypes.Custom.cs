@@ -96,9 +96,8 @@ namespace StereoKit
 		[Obsolete("No effect, StereoKit no longer opens a desktop input window.")]
 		public  bool disableDesktopInputWindow { get { return _disableDesktopInputWindow > 0; } set { _disableDesktopInputWindow = value ? 1 : 0; } }
 		private int _disableDesktopInputWindow;
-		/// <summary>This is ignored. Use `standbyMode` with
-		/// `StandbyMode.None` to keep running while the app is out of focus.
-		/// </summary>
+		/// <summary>Use `standbyMode` with `StandbyMode.None` instead. While
+		/// `standbyMode` is Default, true here means None.</summary>
 		[Obsolete("Use SKSettings.standbyMode with StandbyMode.None instead.")]
 		public bool disableUnfocusedSleep { get { return _disableUnfocusedSleep > 0; } set { _disableUnfocusedSleep = value ? 1 : 0; } }
 		private int _disableUnfocusedSleep;
@@ -201,13 +200,6 @@ namespace StereoKit
 			set => _defaultFontFamily = InternString(value);
 			get => Marshal.PtrToStringUTF8(_defaultFontFamily);
 		}
-	}
-
-	public partial struct SystemInfo
-	{
-		/// <summary>Obsolete, please use Device.DisplayBlend</summary>
-		[Obsolete("Obsolete, please use Device.DisplayBlend", true)]
-		public DisplayBlend displayType { get => DisplayBlend.None;  set { } }
 	}
 
 	public partial struct FOVInfo
@@ -601,13 +593,6 @@ namespace StereoKit
 		public static bool IsRotKnown   (this PoseState state) => (state & PoseState.RotKnown   ) > 0;
 	}
 
-	public partial struct Pointer
-	{
-		/// <summary>Convenience property that turns ray.position and orientation
-		/// into a Pose.</summary>
-		public Pose Pose => new Pose(ray.position, orientation);
-	}
-
 	public unsafe partial struct Mouse
 	{
 		/// <summary>Ray representing the position and orientation that the
@@ -775,13 +760,6 @@ namespace StereoKit
 		/// meters.</summary>
 		public float shapeRadius;
 	}
-
-	/// <summary>A callback for when input events occur.</summary>
-	/// <param name="source">The source of the input event.</param>
-	/// <param name="inputEvent">The state of the input event.</param>
-	/// <param name="pointer">Information about the pointer that triggered the event.</param>
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	public delegate void InputEventCallback(InputSource source, BtnState inputEvent, in Pointer pointer);
 
 	/// <summary>Id of a simulated hand pose, for use with
 	/// `Input.HandSimPoseRemove`</summary>

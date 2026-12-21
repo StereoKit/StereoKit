@@ -1729,35 +1729,6 @@ namespace StereoKit
 		Mouse,
 	}
 
-	/// <summary>What type of device is the source of the pointer? This is a
-	/// bit-flag that can contain some input source family information.</summary>
-	[Flags]
-	public enum InputSource {
-		/// <summary>Matches with all input sources!</summary>
-		Any          = 0x7FFFFFFF,
-		/// <summary>Matches with any hand input source.</summary>
-		Hand         = 1 << 0,
-		/// <summary>Matches with left hand input sources.</summary>
-		HandLeft     = 1 << 1,
-		/// <summary>Matches with right hand input sources.</summary>
-		HandRight    = 1 << 2,
-		/// <summary>Matches with Gaze category input sources.</summary>
-		[Obsolete("Use Input.Eyes")]
-		Gaze         = 1 << 4,
-		/// <summary>Matches with the head gaze input source.</summary>
-		[Obsolete("Use Input.Eyes")]
-		GazeHead     = 1 << 5,
-		/// <summary>Matches with the eye gaze input source.</summary>
-		[Obsolete("Use Input.Eyes")]
-		GazeEyes     = 1 << 6,
-		/// <summary>Matches with mouse cursor simulated gaze as an input source.</summary>
-		[Obsolete("Use Input.Eyes")]
-		GazeCursor   = 1 << 7,
-		/// <summary>Matches with any input source that has an activation button!</summary>
-		[Obsolete]
-		CanPress     = 1 << 8,
-	}
-
 	/// <summary>An enum for indicating which hand to use!</summary>
 	public enum Handed {
 		/// <summary>Left hand.</summary>

@@ -147,49 +147,6 @@ namespace StereoKit
 		public static bool FromSpatialNode(Guid spatialNodeGuid, out Pose pose, SpatialNodeType spatialNodeType = SpatialNodeType.Static, long qpcTime = 0)
 			{ fixed (Pose* p = &pose) return NativeAPI.world_try_from_spatial_graph(spatialNodeGuid.ToByteArray(), spatialNodeType == SpatialNodeType.Dynamic, qpcTime, p); }
 
-		/// <summary>Converts a Windows.Perception.Spatial.SpatialAnchor's pose
-		/// into SteroKit's coordinate system. This can be great for
-		/// interacting with some of the UWP spatial APIs such as WorldAnchors.
-		/// 
-		/// UWP is no longer supported, so this no longer finds the anchor.
-		/// </summary>
-		/// <param name="perceptionSpatialAnchor">A valid
-		/// Windows.Perception.Spatial.SpatialAnchor.</param>
-		/// <returns>A Pose representing the current orientation of the
-		/// SpatialAnchor.</returns>
-		[Obsolete("UWP is no longer supported")]
-		public static Pose FromPerceptionAnchor(object perceptionSpatialAnchor)
-		{
-			if (!OperatingSystem.IsWindows()) return Pose.Identity;
-			IntPtr unknown = Marshal.GetIUnknownForObject(perceptionSpatialAnchor);
-			Pose   result  = NativeAPI.world_from_perception_anchor(unknown);
-			Marshal.Release(unknown);
-			return result;
-		}
-
-		/// <summary>Converts a Windows.Perception.Spatial.SpatialAnchor's pose
-		/// into SteroKit's coordinate system. This can be great for
-		/// interacting with some of the UWP spatial APIs such as WorldAnchors.
-		/// 
-		/// UWP is no longer supported, so this no longer finds the anchor.
-		/// </summary>
-		/// <param name="perceptionSpatialAnchor">A valid
-		/// Windows.Perception.Spatial.SpatialAnchor.</param>
-		/// <param name="pose">A resulting Pose representing the current
-		/// orientation of the spatial node.</param>
-		/// <returns>A Pose representing the current orientation of the
-		/// SpatialAnchor.</returns>
-		[Obsolete("UWP is no longer supported")]
-		public static bool FromPerceptionAnchor(object perceptionSpatialAnchor, out Pose pose)
-		{
-			if (!OperatingSystem.IsWindows()) { pose = Pose.Identity; return false; }
-			IntPtr unknown = Marshal.GetIUnknownForObject(perceptionSpatialAnchor);
-			bool   result;
-			fixed (Pose* p = &pose) result = NativeAPI.world_try_from_perception_anchor(unknown, p);
-			Marshal.Release(unknown);
-			return result;
-		}
-
 		/// <summary>World.RaycastEnabled must be set to true first, and
 		/// SK.System.worldRaycastPresent must also be true! This does a ray
 		/// intersection with whatever represents the environment at the

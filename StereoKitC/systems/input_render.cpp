@@ -21,12 +21,6 @@ namespace sk {
 
 ///////////////////////////////////////////
 
-struct input_event_t {
-	input_source_ source;
-	button_state_ event;
-	void (*event_callback)(input_source_ source, button_state_ evt, const pointer_t &pointer);
-};
-
 struct input_render_state_t {
 	input_render_mode_ render_mode;
 	hand_mesh_t        hand_fallback_mesh   [2];

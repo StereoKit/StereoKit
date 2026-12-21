@@ -187,7 +187,7 @@ picker_callback PickerCallback
 @noimpl XRPollEventCallback XRPreSessionCreateCallback
 
 # Public API delegates that need XML documentation (hand-written in NativeTypes.cs)
-@noimpl AppStep AppShutdown AssetOnLoadCallback AudioGenerator InputEventCallback
+@noimpl AppStep AppShutdown AssetOnLoadCallback AudioGenerator
 # Marker dictionary names start with digits, which C# identifiers can't
 aruco_dict_4x4_50   Dict4x4_50
 aruco_dict_4x4_100  Dict4x4_100

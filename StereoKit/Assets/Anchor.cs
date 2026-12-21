@@ -53,40 +53,6 @@ namespace StereoKit {
 		/// that's when StereoKit saves it.</summary>
 		public string Name => Marshal.PtrToStringUTF8(NativeAPI.anchor_get_name(_inst));
 		
-		/// <summary>Tries to get the underlying perception spatial anchor 
-		/// for platforms using Microsoft spatial anchors.</summary>
-		/// <typeparam name="T">The type of the spatial anchor. Must be an instance 
-		/// of Windows.Perception.Spatial.SpatialAnchor.</typeparam>
-		/// <param name="spatialAnchor">The spatial anchor.</param>
-		/// <returns>True if the perception spatial anchor was successfully obtained, false otherwise.</returns>
-		public bool TryGetPerceptionAnchor<T>(out T spatialAnchor) where T : class
-		{
-			spatialAnchor = null;
-			if (!OperatingSystem.IsWindows()) return false;
-			IntPtr pointer;
-			bool   result = NativeAPI.anchor_get_perception_anchor(_inst, &pointer);
-			if (result)
-			{
-				spatialAnchor = Marshal.GetObjectForIUnknown(pointer) as T;
-			}
-			return result;
-		}
-
-		/// <summary>Tries to get the underlying perception spatial anchor as a COM pointer.
-		/// Use this when you need the raw IntPtr for interop or custom marshalling.</summary>
-		/// <param name="spatialAnchor">The raw COM pointer to the spatial anchor.</param>
-		/// <returns>True if the pointer was successfully obtained, false otherwise.</returns>
-		public bool TryGetPerceptionAnchor(out IntPtr spatialAnchor)
-		{
-			bool result;
-			fixed (IntPtr* p = &spatialAnchor) result = NativeAPI.anchor_get_perception_anchor(_inst, p);
-			if (!result)
-			{
-				spatialAnchor = IntPtr.Zero;
-			}
-			return result;
-		}
-		
 		internal Anchor(IntPtr anchor)
 		{
 			_inst = anchor;
