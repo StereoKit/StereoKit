@@ -8,7 +8,7 @@ namespace StereoKit
 	///
 	/// This plane is stored using the ax + by + cz + d = 0 formula, where 
 	/// the normal is a,b,c, and the d is, well, d. </summary>
-	public struct Plane
+	public unsafe struct Plane
 	{
 		/// <summary>The internal, wrapped System.Numerics type. This can be
 		/// nice to have around so you can pass its fields as 'ref', which
@@ -16,10 +16,15 @@ namespace StereoKit
 		/// implicit conversions to System.Numerics types are also
 		/// provided.</summary>
 		public System.Numerics.Plane p;
-		/// <summary>The direction the plane is facing.</summary>
+		/// <summary>The direction the plane is facing. This isn't always
+		/// normalized (`Plane.FromPoints` doesn't), so don't assume it's
+		/// unit length.</summary>
 		public Vec3 normal { get=>p.Normal; set=>p.Normal = value; }
-		/// <summary>The distance/travel along the plane's normal from the 
-		/// origin to the surface of the plane.</summary>
+		/// <summary>The d in ax + by + cz + d = 0, which is
+		/// -Dot(normal, point) for any point on the plane. Note the sign!
+		/// With a unit normal, this is the _negative_ of the plane's
+		/// distance from the origin along its normal, so the plane passes
+		/// through `normal * -d`.</summary>
 		public float d { get=>p.D; set=>p.D = value; }
 
 		/// <summary>Implicit conversion from the System.Numerics backing type.</summary>
@@ -34,8 +39,12 @@ namespace StereoKit
 
 		/// <summary>Creates a Plane directly from the ax + by + cz + d = 0
 		/// formula!</summary>
-		/// <param name="normal">Direction the plane is facing.</param>
-		/// <param name="d">Distance along the normal from the origin to the surface of the plane.</param>
+		/// <param name="normal">Direction the plane is facing. This is
+		/// stored as-is, and isn't normalized.</param>
+		/// <param name="d">The d in ax + by + cz + d = 0. With a unit
+		/// normal, this is the _negative_ of the plane's distance from the
+		/// origin along the normal, so a floor at y=1 facing up is
+		/// `new Plane(Vec3.Up, -1)`.</param>
 		public Plane(Vec3 normal, float d) 
 			=> p = new System.Numerics.Plane(normal, d);
 		/// <summary>Creates a plane from a normal, and any point on the plane!</summary>
@@ -43,7 +52,10 @@ namespace StereoKit
 		/// <param name="planeNormal">Direction the plane is facing.</param>
 		public Plane(Vec3 pointOnPlane, Vec3 planeNormal)
 			=> p = new System.Numerics.Plane(planeNormal, -Vec3.Dot(pointOnPlane, planeNormal));
-		/// <summary>Creates a plane from 3 points that are directly on that plane.</summary>
+		/// <summary>Creates a plane from 3 points that are directly on that
+		/// plane. The normal faces the side the points look clockwise from,
+		/// which is the _back_ of a triangle with that winding, and it
+		/// isn't normalized.</summary>
 		/// <param name="pointOnPlane1">First point on the plane.</param>
 		/// <param name="pointOnPlane2">Second point on the plane.</param>
 		/// <param name="pointOnPlane3">Third point on the plane.</param>
@@ -55,31 +67,43 @@ namespace StereoKit
 			p = new System.Numerics.Plane(normal, -Vec3.Dot(pointOnPlane2, normal));
 		}
 
-		/// <summary>Checks the intersection of a ray with this plane!
+		/// <summary>Checks the intersection of a ray with this plane! The
+		/// plane is two-sided, so a ray can hit it from either side.
 		/// </summary>
-		/// <param name="ray">Ray we're checking with.</param>
+		/// <param name="ray">Ray we're checking with, in the same coordinate
+		/// space as the plane.</param>
 		/// <param name="at">An out parameter that will hold the intersection
-		/// point. If there's no intersection, this will be (0,0,0).</param>
+		/// point. This is always written, so only use it when this returns
+		/// true. On a miss it's where the plane crosses the line _behind_
+		/// the ray, and it's NaN or infinite for a ray parallel to the
+		/// plane.</param>
 		/// <returns>True if there's an intersection, false if not. Refer to
 		/// the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Ray ray, out Vec3 at)
-			=> NativeAPI.plane_ray_intersect(this, ray, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.plane_ray_intersect(this, ray, p); }
 
-		/// <summary>Checks the intersection of a line with this plane!
-		/// </summary>
-		/// <param name="lineStart">Start of the line.</param>
-		/// <param name="lineEnd">End of the line.</param>
+		/// <summary>Checks the intersection of a line segment with this
+		/// plane! This only hits if the plane is between the start and end
+		/// points.</summary>
+		/// <param name="lineStart">Start of the line, in the same coordinate
+		/// space as the plane.</param>
+		/// <param name="lineEnd">End of the line, in the same coordinate
+		/// space as the plane.</param>
 		/// <param name="at">An out parameter that will hold the intersection
-		/// point. If there's no intersection, this will be (0,0,0).</param>
+		/// point. This is always written, so only use it when this returns
+		/// true. On a miss it's where the plane crosses the infinite line
+		/// through both points, and it's NaN or infinite for a line
+		/// parallel to the plane.</param>
 		/// <returns>True if there's an intersection, false if not. Refer to
 		/// the 'at' parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Vec3 lineStart, Vec3 lineEnd, out Vec3 at)
-			=> NativeAPI.plane_line_intersect(this, lineStart, lineEnd, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.plane_line_intersect(this, lineStart, lineEnd, p); }
 
 		/// <summary>Finds the closest point on this plane to the given 
-		/// point!</summary>
+		/// point! This assumes the plane's normal is unit length, and
+		/// gives the wrong point otherwise.</summary>
 		/// <param name="to">The point you have that's not necessarily on the
 		/// plane.</param>
 		/// <returns>The point on the plane that's closest to the 'to'
@@ -98,9 +122,10 @@ namespace StereoKit
 		public static Plane FromPoint(Vec3 pointOnPlane, Vec3 planeNormal)
 			=> new Plane(pointOnPlane, planeNormal);
 
-		// TODO: Define facing direction
 		/// <summary>Creates a plane from 3 points that are directly on that
-		/// plane.</summary>
+		/// plane. The normal faces the side the points look clockwise from,
+		/// which is the _back_ of a triangle with that winding, and it
+		/// isn't normalized.</summary>
 		/// <param name="pointOnPlane1">First point on the plane.</param>
 		/// <param name="pointOnPlane2">Second point on the plane.</param>
 		/// <param name="pointOnPlane3">Third point on the plane.</param>

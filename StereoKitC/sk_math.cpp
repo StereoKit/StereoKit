@@ -37,7 +37,7 @@ vec3 math_cubemap_corner(int i) {
 // vec3                                  //
 ///////////////////////////////////////////
 
-vec3 vec3_cross(const vec3 &a, const vec3 &b) {
+vec3 vec3_cross(vec3 a, vec3 b) {
 	return math_fast_to_vec3( XMVector3Cross(math_vec3_to_fast(a), math_vec3_to_fast(b)) );
 }
 
@@ -45,21 +45,21 @@ vec3 vec3_cross(const vec3 &a, const vec3 &b) {
 // quat                                  //
 ///////////////////////////////////////////
 
-vec3 quat_mul_vec(const quat &a, const vec3 &b) {
+vec3 quat_mul_vec(quat a, vec3 b) {
 	XMVECTOR rotation = XMVector3Rotate(XMLoadFloat3((XMFLOAT3*)&b), XMLoadFloat4((XMFLOAT4*)&a));
 	return math_fast_to_vec3(rotation);
 }
 
 ///////////////////////////////////////////
 
-quat quat_mul(const quat &a, const quat &b) {
+quat quat_mul(quat a, quat b) {
 	XMVECTOR rotation = XMQuaternionMultiply(XMLoadFloat4((XMFLOAT4*)&a),XMLoadFloat4((XMFLOAT4*)&b));
 	return math_fast_to_quat(rotation);
 }
 
 ///////////////////////////////////////////
 
-quat quat_difference(const quat &a, const quat &b) {
+quat quat_difference(quat a, quat b) {
 	XMVECTOR inv        = XMQuaternionInverse (XMLoadFloat4((XMFLOAT4 *)& a));
 	XMVECTOR difference = XMQuaternionMultiply(inv, XMLoadFloat4((XMFLOAT4 *)& b));
 	return math_fast_to_quat(difference);
@@ -67,7 +67,7 @@ quat quat_difference(const quat &a, const quat &b) {
 
 ///////////////////////////////////////////
 
-quat quat_lookat(const vec3 &from, const vec3 &at) {
+quat quat_lookat(vec3 from, vec3 at) {
 	if (from.x == at.x && from.y == at.y && from.z == at.z)
 		return quat_identity;
 
@@ -77,7 +77,7 @@ quat quat_lookat(const vec3 &from, const vec3 &at) {
 
 ///////////////////////////////////////////
 
-quat quat_lookat_up(const vec3 &from, const vec3 &at, const vec3 &up) {
+quat quat_lookat_up(vec3 from, vec3 at, vec3 up) {
 	if (from.x == at.x && from.y == at.y && from.z == at.z)
 		return quat_identity;
 
@@ -100,20 +100,20 @@ quat quat_from_angles(float pitch_x_deg, float yaw_y_deg, float roll_z_deg) {
 
 ///////////////////////////////////////////
 
-quat quat_slerp(const quat &a, const quat &b, float t) {
+quat quat_slerp(quat a, quat b, float t) {
 	XMVECTOR blend = XMQuaternionSlerp(XMLoadFloat4((XMFLOAT4 *)& a), XMLoadFloat4((XMFLOAT4 *)& b), t);
 	return math_fast_to_quat(blend);
 }
 
 ///////////////////////////////////////////
 
-quat quat_normalize(const quat &a) {
+quat quat_normalize(quat a) {
 	return math_fast_to_quat(XMQuaternionNormalize(math_quat_to_fast(a)));
 }
 
 ///////////////////////////////////////////
 
-quat quat_inverse(const quat &a) {
+quat quat_inverse(quat a) {
 	return math_fast_to_quat(XMQuaternionInverse(math_quat_to_fast(a)));
 }
 
@@ -155,7 +155,7 @@ void quat_decompose_swing_twist(quat rotation, vec3 direction, quat *out_swing, 
 // pose_t                                //
 ///////////////////////////////////////////
 
-void pose_matrix_out(const pose_t &pose, matrix &out_result, vec3 scale) {
+void pose_matrix_out(const pose_t &pose, matrix* out_result, vec3 scale) {
 	matrix_trs_out(out_result, pose.position, pose.orientation, scale);
 }
 
@@ -170,20 +170,30 @@ matrix pose_matrix(const pose_t &pose, vec3 scale) {
 matrix pose_matrix_inv(pose_t pose, vec3 scale) {
 	quat inv_rotation    = quat{-pose.orientation.x, -pose.orientation.y, -pose.orientation.z, pose.orientation.w}; // aka conjugate
 	vec3 inv_scale       = vec3{ 1.0f / scale.x, 1.0f / scale.y, 1.0f / scale.z };
+	// Non-uniform scale doesn't commute with rotation, so its inverse has shear and isn't a TRS.
+	if (scale.x != scale.y || scale.y != scale.z)
+		return matrix_t(-pose.position) * matrix_r(inv_rotation) * matrix_s(inv_scale);
 	vec3 inv_translation = inv_rotation * ((-pose.position) * inv_scale);
 	return matrix_trs(inv_translation, inv_rotation, inv_scale);
+}
+
+///////////////////////////////////////////
+
+pose_t pose_inverse(const pose_t &pose) {
+	quat inv = quat_inverse(pose.orientation);
+	return pose_t{ inv * -pose.position, inv };
 }
 
 ///////////////////////////////////////////
 // ray_t                                 //
 ///////////////////////////////////////////
 
-bool32_t ray_intersect_plane(ray_t ray, vec3 plane_pt, vec3 plane_normal, float &out_t) {
+bool32_t ray_intersect_plane(ray_t ray, vec3 plane_pt, vec3 plane_normal, float* out_t) {
 	float denom = vec3_dot(plane_normal, ray.dir);
 	if (denom > 1e-6) {
 		vec3 difference = plane_pt - ray.pos;
-		out_t = vec3_dot(difference, plane_normal) / denom;
-		return (out_t >  1e-6);
+		*out_t = vec3_dot(difference, plane_normal) / denom;
+		return (*out_t >  1e-6);
 	}
 	return false;
 }
@@ -197,15 +207,15 @@ vec3 ray_point_closest(ray_t ray, vec3 pt) {
 
 ///////////////////////////////////////////
 
-bool32_t ray_from_mouse(vec2 screen_pixel_pos, ray_t &out_ray) {
+bool32_t ray_from_mouse(vec2 screen_pixel_pos, ray_t* out_ray) {
 	if (render_get_projection() == projection_perspective) {
-		out_ray.pos = input_head().position;
-		out_ray.dir = vec3{screen_pixel_pos.x, screen_pixel_pos.y, 1.0f};
-		out_ray.dir = render_unproject_pt(out_ray.dir) - out_ray.pos;
-		out_ray.dir = vec3_normalize(out_ray.dir);
+		out_ray->pos = input_head().position;
+		out_ray->dir = vec3{screen_pixel_pos.x, screen_pixel_pos.y, 1.0f};
+		out_ray->dir = render_unproject_pt(out_ray->dir) - out_ray->pos;
+		out_ray->dir = vec3_normalize(out_ray->dir);
 	} else {
-		out_ray.pos = render_unproject_pt(vec3{screen_pixel_pos.x, screen_pixel_pos.y, 0});
-		out_ray.dir = input_head().orientation * vec3_forward;
+		out_ray->pos = render_unproject_pt(vec3{screen_pixel_pos.x, screen_pixel_pos.y, 0});
+		out_ray->dir = input_head().orientation * vec3_forward;
 	}
 	return true;
 }
@@ -214,11 +224,11 @@ bool32_t ray_from_mouse(vec2 screen_pixel_pos, ray_t &out_ray) {
 // matrix                                //
 ///////////////////////////////////////////
 
-void matrix_inverse(const matrix &a, matrix &out_matrix) {
+void matrix_inverse(const matrix &a, matrix* out_matrix) {
 	XMMATRIX mat_a, mat_result;
 	math_matrix_to_fast(a, &mat_a);
 	mat_result = XMMatrixInverse(nullptr, mat_a);
-	math_fast_to_matrix(mat_result, &out_matrix);
+	math_fast_to_matrix(mat_result, out_matrix);
 }
 
 ///////////////////////////////////////////
@@ -234,12 +244,12 @@ matrix matrix_invert(const matrix &a) {
 
 ///////////////////////////////////////////
 
-void matrix_mul(const matrix &a, const matrix &b, matrix &out_matrix) {
+void matrix_mul(const matrix &a, const matrix &b, matrix* out_matrix) {
 	XMMATRIX mat_a, mat_b, mat_result;
 	math_matrix_to_fast(a, &mat_a);
 	math_matrix_to_fast(b, &mat_b);
 	mat_result = XMMatrixMultiply(mat_a, mat_b);
-	math_fast_to_matrix(mat_result, &out_matrix);
+	math_fast_to_matrix(mat_result, out_matrix);
 }
 
 ///////////////////////////////////////////
@@ -303,7 +313,7 @@ ray_t matrix_transform_ray (matrix transform, ray_t ray) {
 ///////////////////////////////////////////
 
 quat matrix_transform_quat(matrix transform, quat rotation) {
-	XMVECTOR pos, scale, rot;
+	XMVECTOR pos, scale, rot = XMQuaternionIdentity(); // Decompose leaves rot unset on skewed matrices
 	XMMATRIX mat;
 	math_matrix_to_fast(transform, &mat);
 	XMMatrixDecompose(&scale, &rot, &pos, mat);
@@ -314,7 +324,7 @@ quat matrix_transform_quat(matrix transform, quat rotation) {
 ///////////////////////////////////////////
 
 pose_t matrix_transform_pose(matrix transform, pose_t pose) {
-	XMVECTOR pos, scale, rot;
+	XMVECTOR pos, scale, rot = XMQuaternionIdentity(); // Decompose leaves rot unset on skewed matrices
 	XMMATRIX mat;
 	math_matrix_to_fast(transform, &mat);
 	XMMatrixDecompose(&scale, &rot, &pos, mat);
@@ -352,7 +362,7 @@ vec3 matrix_to_angles(const matrix &transform) {
 
 ///////////////////////////////////////////
 
-matrix matrix_trs(const vec3 &position, const quat &orientation, const vec3 &scale) {
+matrix matrix_trs(vec3 position, quat orientation, vec3 scale) {
 	XMMATRIX mat = XMMatrixAffineTransformation(
 		XMLoadFloat3((XMFLOAT3 *)& scale), DirectX::g_XMZero,
 		XMLoadFloat4((XMFLOAT4 *)& orientation),
@@ -403,12 +413,12 @@ matrix matrix_ts(vec3 position, vec3 scale) {
 
 ///////////////////////////////////////////
 
-void matrix_trs_out(matrix &out_result, const vec3 &position, const quat &orientation, const vec3 &scale) {
+void matrix_trs_out(matrix* out_result, vec3 position, quat orientation, vec3 scale) {
 	XMMATRIX mat = XMMatrixAffineTransformation(
 		XMLoadFloat3((XMFLOAT3 *)& scale), DirectX::g_XMZero,
 		XMLoadFloat4((XMFLOAT4 *)& orientation),
 		XMLoadFloat3((XMFLOAT3 *)& position));
-	math_fast_to_matrix(mat, &out_result);
+	math_fast_to_matrix(mat, out_result);
 }
 
 ///////////////////////////////////////////
@@ -433,15 +443,15 @@ matrix matrix_orthographic(float width, float height, float near_clip, float far
 
 ///////////////////////////////////////////
 
-bool32_t matrix_decompose(const matrix &transform, vec3 &out_position, vec3 &out_scale, quat &out_orientation) {
-	XMVECTOR pos, scale, rot;
+bool32_t matrix_decompose(const matrix &transform, vec3* out_position, vec3* out_scale, quat* out_orientation) {
+	XMVECTOR pos, scale, rot = XMQuaternionIdentity(); // Decompose leaves rot unset on skewed matrices
 	XMMATRIX mat;
 	math_matrix_to_fast(transform, &mat);
 	bool result = XMMatrixDecompose(&scale, &rot, &pos, mat);
 
-	out_position    = math_fast_to_vec3(pos);
-	out_scale       = math_fast_to_vec3(scale);
-	out_orientation = math_fast_to_quat(rot);
+	*out_position    = math_fast_to_vec3(pos);
+	*out_scale       = math_fast_to_vec3(scale);
+	*out_orientation = math_fast_to_quat(rot);
 	return result;
 }
 
@@ -464,7 +474,7 @@ vec3 matrix_extract_scale(const matrix &transform) {
 ///////////////////////////////////////////
 
 quat matrix_extract_rotation(const matrix &transform) {
-	XMVECTOR pos, scale, rot;
+	XMVECTOR pos, scale, rot = XMQuaternionIdentity(); // Decompose leaves rot unset on skewed matrices
 	XMMATRIX mat;
 	math_matrix_to_fast(transform, &mat);
 	XMMatrixDecompose(&scale, &rot, &pos, mat);
@@ -475,7 +485,7 @@ quat matrix_extract_rotation(const matrix &transform) {
 ///////////////////////////////////////////
 
 pose_t matrix_extract_pose(const matrix &transform) {
-	XMVECTOR pos, scale, rot;
+	XMVECTOR pos, scale, rot = XMQuaternionIdentity(); // Decompose leaves rot unset on skewed matrices
 	XMMATRIX mat;
 	math_matrix_to_fast(transform, &mat);
 	XMMatrixDecompose(&scale, &rot, &pos, mat);
@@ -540,15 +550,26 @@ vec3 plane_point_closest(plane_t plane, vec3 pt) {
 bool32_t sphere_ray_intersect(sphere_t sphere, ray_t ray, vec3 *out_pt) {
 	*out_pt = {};
 
-	vec3 oc = ray.pos - sphere.center;
-	float b = vec3_dot(oc, ray.dir);
-	float c = vec3_dot(oc, oc) - sphere.radius * sphere.radius;
-	float h = b * b - c;
-	if (h < 0.0) return false; // no intersection
+	vec3  oc = ray.pos - sphere.center;
+	float a  = vec3_dot(ray.dir, ray.dir);
+	float b  = vec3_dot(oc, ray.dir);
+	float c  = vec3_dot(oc, oc) - sphere.radius * sphere.radius;
+	if (a < 1e-12f) {
+		if (c > 0) return false;
+		*out_pt = ray.pos;
+		return true;
+	}
+
+	float h = b * b - a * c;
+	if (h < 0) return false;
 	h = sqrtf(h);
-	*out_pt = ray.pos + ray.dir * (-b - h);
+	float t_near = (-b - h) / a;
+	float t_far  = (-b + h) / a;
+	if (t_far < 0) return false;
+
+	// Like bounds_ray_intersect, a ray starting inside hits at its origin.
+	*out_pt = ray.pos + ray.dir * (t_near < 0 ? 0 : t_near);
 	return true;
-	//return vec2(-b - h, -b + h);
 }
 
 ///////////////////////////////////////////

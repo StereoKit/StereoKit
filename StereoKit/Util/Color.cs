@@ -41,7 +41,7 @@ namespace StereoKit
 		/// <summary>Create a color from an integer based hex value! This can
 		/// make it easier to copy over colors from the web. This isn't a
 		/// string function though, so you'll need to fill it out the whole
-		/// way. Ex: `Color.Hex(0x0000FFFF)` would be RGBA(0,0,255,255).
+		/// way. Ex: `Color32.Hex(0x0000FFFF)` would be RGBA(0,0,255,255).
 		/// </summary>
 		/// <param name="hexValue">An integer representing RGBA hex values!
 		/// Like: `0x0000FFFF`.</param>
@@ -248,10 +248,11 @@ namespace StereoKit
 		public static implicit operator Color32(Color c)
 			=> new Color32((byte)(c.r*255), (byte)(c.g*255), (byte)(c.b*255), (byte)(c.a*255));
 
-		/// <summary>Converts to Color32, clamping each channel to 0-1 first:
-		/// values outside that range wrap when crushed to bytes, turning HDR
-		/// colors into hue garbage. Costs a little more than the implicit
-		/// conversion, which skips the clamp.</summary>
+		/// <summary>Converts to Color32, clamping each channel to 0-1 first.
+		/// Without the clamp, values outside that range wrap around when
+		/// crushed to bytes, which turns HDR colors into hue garbage! This
+		/// costs a little more than the implicit conversion, which skips the
+		/// clamp.</summary>
 		/// <returns>A crushed down color.</returns>
 		public Color32 ToColor32Sat()
 			=> new Color32((byte)((r<0?0:r>1?1:r)*255), (byte)((g<0?0:g>1?1:g)*255), (byte)((b<0?0:b>1?1:b)*255), (byte)((a<0?0:a>1?1:a)*255));

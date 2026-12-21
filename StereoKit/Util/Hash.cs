@@ -11,7 +11,10 @@ namespace StereoKit
 	/// this class gives access to the code SK uses for hashing.
 	/// 
 	/// StereoKit currently internally uses a 64 bit FNV hash, though this
-	/// detail should be pretty transparent to developers.</summary>
+	/// detail should be pretty transparent to developers. Hashes come out
+	/// the same on every platform StereoKit supports today, but the
+	/// algorithm isn't a promise across versions, so recompute hashes from
+	/// your source data rather than saving them.</summary>
 	public static class Hash
 	{
 		/// <summary>This will hash the UTF8 representation of the given string
@@ -37,7 +40,9 @@ namespace StereoKit
 		/// <summary>This will hash an integer into a hash value that StereoKit
 		/// can use. This is helpful for adding in some uniqueness using
 		/// something like a for loop index. This may be best when combined
-		/// with additional hashes.</summary>
+		/// with additional hashes. This hashes the int's 4 bytes in the
+		/// machine's byte order, which is little-endian on every platform
+		/// StereoKit supports.</summary>
 		/// <param name="val">An integer that will be hashed.</param>
 		/// <returns>A StereoKit hash representing the provided integer.</returns>
 		public static IdHash Int(int val)
@@ -51,7 +56,7 @@ namespace StereoKit
 		/// <param name="root">The hash value this new hash will start from.
 		/// </param>
 		/// <returns>A StereoKit hash representing a combination of the
-		/// provided string and the root hash.</returns>
+		/// provided integer and the root hash.</returns>
 		public static IdHash Int(int val, IdHash root)
 			=> NativeAPI.hash_int_with(val, root);
 	}

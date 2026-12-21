@@ -295,8 +295,8 @@ bool _key_button(const keylayout_key_t* key, vec2 size) {
 
 bool _key_toggle(const keylayout_key_t* key, bool32_t *toggle, vec2 size) {
 	return key->is_sprite
-		? ui_toggle_img("key", *toggle, key->display_sprite, key->display_sprite, ui_btn_layout_center_no_text, size)
-		: ui_toggle_img(key->display_text, *toggle, nullptr, nullptr, ui_btn_layout_none, size);
+		? ui_toggle_img("key", toggle, key->display_sprite, key->display_sprite, ui_btn_layout_center_no_text, size)
+		: ui_toggle_img(key->display_text, toggle, nullptr, nullptr, ui_btn_layout_none, size);
 }
 
 ///////////////////////////////////////////

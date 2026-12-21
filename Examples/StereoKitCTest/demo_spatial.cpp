@@ -92,7 +92,7 @@ void demo_spatial_update() {
 		bool32_t is_supported = (supported & cap_names[i].cap) != 0;
 		bool32_t on           = is_supported && (requested & cap_names[i].cap) != 0;
 		ui_push_enabled(is_supported);
-		if (ui_toggle(cap_names[i].name, on)) {
+		if (ui_toggle(cap_names[i].name, &on)) {
 			if (on) spatial_request(cap_names[i].cap);
 			else    spatial_disable(cap_names[i].cap);
 		}
@@ -103,7 +103,7 @@ void demo_spatial_update() {
 	char txt[64];
 	snprintf(txt, sizeof(txt), "%d entities", spatial_entity_get_count(spatial_component_none));
 	ui_label(txt);
-	ui_toggle("Show Meshes", show_meshes);
+	ui_toggle("Show Meshes", &show_meshes);
 
 	// Anchor creation + persistence
 	ui_hseparator();
@@ -116,7 +116,7 @@ void demo_spatial_update() {
 	}
 	ui_sameline();
 	ui_push_enabled((spatial_capability_components(spatial_capability_anchor) & spatial_component_persistence) != 0);
-	ui_toggle("Persist", persist_new);
+	ui_toggle("Persist", &persist_new);
 	ui_pop_enabled();
 	ui_pop_enabled();
 	ui_window_end();

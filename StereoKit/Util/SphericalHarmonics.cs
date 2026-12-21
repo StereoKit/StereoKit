@@ -49,9 +49,11 @@ namespace StereoKit
 	/// elsewhere as many libraries (ARCore, DirectXMath) include the phase
 	/// factor, flipping the odd terms (coefficients 2, 4, 6, and 8)
 	/// relative to this. If imported lighting shows up rotated 180
-	/// degrees, with up reading as down, negate those four!</summary>
+	/// degrees, with up reading as down, negate those four! Note these
+	/// field names count from 1, so in `ToArray` or C's 0-based
+	/// `coefficients` array, they're indices 1, 3, 5, and 7.</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public struct SphericalHarmonics
+	public unsafe struct SphericalHarmonics
 	{
 		/// <summary>Band 0, the constant/ambient term.</summary>
 		public Vec3 coefficient1;
@@ -77,20 +79,20 @@ namespace StereoKit
 		/// `SHLight.directionTo`. The value is normalized, and sampling the
 		/// light's color is `sh.Sample(sh.DominantLightDirectionTo)`.
 		/// </summary>
-		public Vec3 DominantLightDirectionTo => NativeAPI.sh_dominant_dir_to(this);
+		public Vec3 DominantLightDirectionTo { get { fixed (SphericalHarmonics* s = &this) return NativeAPI.sh_dominant_dir_to(s); } }
 
 		/// <summary>The dominant directional light in this lighting data,
 		/// the same derivation `Lighting.MainLight` uses! The direction is
 		/// normalized, and the color is the projection matched directional
-		/// component: the light you could remove from this SH, or add back
-		/// on top of it.</summary>
-		public SHLight DominantLight => NativeAPI.sh_dominant_light(this);
+		/// component, which is the light you could remove from this SH, or
+		/// add back on top of it.</summary>
+		public SHLight DominantLight { get { fixed (SphericalHarmonics* s = &this) return NativeAPI.sh_dominant_light(s); } }
 
 		/// <summary>The direction the dominant light is _traveling_,
 		/// pointing away from the light source, the opposite of
 		/// `SHLight.directionTo`.</summary>
 		[Obsolete("Use -DominantLightDirectionTo instead. Note the negation!")]
-		public Vec3 DominantLightDirection => -NativeAPI.sh_dominant_dir_to(this);
+		public Vec3 DominantLightDirection => -DominantLightDirectionTo;
 
 		/// <summary>Creates a SphericalHarmonic from an array of
 		/// coefficients. Useful for loading stored data!</summary>
@@ -127,20 +129,23 @@ namespace StereoKit
 				coefficient9 };
 		}
 
-		/// <summary>Look up the color information in a particular direction:
-		/// the irradiance for a surface whose normal faces that way.</summary>
+		/// <summary>Look up the color information in a particular direction,
+		/// which is the irradiance for a surface whose normal faces that way.
+		/// </summary>
 		/// <param name="normal">The direction to look in. Should be normalized.</param>
 		/// <returns>The Color represented by the SH in the given direction.</returns>
-		public Color Sample(Vec3 normal) => NativeAPI.sh_lookup(this, normal);
+		public Color Sample(Vec3 normal) { fixed (SphericalHarmonics* s = &this) return NativeAPI.sh_lookup(s, normal); }
 
 		/// <summary>Adds a 'directional light' to the lighting approximation.
 		/// This can be used to bake a multiple light setup, or accumulate
-		/// light from a field of points.</summary>
-		/// <param name="lightDir">Direction to the light source.</param>
+		/// light from a field of points. Lights added here sum together,
+		/// unlike `FromLights`, which averages them.</summary>
+		/// <param name="lightDir">Direction to the light source, like
+		/// `SHLight.directionTo`. This should be normalized.</param>
 		/// <param name="lightColor">Color of the light, in linear color
 		/// space. Values can exceed 1.</param>
 		public void Add(Vec3 lightDir, Color lightColor)
-			=> NativeAPI.sh_add(ref this, lightDir, new Vec3(lightColor.r, lightColor.g, lightColor.b));
+			{ fixed (SphericalHarmonics* s = &this) NativeAPI.sh_add(s, lightDir, new Vec3(lightColor.r, lightColor.g, lightColor.b)); }
 
 		/// <summary>Removes a directional light from this lighting data,
 		/// clamped to the light actually present so the result stays
@@ -151,7 +156,7 @@ namespace StereoKit
 		/// <returns>The light actually removed, which may be dimmer than
 		/// requested when this SH doesn't contain that much light.</returns>
 		public SHLight SubtractLight(SHLight light)
-			=> NativeAPI.sh_subtract_light(ref this, light);
+			{ fixed (SphericalHarmonics* s = &this) return NativeAPI.sh_subtract_light(s, light); }
 
 		/// <summary>Scales all the SphericalHarmonic's coefficients! This
 		/// behaves as if you're modifying the brightness of the lighting
@@ -160,13 +165,21 @@ namespace StereoKit
 		/// 1 will leave everything the same, 0.5 will cut the brightness in
 		/// half, and a 2 will double the brightness.</param>
 		public void Brightness(float scale)
-			=> NativeAPI.sh_brightness(ref this, scale);
+			{ fixed (SphericalHarmonics* s = &this) NativeAPI.sh_brightness(s, scale); }
 
 		/// <summary>Creates a SphericalHarmonics approximation of the
-		/// irradiance given from a set of directional lights!</summary>
-		/// <param name="directional_lights">A list of directional lights!</param>
-		/// <returns>A SphericalHarmonics approximation of the irradiance
-		/// given from a set of directional lights!</returns>
+		/// radiance given from a set of directional lights! The lights are
+		/// averaged rather than summed, so two identical lights give the
+		/// same result as one, which keeps overall brightness stable as you
+		/// add lights. For a sum, call `Add` for each light instead. The
+		/// result is also smoothed just enough to keep it from going
+		/// negative in any direction.</summary>
+		/// <param name="directional_lights">A list of directional lights!
+		/// Each `directionTo` gets normalized for you, and colors are in
+		/// linear space.</param>
+		/// <returns>A SphericalHarmonics approximation of the radiance
+		/// given from a set of directional lights. An empty array gives all
+		/// zeroes.</returns>
 		public static SphericalHarmonics FromLights(SHLight[] directional_lights)
 			=> NativeAPI.sh_create(directional_lights, directional_lights.Length);
 	}

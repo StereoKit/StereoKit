@@ -50,6 +50,10 @@ namespace StereoKit.Framework
 		/// <param name="name">Name of the layer, this is used for layer
 		/// traversal, so make sure you get the spelling right! Perhaps use
 		/// const strings for these.</param>
+		/// <param name="image">The image shown on the menu item that opens this
+		/// layer, when the layer is added to a parent with AddChild. Null is
+		/// fine! Layers linked by name from a HandMenuItem use that item's
+		/// image instead.</param>
 		/// <param name="items">A list of menu items to display in this menu
 		/// layer.</param>
 		public HandRadialLayer(string name, Sprite image, params HandMenuItem[] items)
@@ -70,10 +74,10 @@ namespace StereoKit.Framework
 		/// <param name="name">Name of the layer, this is used for layer
 		/// traversal, so make sure you get the spelling right! Perhaps use
 		/// const strings for these.</param>
-		/// <param name="startAngle">An angle offset for the layer, if you want
-		/// a specific orientation for the menu's contents. Note this may not
-		/// behave as expected if you're setting this manually and using the
-		/// backAngle as well.</param>
+		/// <param name="startAngle">An angle offset for the layer in degrees,
+		/// if you want a specific orientation for the menu's contents. Note
+		/// this may not behave as expected if you're setting this manually and
+		/// using the backAngle as well.</param>
 		/// <param name="items">A list of menu items to display in this menu
 		/// layer.</param>
 		public HandRadialLayer(string name, float startAngle, params HandMenuItem[] items)
@@ -84,10 +88,14 @@ namespace StereoKit.Framework
 		/// <param name="name">Name of the layer, this is used for layer
 		/// traversal, so make sure you get the spelling right! Perhaps use
 		/// const strings for these.</param>
-		/// <param name="startAngle">An angle offset for the layer, if you want
-		/// a specific orientation for the menu's contents. Note this may not
-		/// behave as expected if you're setting this manually and using the
-		/// backAngle as well.</param>
+		/// <param name="image">The image shown on the menu item that opens this
+		/// layer, when the layer is added to a parent with AddChild. Null is
+		/// fine! Layers linked by name from a HandMenuItem use that item's
+		/// image instead.</param>
+		/// <param name="startAngle">An angle offset for the layer in degrees,
+		/// if you want a specific orientation for the menu's contents. Note
+		/// this may not behave as expected if you're setting this manually and
+		/// using the backAngle as well.</param>
 		/// <param name="items">A list of menu items to display in this menu
 		/// layer.</param>
 		public HandRadialLayer(string name, Sprite image, float startAngle, params HandMenuItem[] items)

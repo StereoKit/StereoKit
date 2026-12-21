@@ -18,7 +18,7 @@ namespace StereoKit
 	/// don't forget the static From* methods that allow you to define a Bounds
 	/// from different types of data!</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public struct Bounds
+	public unsafe struct Bounds
 	{
 		/// <summary>The exact center of the Bounds!</summary>
 		public Vec3 center;
@@ -99,13 +99,13 @@ namespace StereoKit
 		/// <returns>The bounds that also encapsulate the provided transformed
 		/// box.</returns>
 		public Bounds Grown (Bounds box, Matrix boxTransform)
-			=> NativeAPI.bounds_grow_to_fit_box(this, box, boxTransform);
+			=> NativeAPI.bounds_grow_to_fit_box(this, box, &boxTransform);
 		/// <summary>Grow the Bounds to encapsulate the provided box.</summary>
 		/// <param name="box">The box to encapsulate!</param>
 		/// <returns>The bounds that also encapsulate the provided box.
 		/// </returns>
 		public Bounds Grown (Bounds box)
-			=> NativeAPI.bounds_grow_to_fit_box(this, box, IntPtr.Zero);
+			=> NativeAPI.bounds_grow_to_fit_box(this, box, null);
 		/// <summary>This returns a Bounds that encapsulates the transformed
 		/// points of the current Bounds's corners. Note that this will likely
 		/// introduce a lot of extra empty volume in many cases, as the result
@@ -128,7 +128,7 @@ namespace StereoKit
 		/// <returns>True if an intersection occurred, false if not.</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Ray ray, out Vec3 at)
-			=> NativeAPI.bounds_ray_intersect(this, ray, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.bounds_ray_intersect(this, ray, p); }
 
 		/// <summary>Does the Bounds contain the given point? This includes
 		/// points that are on the surface of the Bounds.</summary>
@@ -160,10 +160,11 @@ namespace StereoKit
 			=> NativeAPI.bounds_capsule_contains(this, linePt1, linePt2, radius);
 
 		/// <summary>Scale this bounds. It will scale the center as well as	the dimensions!
-		///  Modifies this bounds object.</summary>
-		/// <remarks>See <seealso cref="Scaled(float)"/> or <seealso cref="Scaled(Vec3)"/>
-		/// for a non-mutating alternative</remarks>
-		/// <param name="scale">Scale to apply</param>
+		/// This modifies this Bounds, see `Bounds.Scaled` for a version that
+		/// returns a new one instead.</summary>
+		/// <param name="scale">Scale to apply. A negative scale gives
+		/// negative dimensions, which make containment and ray tests
+		/// always fail.</param>
 		public void Scale(float scale)
 		{
 			center *= scale;
@@ -179,9 +180,11 @@ namespace StereoKit
 
 		/// <summary>Scale the bounds.
 		/// It will scale the center as well as	the dimensions!
-		/// Returns a new Bounds.</summary>
-		/// <remarks>This is equivalent to using the * operator: bounds * scale</remarks>
-		/// <param name="scale">Scale</param>
+		/// Returns a new Bounds, and is the same as `bounds * scale`.
+		/// </summary>
+		/// <param name="scale">Scale to apply. A negative scale gives
+		/// negative dimensions, which make containment and ray tests
+		/// always fail.</param>
 		/// <returns>A new scaled bounds</returns>
 		[Pure]
 		public Bounds Scaled(float scale) => this * scale;

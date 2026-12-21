@@ -5,7 +5,7 @@ class DocRenderList : ITest
 	/// :CodeSample: RenderList RenderList.Add RenderList.DrawNow
 	/// ### Render Icon From a Model
 	///
-	/// ![UI with a custom rendererd icon]({{site.screen_url}}/Docs/RenderListIcon.jpg)
+	/// ![UI with a custom rendered icon]({{site.screen_url}}/Docs/RenderListIcon.jpg)
 	/// 
 	/// One place where RenderList excels, is at rendering icons or previews of
 	/// Models or scenes! This snippet of code will take a Model asset, and
@@ -40,7 +40,7 @@ class DocRenderList : ITest
 	{
 		Model model = Model.FromFile("Watermelon.glb");
 		// Model loading is async, so we want to make sure the Model is fully
-		// loaded before comitting it to a Sprite!
+		// loaded before committing it to a Sprite!
 		Assets.BlockForPriority(int.MaxValue);
 		icon = MakeIcon(model, 128);
 	}

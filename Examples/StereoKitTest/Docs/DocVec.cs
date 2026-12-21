@@ -77,8 +77,29 @@ class DocVec : ITest
 		return angle45 == 45 && angle90 == 90 && angleNegative135 == -135;
 	}
 
+	static bool TestUnits()
+	{
+		/// :CodeSample: U U.cm U.mm Units Units.deg2rad Units.m2cm
+		/// ### Writing sizes with units
+		/// StereoKit works in meters, so `U` is a little shorthand for
+		/// writing other units in a way that reads nicely. `Units` has the
+		/// conversion constants for going the other way, and for angles!
+		float buttonSize  = 4     * U.cm;           // 0.04 meters
+		float lineWidth   = 2     * U.mm;           // 0.002 meters
+		float radians     = 90    * Units.deg2rad;  // About 1.5708
+		float centimeters = 0.25f * Units.m2cm;     // 25
+		/// :End:
+
+		Log.Info($"Units: {buttonSize} {lineWidth} {radians} {centimeters}");
+		return System.Math.Abs(buttonSize  - 0.04f      ) < 0.0001f
+			&& System.Math.Abs(lineWidth   - 0.002f     ) < 0.0001f
+			&& System.Math.Abs(radians     - SKMath.Pi/2) < 0.0001f
+			&& System.Math.Abs(centimeters - 25         ) < 0.0001f;
+	}
+
 	public void Initialize()
 	{
+		Tests.Test(TestUnits);
 		Tests.Test(TestDistance);
 		Tests.Test(TestDistanceSq);
 		Tests.Test(TestAngles);

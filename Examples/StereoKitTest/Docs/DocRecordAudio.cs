@@ -6,18 +6,19 @@ class DocRecordAudio : ITest
 {
 	List<float> soundSamples = new List<float>();
 	float[]     sampleBuffer = new float[1];
+	Sound       micStream;
 	Sound       recordedSound;
 
 	Pose windowPose = new Pose(0.5f, 0, -0.5f, Quat.LookDir(-1, 0, 1));
 
 	public void Step()
 	{
-		if (Microphone.IsRecording)
+		if (Microphone.IsRecording && micStream != null)
 		{
-			if (sampleBuffer.Length < Microphone.Sound.UnreadSamples)
-				sampleBuffer = new float[Microphone.Sound.UnreadSamples];
+			if (sampleBuffer.Length < micStream.UnreadSamples)
+				sampleBuffer = new float[micStream.UnreadSamples];
 
-			int read = Microphone.Sound.ReadSamples(ref sampleBuffer);
+			int read = micStream.ReadSamples(ref sampleBuffer);
 			soundSamples.AddRange(sampleBuffer.Take(read));
 		}
 
@@ -28,7 +29,7 @@ class DocRecordAudio : ITest
 			if (recording)
 			{
 				soundSamples.Clear();
-				Microphone.Start();
+				Microphone.Start(out micStream);
 			}
 			else
 			{

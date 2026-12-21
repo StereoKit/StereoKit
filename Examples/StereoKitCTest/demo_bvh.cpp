@@ -90,20 +90,20 @@ void demo_bvh_update() {
 		}, picker_filter, 2);
 	}
 
-	ui_toggle("Use BVH", use_bvh);
+	ui_toggle("Use BVH", &use_bvh);
 
 	bool32_t cull_mode_back  = cull_mode == cull_back;
 	bool32_t cull_mode_front = cull_mode == cull_front;
 	bool32_t cull_mode_none  = cull_mode == cull_none;
 
 	ui_text("Cull: "); ui_sameline();
-	if (ui_toggle("Back", cull_mode_back))
+	if (ui_toggle("Back", &cull_mode_back))
 		cull_mode = cull_back;
 	ui_sameline();
-	if (ui_toggle("Front", cull_mode_front))
+	if (ui_toggle("Front", &cull_mode_front))
 		cull_mode = cull_front;
 	ui_sameline();
-	if (ui_toggle("None", cull_mode_none))
+	if (ui_toggle("None", &cull_mode_none))
 		cull_mode = cull_none;
 
 	float time_ms = 1000*(intersect_time);
@@ -125,19 +125,19 @@ void demo_bvh_update() {
 
 	// Model being intersected
 
-	ui_handle_begin("model", model_pose, nullptr, model_to_intersection_bounds, false);
+	ui_handle_begin("model", &model_pose, nullptr, model_to_intersection_bounds, false);
 	model_draw     (model_to_intersect, model_scale_matrix);
 	ui_handle_end  ();
 
 	// World-space ray defined by two endpoint handles
 
-	ui_handle_begin("from", from_pose, nullptr, mesh_get_bounds(mesh_from), false, ui_move_pos_only);
+	ui_handle_begin("from", &from_pose, nullptr, mesh_get_bounds(mesh_from), false, ui_move_pos_only);
 	mesh_draw      (mesh_from, ray_material, matrix_identity);
 	ui_handle_end  ();
 
 	to_pose.orientation = quat_lookat(from_pose.position, to_pose.position);
 
-	ui_handle_begin("to", to_pose, nullptr, mesh_get_bounds(mesh_to), false, ui_move_pos_only);
+	ui_handle_begin("to", &to_pose, nullptr, mesh_get_bounds(mesh_to), false, ui_move_pos_only);
 	mesh_draw      (mesh_to, ray_material, matrix_identity);
 	ui_handle_end  ();
 
@@ -198,6 +198,7 @@ void demo_bvh_update() {
 			line_add(q, r, color32{0,255,0,255}, color32{0,255,0,255}, 0.005f);
 			line_add(r, p, color32{0,255,0,255}, color32{0,255,0,255}, 0.005f);
 		}
+		mesh_release(isec_mesh);
 	}
 	else
 	{

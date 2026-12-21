@@ -39,17 +39,17 @@ void demo_ui_update() {
 		layout = (ui_btn_layout_)((layout + 1) % 3);
 
 	static bool32_t tog = false;
-	if (ui_toggle_img("Toggle", tog, ui_toggle_off, ui_toggle_on, ui_btn_layout_left)) {}
+	if (ui_toggle_img("Toggle", &tog, ui_toggle_off, ui_toggle_on, ui_btn_layout_left)) {}
 	
 	static float val = 0.5f;
 	static float val2 = 0.5f;
-	ui_hslider("slider", val, 0, 1, 0.2f, 72*mm2m, ui_confirm_pinch); ui_sameline();
-	ui_hslider("slider2", val2, 0, 1, 0, 72*mm2m, ui_confirm_push);
+	ui_hslider("slider", &val, 0, 1, 0.2f, 72*mm2m, ui_confirm_pinch); ui_sameline();
+	ui_hslider("slider2", &val2, 0, 1, 0, 72*mm2m, ui_confirm_push);
 	
 	ui_panel_begin();
 	ui_label("Last Element Focus");
 	static float val3 = 0.5f;
-	ui_hslider("slider3", val3, 0, 1, 0.2f, 0, ui_confirm_pinch);
+	ui_hslider("slider3", &val3, 0, 1, 0.2f, 0, ui_confirm_pinch);
 	if (ui_last_element_source_focused(interactor_source_hand_left  | interactor_source_controller_left)                            & button_state_active) ui_label("Left!");
 	if (ui_last_element_source_focused(interactor_source_hand_right | interactor_source_controller_right | interactor_source_mouse) & button_state_active) ui_label("Right!");
 	if (ui_last_element_focused     (            ) & button_state_active) ui_label("Focused!");

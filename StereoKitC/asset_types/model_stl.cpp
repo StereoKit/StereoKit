@@ -27,89 +27,23 @@ struct stl_triangle_t {
 
 ///////////////////////////////////////////
 
-vind_t indexof(vec3 pt, vec3 normal, array_t<vert_t> *verts, hashmap_t<vec3, vind_t> *indmap) {
-	vind_t  result = 0;
-	int32_t id     = indmap->contains(pt);
-	if (id < 0) {
-		result = (vind_t)verts->add(vert_t{ pt, {}, {}, {255,255,255,255} });
-		indmap->set(pt, result);
-	} else {
-		result = indmap->items[id].value;
-	}
-	verts->get(result).norm += normal;
-	return result;
+static bool stl_is_binary(const void *file_data, size_t file_size) {
+	if (file_size < sizeof(stl_header_t)) return false;
+	uint64_t tri_count = ((const stl_header_t *)file_data)->tri_count;
+	return sizeof(stl_header_t) + tri_count * sizeof(stl_triangle_t) == file_size;
 }
 
 ///////////////////////////////////////////
 
-bool modelfmt_stl_binary_smooth(const void *file_data, size_t, array_t<vert_t> *verts, array_t<vind_t> *faces) {
-	stl_header_t *header = (stl_header_t *)file_data;
-	hashmap_t<vec3, vind_t> indmap = {};
+bool modelfmt_stl_binary_flat(const void *file_data, size_t file_size, array_t<vert_t> *verts, array_t<vind_t> *faces) {
+	if (file_size < sizeof(stl_header_t)) return false;
+	stl_header_t   *header    = (stl_header_t *)file_data;
+	stl_triangle_t *tris      = (stl_triangle_t *)(((uint8_t *)file_data) + sizeof(stl_header_t));
+	uint64_t        tri_max   = (file_size - sizeof(stl_header_t)) / sizeof(stl_triangle_t);
+	if (header->tri_count > tri_max) return false;
 
-	stl_triangle_t *tris = (stl_triangle_t *)(((uint8_t *)file_data) + sizeof(stl_header_t));
-	for (uint32_t i = 0; i < header->tri_count; i++) {
-		faces->add(indexof(tris[i].verts[0], tris[i].normal, verts, &indmap));
-		faces->add(indexof(tris[i].verts[1], tris[i].normal, verts, &indmap));
-		faces->add(indexof(tris[i].verts[2], tris[i].normal, verts, &indmap));
-	}
-
-	indmap.free();
-	return true;
-}
-
-///////////////////////////////////////////
-
-bool modelfmt_stl_text_smooth(const void *file_data, size_t, array_t<vert_t> *verts, array_t<vind_t> *faces) {
-	hashmap_t<vec3, vind_t> indmap = {};
-	
-	vec3    normal     = {};
-	vind_t  curr[4]    = {};
-	int32_t curr_count = 0;
-
-	stref_t data = stref_make((const char *)file_data);
-	stref_t line = {};
-	while (stref_nextline(data, line)) {
-		stref_t word = {};
-		if (!stref_nextword(line, word))
-			continue;
-
-		if (stref_equals(word, "facet")) {
-			if (stref_nextword(line, word) && stref_equals(word, "normal")) {
-				normal = {};
-				if (stref_nextword(line, word)) normal.x = stref_to_f(word);
-				if (stref_nextword(line, word)) normal.y = stref_to_f(word);
-				if (stref_nextword(line, word)) normal.z = stref_to_f(word);
-			}
-		} else if (stref_equals(word, "endfacet")) {
-			faces->add(curr[0]); faces->add(curr[1]); faces->add(curr[2]);
-			if (curr_count == 4) {
-				faces->add(curr[0]); faces->add(curr[2]); faces->add(curr[3]);
-			}
-			curr_count = 0;
-		} else if (stref_equals(word, "vertex")) {
-			if (curr_count != 4) {
-				vec3 pt = {};
-				if (stref_nextword(line, word)) pt.x = stref_to_f(word);
-				if (stref_nextword(line, word)) pt.y = stref_to_f(word);
-				if (stref_nextword(line, word)) pt.z = stref_to_f(word);
-				curr[curr_count] = indexof(pt, normal, verts, &indmap);
-				curr_count = mini(4, curr_count + 1);
-			}
-		}
-	}
-
-	indmap.free();
-	return true;
-}
-
-///////////////////////////////////////////
-
-bool modelfmt_stl_binary_flat(const void *file_data, size_t, array_t<vert_t> *verts, array_t<vind_t> *faces) {
-	stl_header_t   *header = (stl_header_t *)file_data;
-	stl_triangle_t *tris   = (stl_triangle_t *)(((uint8_t *)file_data) + sizeof(stl_header_t));
-
-	verts->resize(header->tri_count * 3);
-	faces->resize(header->tri_count * 3);
+	verts->resize((int32_t)header->tri_count * 3);
+	faces->resize((int32_t)header->tri_count * 3);
 	for (uint32_t i = 0; i < header->tri_count; i++) {
 		vind_t ind1 = (vind_t)verts->add(vert_t{ tris[i].verts[0], tris[i].normal, {}, {255,255,255,255} });
 		vind_t ind2 = (vind_t)verts->add(vert_t{ tris[i].verts[1], tris[i].normal, {}, {255,255,255,255} });
@@ -175,7 +109,9 @@ bool modelfmt_stl_build(const void *file_data, size_t file_size, const char *nam
 	array_t<vert_t> verts = {};
 	array_t<vind_t> faces = {};
 
-	bool ok = file_size > 5 && memcmp(file_data, "solid", sizeof(char) * 5) == 0
+	// Binary files often start with "solid" too, so the size decides first.
+	bool text = !stl_is_binary(file_data, file_size) && file_size > 5 && memcmp(file_data, "solid", sizeof(char) * 5) == 0;
+	bool ok   = text
 		? modelfmt_stl_text_flat  (file_data, file_size, &verts, &faces)
 		: modelfmt_stl_binary_flat(file_data, file_size, &verts, &faces);
 	if (!ok || verts.count == 0) {
@@ -208,8 +144,8 @@ static mesh_t stl_load_mesh(const void *file_data, size_t file_length, const cha
 		return nullptr;
 
 	mesh = mesh_create_fmt(storage.format, storage.automatic);
-	mesh_set_id  (mesh, id);
 	mesh_set_data_auto(mesh, (vert_t*)data.verts, data.vert_count, (vind_t*)data.inds, data.ind_count, mesh_data_calc_bounds, priority);
+	assets_claim_id((void**)&mesh, id);
 	sk_free(data.verts);
 	sk_free(data.inds);
 	return mesh;

@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 namespace StereoKit
 {
-	internal static partial class NativeAPI
+	internal static unsafe partial class NativeAPI
 	{
 		const string            dll  = "StereoKitC";
 		const CharSet           cSet = CharSet.Ansi;
@@ -42,7 +42,7 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         window_get_fullscreen(IntPtr window);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         window_request_fullscreen(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool fullscreen);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         window_get_size(IntPtr window, out int out_width_px, out int out_height_px);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         window_get_size(IntPtr window, int* out_width_px, int* out_height_px);
 
 		///////////////////////////////////////////
 
@@ -55,7 +55,12 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        device_display_get_refresh_rate();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          device_display_get_width();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          device_display_get_height();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern FovInfo      device_display_get_fov();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern FOVInfo      device_display_get_fov();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern FOVInfo      device_display_get_fov_overlap();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          device_display_view_count();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern ViewInfo     device_display_get_view(int index);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      device_display_get_frustum();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      device_display_get_frustum_overlap();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern DeviceTracking device_get_tracking();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       device_get_name();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       device_get_runtime();
@@ -100,32 +105,33 @@ namespace StereoKit
 
 		///////////////////////////////////////////
 
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         vec3_cross(in Vec3 a, in Vec3 b);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         vec3_cross(Vec3 a, Vec3 b);
 
 		///////////////////////////////////////////
 
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_difference(in Quat a, in Quat b);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_lookat(in Vec3 from, in Vec3 at);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_lookat_up(in Vec3 from, in Vec3 at, in Vec3 up);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_difference(Quat a, Quat b);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_lookat(Vec3 from, Vec3 at);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_lookat_up(Vec3 from, Vec3 at, Vec3 up);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_from_angles(float pitch_x_deg, float yaw_y_deg, float roll_z_deg);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_slerp(in Quat a, in Quat b, float t);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_normalize(in Quat a);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_inverse(in Quat a);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_mul(in Quat a, in Quat b);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         quat_mul_vec(in Quat a, in Vec3 b);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         quat_to_axis_angle(Quat a, out Vec3 out_axis, out float out_rotation_deg);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_slerp(Quat a, Quat b, float t);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_normalize(Quat a);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_inverse(Quat a);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         quat_mul(Quat a, Quat b);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         quat_mul_vec(Quat a, Vec3 b);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         quat_to_axis_angle(Quat a, Vec3* out_axis, float* out_rotation_deg);
 
 		///////////////////////////////////////////
 
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       pose_matrix(in Pose pose, Vec3 scale);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       pose_matrix(Pose* pose, Vec3 scale);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       pose_matrix_inv(Pose pose, Vec3 scale);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         pose_matrix_out(in Pose pose, out Matrix out_result, Vec3 scale);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         pose_inverse(Pose* pose);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         pose_matrix_out(Pose* pose, Matrix* out_result, Vec3 scale);
 
 		///////////////////////////////////////////
 
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         matrix_inverse(in Matrix a, out Matrix out_matrix);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_invert(in Matrix a);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         matrix_mul(in Matrix a, in Matrix b, out Matrix out_matrix);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         matrix_inverse(Matrix* a, Matrix* out_matrix);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_invert(Matrix* a);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         matrix_mul(Matrix* a, Matrix* b, Matrix* out_matrix);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_transform_pt(Matrix transform, Vec3 point);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec4         matrix_transform_pt4(Matrix transform, Vec4 point);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_transform_dir(Matrix transform, Vec3 direction);
@@ -133,28 +139,28 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         matrix_transform_quat(Matrix transform, Quat rotation);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         matrix_transform_pose(Matrix transform, Pose pose);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_transpose(Matrix transform);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_to_angles(in Matrix transform);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_trs(in Vec3 position, in Quat orientation, in Vec3 scale);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_to_angles(Matrix* transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_trs(Vec3 position, Quat orientation, Vec3 scale);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_t(Vec3 position);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_r(Quat orientation);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_s(Vec3 scale);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_ts(Vec3 position, Vec3 scale);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         matrix_trs_out(out Matrix out_result, in Vec3 position, in Quat orientation, in Vec3 scale);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         matrix_trs_out(Matrix* out_result, Vec3 position, Quat orientation, Vec3 scale);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_perspective(float fov_degrees, float aspect_ratio, float near_clip, float far_clip);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       matrix_orthographic(float width, float height, float near_clip, float far_clip);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         matrix_decompose(in Matrix transform, out Vec3 out_position, out Vec3 out_scale, out Quat out_orientation);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_extract_translation(in Matrix transform);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_extract_scale(in Matrix transform);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         matrix_extract_rotation(in Matrix transform);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         matrix_extract_pose(in Matrix transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         matrix_decompose(Matrix* transform, Vec3* out_position, Vec3* out_scale, Quat* out_orientation);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_extract_translation(Matrix* transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         matrix_extract_scale(Matrix* transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         matrix_extract_rotation(Matrix* transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         matrix_extract_pose(Matrix* transform);
 
 		///////////////////////////////////////////
 
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ray_intersect_plane(Ray ray, Vec3 plane_pt, Vec3 plane_normal, out float out_t);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ray_intersect_plane(Ray ray, Vec3 plane_pt, Vec3 plane_normal, float* out_t);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ray_from_mouse(Vec2 screen_pixel_pos, out Ray out_ray);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ray_from_mouse(Vec2 screen_pixel_pos, Ray* out_ray);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         ray_point_closest(Ray ray, Vec3 pt);
 
 		///////////////////////////////////////////
@@ -162,22 +168,22 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Plane        plane_from_points(Vec3 p1, Vec3 p2, Vec3 p3);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Plane        plane_from_ray(Ray ray);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         plane_ray_intersect(Plane plane, Ray ray, out Vec3 out_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         plane_ray_intersect(Plane plane, Ray ray, Vec3* out_pt);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         plane_line_intersect(Plane plane, Vec3 p1, Vec3 p2, out Vec3 out_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         plane_line_intersect(Plane plane, Vec3 p1, Vec3 p2, Vec3* out_pt);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         plane_point_closest(Plane plane, Vec3 pt);
 
 		///////////////////////////////////////////
 
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         sphere_ray_intersect(Sphere sphere, Ray ray, out Vec3 out_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         sphere_ray_intersect(Sphere sphere, Ray ray, Vec3* out_pt);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         sphere_point_contains(Sphere sphere, Vec3 pt);
 
 		///////////////////////////////////////////
 
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         bounds_ray_intersect(Bounds bounds, Ray ray, out Vec3 out_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         bounds_ray_intersect(Bounds bounds, Ray ray, Vec3* out_pt);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         bounds_point_contains(Bounds bounds, Vec3 pt);
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -185,15 +191,30 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         bounds_capsule_contains(Bounds bounds, Vec3 pt1, Vec3 pt2, float radius);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_grow_to_fit_pt(Bounds bounds, Vec3 pt);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_grow_to_fit_box(Bounds bounds, Bounds box, IntPtr opt_box_transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_grow_to_fit_box(Bounds bounds, Bounds box, Matrix* opt_box_transform);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       bounds_transform(Bounds bounds, Matrix transform);
 
 		///////////////////////////////////////////
 
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_view(ViewInfo* view, float near_plane, float far_plane);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_from_matrix(Matrix* view_projection);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_transform(Frustum* frustum, Matrix* transform);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Frustum      frustum_transform_pose(Frustum* frustum, Pose* pose);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_point_contains(Frustum* frustum, Vec3 pt);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_bounds_contains(Frustum* frustum, Bounds bounds);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_bounds_matrix_contains(Frustum* frustum, Bounds bounds, Matrix* transform);
+		[return: MarshalAs(UnmanagedType.Bool)]
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         frustum_sphere_contains(Frustum* frustum, Sphere sphere);
+
+		///////////////////////////////////////////
+
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Color        color_hsv(float hue, float saturation, float value, float transparency);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         color_to_hsv(in Color color);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         color_to_hsv(Color color);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Color        color_lab(float l, float a, float b, float transparency);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         color_to_lab(in Color color);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         color_to_lab(Color color);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Color        color_to_linear(Color srgb_gamma_correct);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Color        color_to_gamma(Color srgb_linear);
 
@@ -212,12 +233,12 @@ namespace StereoKit
 		///////////////////////////////////////////
 
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SphericalHarmonics sh_create([In] SHLight[] in_arr_lights, int light_count);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sh_brightness(ref SphericalHarmonics ref_harmonics, float scale);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sh_add(ref SphericalHarmonics ref_harmonics, Vec3 light_dir, Vec3 light_color);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Color        sh_lookup(in SphericalHarmonics harmonics, Vec3 normal);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         sh_dominant_dir_to(in SphericalHarmonics harmonics);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SHLight      sh_dominant_light(in SphericalHarmonics harmonics);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SHLight      sh_subtract_light(ref SphericalHarmonics ref_harmonics, SHLight light);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sh_brightness(SphericalHarmonics* ref_harmonics, float scale);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sh_add(SphericalHarmonics* ref_harmonics, Vec3 light_dir, Vec3 light_color);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Color        sh_lookup(SphericalHarmonics* harmonics, Vec3 normal);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         sh_dominant_dir_to(SphericalHarmonics* harmonics);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SHLight      sh_dominant_light(SphericalHarmonics* harmonics);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SHLight      sh_subtract_light(SphericalHarmonics* ref_harmonics, SHLight light);
 
 		///////////////////////////////////////////
 
@@ -243,7 +264,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_verts_as(IntPtr mesh, [In] VertComponent[] in_arr_type, int component_count, IntPtr vertex_data, int vertex_count, [MarshalAs(UnmanagedType.Bool)] bool calculate_bounds);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_verts_as(IntPtr mesh, [In] VertComponent[] in_arr_type, int component_count, IntPtr out_vertex_data, int vertex_capacity);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_verts_raw(IntPtr mesh, out IntPtr out_arr_type, out int out_component_count, out IntPtr out_vertex_data, out int out_vertex_count, Memory reference_mode);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_verts_raw(IntPtr mesh, IntPtr* out_arr_type, int* out_component_count, IntPtr* out_vertex_data, int* out_vertex_count, Memory reference_mode);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_get_vert_type(IntPtr mesh, [Out] VertComponent[] out_arr_type, int component_capacity);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern VertFmt      mesh_get_ind_type(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_get_vert_count(IntPtr mesh);
@@ -253,21 +274,21 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_inds_as(IntPtr mesh, VertFmt index_type, IntPtr index_data, int index_count);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_inds_as(IntPtr mesh, VertFmt index_type, IntPtr out_index_data, int index_capacity);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_inds_raw(IntPtr mesh, out VertFmt out_index_type, out IntPtr out_index_data, out int out_index_count, Memory reference_mode);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_get_inds_raw(IntPtr mesh, VertFmt* out_index_type, IntPtr* out_index_data, int* out_index_count, Memory reference_mode);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mesh_get_ind_count(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_draw_inds(IntPtr mesh, int index_count);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_bounds(IntPtr mesh, in Bounds bounds);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_bounds(IntPtr mesh, Bounds* bounds);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       mesh_get_bounds(IntPtr mesh);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_has_skin(IntPtr mesh);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_set_skin(IntPtr mesh, [In] ushort[] in_arr_bone_ids_4, int bone_id_4_count, [In] Vec4[] in_arr_bone_weights, int bone_weight_count, [In] Matrix[] in_arr_bone_resting_transforms, int bone_count);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mesh_update_skin(IntPtr mesh, [In] Matrix[] in_arr_bone_transforms, int bone_count);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_ray_intersect(IntPtr mesh, Ray model_space_ray, Cull cull_mode, out Ray out_pt, IntPtr out_opt_start_inds);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_ray_intersect(IntPtr mesh, Ray model_space_ray, Cull cull_mode, Ray* out_pt, uint* opt_out_start_inds);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_ray_intersect_bvh(IntPtr mesh, Ray model_space_ray, Cull cull_mode, out Ray out_pt, out uint out_start_inds);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_ray_intersect_bvh(IntPtr mesh, Ray model_space_ray, Cull cull_mode, Ray* out_pt, uint* out_start_inds);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_triangle(IntPtr mesh, uint triangle_index, out Vertex out_a, out Vertex out_b, out Vertex out_c);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mesh_get_triangle(IntPtr mesh, uint triangle_index, Vertex* out_a, Vertex* out_b, Vertex* out_c);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_plane(Vec2 dimensions, Vec3 plane_normal, Vec3 plane_top_direction, int subdivisions, [MarshalAs(UnmanagedType.Bool)] bool double_sided);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_circle(float diameter, Vec3 plane_normal, Vec3 plane_top_direction, int spokes, [MarshalAs(UnmanagedType.Bool)] bool double_sided);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_cube(Vec3 dimensions, int subdivisions);
@@ -276,7 +297,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_cylinder(float diameter, float depth, Vec3 direction, int subdivisions);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_gen_cone(float diameter, float depth, Vec3 direction, int subdivisions);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, int priority);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr data, UIntPtr data_size, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mesh_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string unique_id_utf8, IntPtr data, UIntPtr data_size, int priority);
 
 		///////////////////////////////////////////
 
@@ -289,7 +310,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_rendertarget(int width, int height, int msaa, TexFormat color_format, TexFormat depth_format);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_color32([In] Color32[] in_arr_data, int width, int height, TexData flags);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_color128([In] Color[] in_arr_data, int width, int height, TexData flags);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_mem(IntPtr data, UIntPtr data_size, TexData flags, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string opt_unique_id_utf8, IntPtr data, UIntPtr data_size, TexData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_file([MarshalAs(UnmanagedType.LPUTF8Str)] string file_utf8, TexData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_file_arr([In] string[] in_arr_files, int file_count, TexData flags, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_create_cubemap_file([MarshalAs(UnmanagedType.LPUTF8Str)] string cubemap_file_utf8, TexData flags, int priority);
@@ -310,8 +331,8 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_on_load(IntPtr texture, [MarshalAs(UnmanagedType.FunctionPtr)] AssetOnLoadCallback asset_on_load_callback, IntPtr context);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_on_load_remove(IntPtr texture, [MarshalAs(UnmanagedType.FunctionPtr)] AssetOnLoadCallback asset_on_load_callback);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_colors(IntPtr texture, int width, int height, IntPtr data, TexData flags, TexFormat data_format, int priority);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_color_arr(IntPtr texture, int width, int height, IntPtr array_data, int array_count, int multisample, TexData flags, TexFormat data_format, int priority);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_color_arr_mips(IntPtr texture, int width, int height, IntPtr array_data, int array_count, int mip_count, int multisample, TexData flags, TexFormat data_format, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_color_arr(IntPtr texture, int width, int height, IntPtr* array_data, int array_count, int multisample, TexData flags, TexFormat data_format, int priority);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_color_arr_mips(IntPtr texture, int width, int height, IntPtr* array_data, int array_count, int mip_count, int multisample, TexData flags, TexFormat data_format, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_size(IntPtr texture, int width, int height, int depth, int array_count, int multisample);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_colors_3d(IntPtr texture, int width, int height, int depth, IntPtr data, TexData flags, TexFormat data_format, int priority);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_mem(IntPtr texture, IntPtr data, UIntPtr data_size, TexData flags, int priority);
@@ -322,7 +343,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_gen_color(Color color, int width, int height, TexType type, TexFormat format);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_gen_particle(int width, int height, float roundness, IntPtr gradient_linear);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_gen_cubemap(IntPtr gradient, Vec3 gradient_dir, int resolution);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_gen_cubemap_sh(in SphericalHarmonics lookup, int face_size, float light_spot_size_pct, float light_spot_intensity);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_gen_cubemap_sh(SphericalHarmonics* lookup, int face_size, float light_spot_size_pct, float light_spot_intensity);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       tex_gen_cubemap_reflection(IntPtr source_cubemap, IntPtr into, int max_resolution, TexData flags);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern TexFormat    tex_get_format(IntPtr texture);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern TexFormat    tex_get_input_format(IntPtr texture);
@@ -344,8 +365,9 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_error_fallback(IntPtr error_texture);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_compression_default(TexData compression);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern TexData      tex_get_compression_default();
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern UIntPtr      tex_format_size(TexFormat format, int width, int height);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SphericalHarmonics tex_get_cubemap_lighting(IntPtr cubemap_texture);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_cubemap_lighting(IntPtr cubemap_texture, in SphericalHarmonics lighting_info);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         tex_set_cubemap_lighting(IntPtr cubemap_texture, SphericalHarmonics* lighting_info);
 
 		///////////////////////////////////////////
 
@@ -443,7 +465,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         material_get_param(IntPtr material, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, MaterialParam type, IntPtr out_value);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         material_get_param_id(IntPtr material, IdHash id, MaterialParam type, IntPtr out_value);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_get_param_info(IntPtr material, int index, out IntPtr out_name, out MaterialParam out_type);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_get_param_info(IntPtr material, int index, IntPtr* out_name, MaterialParam* out_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          material_get_param_count(IntPtr material);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_shader(IntPtr material, IntPtr shader);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       material_get_shader(IntPtr material);
@@ -502,7 +524,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_dispatch(IntPtr compute, uint group_count_x, uint group_count_y, uint group_count_z);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_dispatch_now(IntPtr compute, uint group_count_x, uint group_count_y, uint group_count_z);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          compute_get_param_count(IntPtr compute);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_get_param_info(IntPtr compute, int index, out IntPtr out_name, out MaterialParam out_type);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_get_param_info(IntPtr compute, int index, IntPtr* out_name, MaterialParam* out_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_addref(IntPtr compute);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_release(IntPtr compute);
 
@@ -511,17 +533,17 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern TextStyle    text_make_style(IntPtr font, float layout_height, Color color_gamma);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern TextStyle    text_make_style_shader(IntPtr font, float layout_height, IntPtr shader, Color color_gamma);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern TextStyle    text_make_style_mat(IntPtr font, float layout_height, IntPtr material, Color color_gamma);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         text_add_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, in Matrix transform, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern void         text_add_at_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, in Matrix transform, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        text_add_in([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, in Matrix transform, Vec2 size, TextFit fit, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern float        text_add_in_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, in Matrix transform, Vec2 size, TextFit fit, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         text_add_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, Matrix* transform, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern void         text_add_at_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, Matrix* transform, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        text_add_in([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, Matrix* transform, Vec2 size, TextFit fit, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern float        text_add_in_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, Matrix* transform, Vec2 size, TextFit fit, TextStyle style, Pivot position, Align align, float off_x, float off_y, float off_z, Color vertex_tint_linear);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         text_size_layout([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, TextStyle style);
 		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern Vec2         text_size_layout_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, TextStyle style);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         text_size_layout_constrained([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, TextStyle style, float max_width);
 		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern Vec2         text_size_layout_constrained_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, TextStyle style, float max_width);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         text_size_render(Vec2 layout_size, TextStyle style, out float out_y_offset);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         text_char_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, TextStyle style, int char_index, IntPtr opt_size, TextFit fit, Pivot position, Align align);
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern Vec2         text_char_at_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, TextStyle style, int char_index, IntPtr opt_size, TextFit fit, Pivot position, Align align);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         text_size_render(Vec2 layout_size, TextStyle style, float* out_y_offset);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         text_char_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text_utf8, TextStyle style, int char_index, Vec2* opt_size, TextFit fit, Pivot position, Align align);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern Vec2         text_char_at_16([MarshalAs(UnmanagedType.LPWStr)] string text_utf16, TextStyle style, int char_index, Vec2* opt_size, TextFit fit, Pivot position, Align align);
 
 		///////////////////////////////////////////
 
@@ -545,7 +567,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_copy(IntPtr model);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_create();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_create_mesh(IntPtr mesh, IntPtr material);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr data, UIntPtr data_size, IntPtr shader, int priority, TexData tex_flags);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_create_mem([MarshalAs(UnmanagedType.LPUTF8Str)] string unique_id_utf8, IntPtr data, UIntPtr data_size, IntPtr shader, int priority, TexData tex_flags);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_create_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr shader, int priority, TexData tex_flags);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_set_id(IntPtr model, [MarshalAs(UnmanagedType.LPUTF8Str)] string id);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       model_get_id(IntPtr model);
@@ -558,14 +580,14 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_draw_mat(IntPtr model, IntPtr material_override, Matrix transform, Color color_linear, RenderLayer layer);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_recalculate_bounds(IntPtr model);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_recalculate_bounds_exact(IntPtr model);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_set_bounds(IntPtr model, in Bounds bounds);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_set_bounds(IntPtr model, Bounds* bounds);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Bounds       model_get_bounds(IntPtr model);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_ray_intersect(IntPtr model, Ray model_space_ray, Cull cull_mode, out Ray out_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_ray_intersect(IntPtr model, Ray model_space_ray, Cull cull_mode, Ray* out_pt);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_ray_intersect_bvh(IntPtr model, Ray model_space_ray, Cull cull_mode, out Ray out_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_ray_intersect_bvh(IntPtr model, Ray model_space_ray, Cull cull_mode, Ray* out_pt);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_ray_intersect_bvh_detailed(IntPtr model, Ray model_space_ray, Cull cull_mode, out Ray out_pt, IntPtr out_opt_mesh, IntPtr out_opt_matrix, IntPtr out_opt_start_inds);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_ray_intersect_bvh_detailed(IntPtr model, Ray model_space_ray, Cull cull_mode, Ray* out_pt, IntPtr* opt_out_mesh, Matrix* opt_out_matrix, uint* opt_out_start_inds);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_step_anim(IntPtr model);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_play_anim(IntPtr model, [MarshalAs(UnmanagedType.LPUTF8Str)] string animation_name, AnimMode mode);
@@ -618,7 +640,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         model_node_info_clear(IntPtr model, int node);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          model_node_info_count(IntPtr model, int node);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_node_info_iterate(IntPtr model, int node, ref int ref_iterator, out IntPtr out_key_utf8, out IntPtr out_value_utf8);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         model_node_info_iterate(IntPtr model, int node, int* ref_iterator, IntPtr* out_key_utf8, IntPtr* out_value_utf8);
 
 		///////////////////////////////////////////
 
@@ -640,7 +662,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         line_add(Vec3 start, Vec3 end, Color32 color_start, Color32 color_end, float thickness);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         line_addv(LinePoint start, LinePoint end);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         line_add_axis(Pose pose, float size);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         line_add_list(in Vec3 points, int count, Color32 color, float thickness);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         line_add_list(Vec3* points, int count, Color32 color, float thickness);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         line_add_listv([In] LinePoint[] in_arr_points, int count);
 
 		///////////////////////////////////////////
@@ -651,7 +673,7 @@ namespace StereoKit
 		///////////////////////////////////////////
 
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_clip(float near_plane, float far_plane);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_get_clip(out float out_near_plane, out float out_far_plane);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_get_clip(float* out_near_plane, float* out_far_plane);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_fov(float vertical_field_of_view_degrees);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        render_get_fov();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_ortho_clip(float near_plane, float far_plane);
@@ -660,7 +682,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_projection(Projection proj);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Projection   render_get_projection();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Matrix       render_get_cam_root();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_cam_root(in Matrix cam_root);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_cam_root(Matrix* cam_root);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_skybox_tex(IntPtr skybox_texture);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       render_get_skybox_tex();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_skybox_visible([MarshalAs(UnmanagedType.Bool)] bool visible);
@@ -690,9 +712,9 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_global_texture(int register_slot, IntPtr texture);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       render_get_global_texture(int register_slot);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_global_buffer(int register_slot, IntPtr buffer);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_add_mesh(IntPtr mesh, IntPtr material, in Matrix transform, Color color_linear, RenderLayer layer);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_add_model(IntPtr model, in Matrix transform, Color color_linear, RenderLayer layer);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_add_model_mat(IntPtr model, IntPtr material_override, in Matrix transform, Color color_linear, RenderLayer layer);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_add_mesh(IntPtr mesh, IntPtr material, Matrix* transform, Color color_linear, RenderLayer layer);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_add_model(IntPtr model, Matrix* transform, Color color_linear, RenderLayer layer);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_add_model_mat(IntPtr model, IntPtr material_override, Matrix* transform, Color color_linear, RenderLayer layer);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_blit(IntPtr to_rendertarget, IntPtr material);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_set_post_process([In] IntPtr[] in_arr_materials, int material_count);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         render_screenshot([MarshalAs(UnmanagedType.LPUTF8Str)] string file_utf8, int file_quality_100, Pose viewpoint, int width, int height, float field_of_view_degrees);
@@ -727,17 +749,17 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         lighting_source_pending();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_mode(LightingMode mode);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern LightingMode lighting_get_mode();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_main_light(in SHLight light);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_main_light(SHLight* light);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SHLight      lighting_get_main_light();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_environment(IntPtr sky_cubemap, out IntPtr out_reflection);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_ambient(in SphericalHarmonics ambient_lighting);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_environment(IntPtr sky_cubemap, IntPtr* out_reflection);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_ambient(SphericalHarmonics* ambient_lighting);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SphericalHarmonics lighting_get_ambient();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         lighting_set_reflection(IntPtr ibl_cubemap);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       lighting_get_reflection();
 
 		///////////////////////////////////////////
 
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         hierarchy_push(in Matrix transform, HierarchyParent parent_behavior);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         hierarchy_push(Matrix* transform, HierarchyParent parent_behavior);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         hierarchy_push_pose(Pose transform, HierarchyParent parent_behavior);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         hierarchy_pop();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         hierarchy_set_enabled([MarshalAs(UnmanagedType.Bool)] bool enabled);
@@ -745,15 +767,15 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         hierarchy_is_enabled();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       hierarchy_to_world();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       hierarchy_to_local();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_local_point(in Vec3 world_pt);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_local_direction(in Vec3 world_dir);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         hierarchy_to_local_rotation(in Quat world_orientation);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         hierarchy_to_local_pose(in Pose world_pose);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_local_point(Vec3 world_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_local_direction(Vec3 world_dir);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         hierarchy_to_local_rotation(Quat world_orientation);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         hierarchy_to_local_pose(Pose* world_pose);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Ray          hierarchy_to_local_ray(Ray world_ray);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_world_point(in Vec3 local_pt);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_world_direction(in Vec3 local_dir);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         hierarchy_to_world_rotation(in Quat local_orientation);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         hierarchy_to_world_pose(in Pose local_pose);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_world_point(Vec3 local_pt);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec3         hierarchy_to_world_direction(Vec3 local_dir);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Quat         hierarchy_to_world_rotation(Quat local_orientation);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         hierarchy_to_world_pose(Pose* local_pose);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Ray          hierarchy_to_world_ray(Ray local_ray);
 
 		///////////////////////////////////////////
@@ -773,7 +795,6 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern ulong        sound_cursor_samples(IntPtr sound);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        sound_get_decibels(IntPtr sound);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sound_set_decibels(IntPtr sound, float decibels);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern SoundInst    sound_play(IntPtr sound, Vec3 at, IntPtr opt_settings);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        sound_duration(IntPtr sound);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sound_addref(IntPtr sound);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         sound_release(IntPtr sound);
@@ -803,7 +824,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        audio_get_volume();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         audio_set_bus_volume(SoundBus bus, float volume);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        audio_get_bus_volume(SoundBus bus);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         audio_set_listener(IntPtr opt_pose);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         audio_set_listener(Pose* opt_pose);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        audio_get_output_decibels();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         audio_set_env(AudioEnvironment environment);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern AudioEnvironment audio_get_env();
@@ -813,7 +834,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          mic_device_count();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mic_device_name(int index);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mic_start([MarshalAs(UnmanagedType.LPUTF8Str)] string device_name, SoundSampleRate sample_rate);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         mic_start([MarshalAs(UnmanagedType.LPUTF8Str)] string device_name, SoundSampleRate sample_rate, IntPtr* opt_out_stream);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         mic_stop();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       mic_get_stream();
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -827,7 +848,7 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         platform_file_picker_visible();
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         platform_read_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, out IntPtr out_data, out UIntPtr out_size);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         platform_read_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr* out_data, UIntPtr* out_size);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         platform_write_file([MarshalAs(UnmanagedType.LPUTF8Str)] string filename_utf8, IntPtr data, UIntPtr size);
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -856,7 +877,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IdHash       interactor_get_focused(Interactor interactor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IdHash       interactor_get_active(Interactor interactor);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         interactor_get_focus_bounds(Interactor interactor, out Pose out_pose_world, out Bounds out_bounds_local, out Vec3 out_at_local);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         interactor_get_focus_bounds(Interactor interactor, Pose* out_pose_world, Bounds* out_bounds_local, Vec3* out_at_local);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         interactor_get_motion(Interactor interactor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern InteractorType interactor_get_type(Interactor interactor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern InteractorEvent interactor_get_events(Interactor interactor);
@@ -914,7 +935,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern InputHapticCaps input_haptic_caps(InputHaptic haptic_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        input_haptic_preferred_rate(InputHaptic haptic_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_haptic_pulse(InputHaptic haptic_type, float frequency, float amplitude, float duration_seconds);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_haptic_waveform(InputHaptic haptic_type, [In] float[] in_arr_samples, int sample_count, float sample_rate_hz, [MarshalAs(UnmanagedType.Bool)] bool append, out int out_prev_samples_consumed);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_haptic_waveform(InputHaptic haptic_type, [In] float[] in_arr_samples, int sample_count, float sample_rate_hz, [MarshalAs(UnmanagedType.Bool)] bool append, int* out_prev_samples_consumed);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_haptic_curve(InputHaptic haptic_type, [In] float[] in_arr_amplitudes, int sample_count, float sample_rate_hz);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_haptic_stop(InputHaptic haptic_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern HandSimId    input_hand_sim_pose_add([In] Pose[] in_arr_palm_relative_hand_joints_25, ControllerKey button1, ControllerKey and_button2, Key or_hotkey1, Key and_hotkey2);
@@ -923,11 +944,6 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern uint         input_text_consume();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_text_reset();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_text_inject_char(uint character);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          input_pointer_count(InputSource filter);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pointer      input_pointer(int index, InputSource filter);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_subscribe(InputSource source, BtnState input_event, [MarshalAs(UnmanagedType.FunctionPtr)] InputEventCallback input_event_callback);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_unsubscribe(InputSource source, BtnState input_event, [MarshalAs(UnmanagedType.FunctionPtr)] InputEventCallback input_event_callback);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         input_fire_event(InputSource source, BtnState input_event, in Pointer pointer);
 
 		///////////////////////////////////////////
 
@@ -946,8 +962,6 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         anchor_get_changed(IntPtr anchor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       anchor_get_name(IntPtr anchor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern BtnState     anchor_get_tracked(IntPtr anchor);
-		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         anchor_get_perception_anchor(IntPtr anchor, out IntPtr out_perception_spatial_anchor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         anchor_delete(IntPtr anchor);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         anchor_clear_stored();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern AnchorCaps   anchor_get_capabilities();
@@ -990,26 +1004,26 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern ulong        spatial_entity_get_parent(ulong entity);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         spatial_entity_get_pose(ulong entity);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_bounds2d(ulong entity, out Pose out_center, out Vec2 out_size);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_bounds2d(ulong entity, Pose* out_center, Vec2* out_size);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_bounds3d(ulong entity, out Pose out_center, out Vec3 out_size);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_bounds3d(ulong entity, Pose* out_center, Vec3* out_size);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_plane_align(ulong entity, out PlaneAlign out_alignment);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_plane_align(ulong entity, PlaneAlign* out_alignment);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_label(ulong entity, out SpatialLabel out_label);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_label(ulong entity, SpatialLabel* out_label);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_mesh(ulong entity, IntPtr mesh, out Pose out_origin);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_mesh(ulong entity, IntPtr mesh, Pose* out_origin);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_mesh2d(ulong entity, IntPtr mesh, out Pose out_origin);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_mesh2d(ulong entity, IntPtr mesh, Pose* out_origin);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_marker(ulong entity, out MarkerType out_type, out uint out_marker_id);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_marker(ulong entity, MarkerType* out_type, uint* out_marker_id);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       spatial_entity_get_marker_text(ulong entity);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       spatial_entity_get_marker_data(ulong entity, out int out_size);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       spatial_entity_get_marker_data(ulong entity, int* out_size);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern ulong        spatial_entity_create_anchor(Pose pose, [MarshalAs(UnmanagedType.LPUTF8Str)] string opt_name_utf8, ulong parent);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_destroy(ulong entity);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_uuid(ulong entity, out NativeUuid out_uuid);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_get_uuid(ulong entity, NativeUuid* out_uuid);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern IntPtr       spatial_entity_get_name(ulong entity);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         spatial_entity_persist(ulong entity);
@@ -1025,13 +1039,10 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Vec2         world_get_bounds_size();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         world_get_bounds_pose();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         world_from_spatial_graph([MarshalAs(UnmanagedType.LPArray, SizeConst = 16)] byte[] spatial_graph_node_id, [MarshalAs(UnmanagedType.Bool)] bool dynamic, long qpc_time);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Pose         world_from_perception_anchor(IntPtr perception_spatial_anchor);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         world_try_from_spatial_graph([MarshalAs(UnmanagedType.LPArray, SizeConst = 16)] byte[] spatial_graph_node_id, [MarshalAs(UnmanagedType.Bool)] bool dynamic, long qpc_time, out Pose out_pose);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         world_try_from_spatial_graph([MarshalAs(UnmanagedType.LPArray, SizeConst = 16)] byte[] spatial_graph_node_id, [MarshalAs(UnmanagedType.Bool)] bool dynamic, long qpc_time, Pose* out_pose);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         world_try_from_perception_anchor(IntPtr perception_spatial_anchor, out Pose out_pose);
-		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         world_raycast(Ray ray, out Ray out_intersection);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         world_raycast(Ray ray, Ray* out_intersection);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         world_set_occlusion(OcclusionCaps flags);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern OcclusionCaps world_get_occlusion();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern OcclusionCaps world_occlusion_capabilities();
@@ -1070,7 +1081,7 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         sensor_depth_try_get_latest_frame(out SensorDepthFrame out_frame);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         sensor_depth_try_get_latest_data(out SensorDepthFrame out_frame, IntPtr out_data, out UIntPtr out_data_size, int view_index);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         sensor_depth_try_get_latest_data(out SensorDepthFrame out_frame, IntPtr out_data, UIntPtr* out_data_size, int view_index);
 
 		///////////////////////////////////////////
 
@@ -1231,21 +1242,21 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_nextline();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_sameline();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern float        ui_line_height();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_button_behavior(Vec3 window_relative_pos, Vec2 size, IdHash id, float button_depth, float button_activation_depth, UIBtnFlag flags, out float out_finger_offset, out BtnState out_button_state, out BtnState out_focus_state, IntPtr out_opt_interactor);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_slider_behavior(Vec3 window_relative_pos, Vec2 size, IdHash id, ref Vec2 ref_value, Vec2 min, Vec2 max, Vec2 button_size_visual, Vec2 button_size_interact, UIConfirm confirm_method, out UISliderData out_slider_data);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern BtnState     ui_volume_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, Bounds bounds, UIConfirm interact_type, IntPtr out_opt_interactor, IntPtr out_opt_focus_state);
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern BtnState     ui_volume_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, Bounds bounds, UIConfirm interact_type, IntPtr out_opt_interactor, IntPtr out_opt_focus_state);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_button_behavior(Vec3 window_relative_pos, Vec2 size, IdHash id, float button_depth, float button_activation_depth, UIBtnFlag flags, float* out_finger_offset, BtnState* out_button_state, BtnState* out_focus_state, Interactor* opt_out_interactor);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_slider_behavior(Vec3 window_relative_pos, Vec2 size, IdHash id, Vec2* ref_value, Vec2 min, Vec2 max, Vec2 button_size_visual, Vec2 button_size_interact, UIConfirm confirm_method, UISliderData* out_slider_data);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern BtnState     ui_volume_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, Bounds bounds, UIConfirm interact_type, Interactor* opt_out_interactor, BtnState* opt_out_focus_state);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern BtnState     ui_volume_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, Bounds bounds, UIConfirm interact_type, Interactor* opt_out_interactor, BtnState* opt_out_focus_state);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_block_at(Bounds bounds);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_label([MarshalAs(UnmanagedType.LPUTF8Str)] string text, Vec2 size, [MarshalAs(UnmanagedType.Bool)] bool use_padding, Align text_align);
 		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern void         ui_label_16([MarshalAs(UnmanagedType.LPWStr)] string text, Vec2 size, [MarshalAs(UnmanagedType.Bool)] bool use_padding, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_text([MarshalAs(UnmanagedType.LPUTF8Str)] string text, IntPtr opt_ref_scroll, UIScroll scroll_direction, Vec2 size, Align text_align, TextFit fit);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_text([MarshalAs(UnmanagedType.LPUTF8Str)] string text, Vec2* opt_ref_scroll, UIScroll scroll_direction, Vec2 size, Align text_align, TextFit fit);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_text_16([MarshalAs(UnmanagedType.LPWStr)] string text, IntPtr opt_ref_scroll, UIScroll scroll_direction, Vec2 size, Align text_align, TextFit fit);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_text_16([MarshalAs(UnmanagedType.LPWStr)] string text, Vec2* opt_ref_scroll, UIScroll scroll_direction, Vec2 size, Align text_align, TextFit fit);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_text_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text, IntPtr opt_ref_scroll, UIScroll scroll_direction, Align text_align, TextFit fit, Vec3 window_relative_pos, Vec2 size);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_text_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text, Vec2* opt_ref_scroll, UIScroll scroll_direction, Align text_align, TextFit fit, Vec3 window_relative_pos, Vec2 size);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_text_at_16([MarshalAs(UnmanagedType.LPWStr)] string text, IntPtr opt_ref_scroll, UIScroll scroll_direction, Align text_align, TextFit fit, Vec3 window_relative_pos, Vec2 size);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_text_at_16([MarshalAs(UnmanagedType.LPWStr)] string text, Vec2* opt_ref_scroll, UIScroll scroll_direction, Align text_align, TextFit fit, Vec3 window_relative_pos, Vec2 size);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_button([MarshalAs(UnmanagedType.LPUTF8Str)] string text, Vec2 size, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -1271,45 +1282,45 @@ namespace StereoKit
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_button_round_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr image, Vec3 window_relative_pos, float diameter);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, Vec2 size, Align text_align);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, Vec2 size, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, Vec2 size, Align text_align);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, Vec2 size, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, Vec3 window_relative_pos, Vec2 size, Align text_align);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, Vec3 window_relative_pos, Vec2 size, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_at_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, Vec3 window_relative_pos, Vec2 size, Align text_align);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_at_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, Vec3 window_relative_pos, Vec2 size, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle_img([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec2 size, Color image_tint, Align text_align);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle_img([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec2 size, Color image_tint, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_img_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec2 size, Color image_tint, Align text_align);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_img_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec2 size, Color image_tint, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle_img_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec3 window_relative_pos, Vec2 size, Color image_tint, Align text_align);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_toggle_img_at([MarshalAs(UnmanagedType.LPUTF8Str)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec3 window_relative_pos, Vec2 size, Color image_tint, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_img_at_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec3 window_relative_pos, Vec2 size, Color image_tint, Align text_align);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_toggle_img_at_16([MarshalAs(UnmanagedType.LPWStr)] string text, [MarshalAs(UnmanagedType.Bool)] ref bool ref_pressed, IntPtr toggle_off, IntPtr toggle_on, UIBtnLayout image_layout, Vec3 window_relative_pos, Vec2 size, Color image_tint, Align text_align);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_hslider([MarshalAs(UnmanagedType.LPUTF8Str)] string id, ref float value, float min, float max, float step, float width, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_hslider([MarshalAs(UnmanagedType.LPUTF8Str)] string id, float* ref_value, float min, float max, float step, float width, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_hslider_16([MarshalAs(UnmanagedType.LPWStr)] string id, ref float value, float min, float max, float step, float width, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_hslider_16([MarshalAs(UnmanagedType.LPWStr)] string id, float* ref_value, float min, float max, float step, float width, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_hslider_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, ref float value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_hslider_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, float* ref_value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_hslider_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, ref float value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_hslider_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, float* ref_value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_vslider([MarshalAs(UnmanagedType.LPUTF8Str)] string id, ref float value, float min, float max, float step, float height, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_vslider([MarshalAs(UnmanagedType.LPUTF8Str)] string id, float* ref_value, float min, float max, float step, float height, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_vslider_16([MarshalAs(UnmanagedType.LPWStr)] string id, ref float value, float min, float max, float step, float height, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_vslider_16([MarshalAs(UnmanagedType.LPWStr)] string id, float* ref_value, float min, float max, float step, float height, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_vslider_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, ref float value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_vslider_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, float* ref_value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_vslider_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, ref float value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_vslider_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, float* ref_value, float min, float max, float step, Vec3 window_relative_pos, Vec2 size, UIConfirm confirm_method, UINotify notify_on);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_input([MarshalAs(UnmanagedType.LPUTF8Str)] string id, [MarshalAs(UnmanagedType.LPUTF8Str)] string buffer, int buffer_size, Vec2 size, TextContext type);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_input([MarshalAs(UnmanagedType.LPUTF8Str)] string id, byte* ref_buffer, int buffer_size, Vec2 size, TextContext type);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_input_16([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder buffer, int buffer_size, Vec2 size, TextContext type);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_input_16([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder ref_buffer, int buffer_size, Vec2 size, TextContext type);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_input_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, [MarshalAs(UnmanagedType.LPUTF8Str)] string buffer, int buffer_size, Vec3 window_relative_pos, Vec2 size, TextContext type);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_input_at([MarshalAs(UnmanagedType.LPUTF8Str)] string id, byte* ref_buffer, int buffer_size, Vec3 window_relative_pos, Vec2 size, TextContext type);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_input_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder buffer, int buffer_size, Vec3 window_relative_pos, Vec2 size, TextContext type);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_input_at_16([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder ref_buffer, int buffer_size, Vec3 window_relative_pos, Vec2 size, TextContext type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_image(IntPtr image, Vec2 size);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_model(IntPtr model, Vec2 ui_size, float model_scale);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_model_at(IntPtr model, Vec3 start, Vec3 size, Color color);
@@ -1320,12 +1331,12 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_hspace(float horizontal_space);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_vspace(float vertical_space);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_handle_begin([MarshalAs(UnmanagedType.LPUTF8Str)] string text, ref Pose movement, IntPtr opt_ref_scale, Bounds handle, [MarshalAs(UnmanagedType.Bool)] bool draw, UIMove move_type, UIGesture allowed_gestures);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         ui_handle_begin([MarshalAs(UnmanagedType.LPUTF8Str)] string text, Pose* ref_movement, float* opt_ref_scale, Bounds handle, [MarshalAs(UnmanagedType.Bool)] bool draw, UIMove move_type, UIGesture allowed_gestures);
 		[return: MarshalAs(UnmanagedType.Bool)]
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_handle_begin_16([MarshalAs(UnmanagedType.LPWStr)] string text, ref Pose movement, IntPtr opt_ref_scale, Bounds handle, [MarshalAs(UnmanagedType.Bool)] bool draw, UIMove move_type, UIGesture allowed_gestures);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern bool         ui_handle_begin_16([MarshalAs(UnmanagedType.LPWStr)] string text, Pose* ref_movement, float* opt_ref_scale, Bounds handle, [MarshalAs(UnmanagedType.Bool)] bool draw, UIMove move_type, UIGesture allowed_gestures);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_handle_end();
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_window_begin([MarshalAs(UnmanagedType.LPUTF8Str)] string text, IntPtr opt_pose, Vec2 size, UIWin window_type, UIMove move_type);
-		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern void         ui_window_begin_16([MarshalAs(UnmanagedType.LPWStr)] string text, IntPtr opt_pose, Vec2 size, UIWin window_type, UIMove move_type);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_window_begin([MarshalAs(UnmanagedType.LPUTF8Str)] string text, Pose* opt_ref_pose, Vec2 size, UIWin window_type, UIMove move_type);
+		[DllImport(dll, CharSet = CharSet.Unicode, CallingConvention = call)] public static extern void         ui_window_begin_16([MarshalAs(UnmanagedType.LPWStr)] string text, Pose* opt_ref_pose, Vec2 size, UIWin window_type, UIMove move_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_window_end();
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_panel_at(Vec3 start, Vec2 size, UIPad padding);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         ui_panel_begin(UIPad padding);

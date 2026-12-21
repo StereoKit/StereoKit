@@ -68,6 +68,7 @@ class DemoSensorDepth : ITest
 		modelPose = new Pose(0, 0, -0.6f, Quat.LookDir(0, 0, 1));
 
 		depthTex = null;
+		// Sensor.Depth.Start won't request this itself, Step waits for the grant.
 		Permission.Request(PermissionType.DepthSensing);
 	}
 
@@ -84,7 +85,8 @@ class DemoSensorDepth : ITest
 	{
 		if (depthTex is null && Sensor.Depth.IsAvailable)
 		{
-			if (!Sensor.Depth.IsRunning)
+			PermissionState permission = Permission.State(PermissionType.DepthSensing);
+			if (!Sensor.Depth.IsRunning && (permission == PermissionState.Granted || permission == PermissionState.Unknown))
 				Sensor.Depth.Start();
 
 			if (Sensor.Depth.IsRunning)
@@ -143,7 +145,7 @@ class DemoSensorDepth : ITest
 		model.Draw(modelPose.ToMatrix(modelScale), Color.White);
 	}
 
-	void SetPointCloudEyeParams(Material mat, SensorDepthView eye, int eyeLayer, Color color)
+	void SetPointCloudEyeParams(Material mat, ViewInfo eye, int eyeLayer, Color color)
 	{
 		mat["point_size"]     = pointSize;
 		mat["depth_near"]     = latestFrame.nearZ;

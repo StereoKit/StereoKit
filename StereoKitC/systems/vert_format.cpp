@@ -423,14 +423,14 @@ bool vert_format_encode(int32_t id, void* vertex, vert_semantic_ semantic, int32
 
 ///////////////////////////////////////////
 
-int32_t vert_format_semantic_offset(int32_t id, vert_semantic_ semantic, int32_t semantic_slot, vert_fmt_* out_opt_fmt, int32_t* out_opt_count) {
+int32_t vert_format_semantic_offset(int32_t id, vert_semantic_ semantic, int32_t semantic_slot, vert_fmt_* opt_out_fmt, int32_t* opt_out_count) {
 	vert_format_entry_t* entry  = local.entries[id];
 	int32_t              offset = 0;
 	for (int32_t i = 0; i < entry->component_count; i++) {
 		const vert_component_t* c = &entry->components[i];
 		if (c->semantic == semantic && c->semantic_slot == semantic_slot) {
-			if (out_opt_fmt  ) *out_opt_fmt   = (vert_fmt_)c->format;
-			if (out_opt_count) *out_opt_count = c->count;
+			if (opt_out_fmt  ) *opt_out_fmt   = (vert_fmt_)c->format;
+			if (opt_out_count) *opt_out_count = c->count;
 			return offset;
 		}
 		offset += vert_fmt_size((vert_fmt_)c->format) * c->count;

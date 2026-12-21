@@ -9,13 +9,16 @@
 
 namespace sk {
 
+const int32_t device_display_view_max = 4;
+
 struct device_data_t {
 	display_type_    display_type;
 	display_blend_   display_blend;
 	float            display_refresh_rate;
 	int32_t          display_width;
 	int32_t          display_height;
-	fov_info_t       display_fov;
+	view_info_t      display_views[device_display_view_max]; // Relative to the head
+	int32_t          display_view_count;
 	device_tracking_ tracking;
 	char*            name;
 	char*            runtime;

@@ -30,6 +30,40 @@ class TestMath : ITest
 		return true;
 	}
 
+	bool TestMatrixRotation()
+	{
+		Vec3   translate = new Vec3(1, 2, 3);
+		Quat   rotate    = Quat.FromAngles(30, 60, 10);
+		Matrix mat       = Matrix.TRS(translate, rotate, new Vec3(1, 2, 3));
+		Vec3   expected  = rotate * Vec3.Forward;
+
+		// Compared by effect, since q and -q are the same rotation.
+		if (Vec3.Distance(mat.Rotation         * Vec3.Forward, expected) > tolerance) return false;
+		if (Vec3.Distance(mat.Pose.orientation * Vec3.Forward, expected) > tolerance) return false;
+		if (Vec3.Distance(mat.Pose.position, translate) > tolerance) return false;
+
+		// A skewed matrix can't decompose, and should fall back to identity.
+		Matrix skew = Matrix.Identity;
+		skew.m.M12 = 0.8f;
+		Quat skewRot = skew.Rotation;
+		if (skewRot.x != 0 || skewRot.y != 0 || skewRot.z != 0 || skewRot.w != 1) return false;
+		return true;
+	}
+
+	bool TestQuatDelta()
+	{
+		Quat from  = Quat.FromAngles(10, 20, 30);
+		Quat to    = Quat.FromAngles(-40, 90, 5);
+		Quat delta = Quat.Delta(from, to);
+
+		if (Vec3.Distance((delta * from) * Vec3.Up, to * Vec3.Up) > tolerance) return false;
+		Quat minus = from - to;
+		if (minus.x != delta.x || minus.y != delta.y || minus.z != delta.z || minus.w != delta.w) return false;
+
+		Quat zero = Quat.Delta(default, to);
+		return zero.x == 0 && zero.y == 0 && zero.z == 0 && zero.w == 0;
+	}
+
 	bool TestMatrixTransform()
 	{
 		Vec3 translate = new Vec3(10, 0, 0);
@@ -93,6 +127,12 @@ class TestMath : ITest
 
 		matPose = pose.ToMatrixInv(-1.7f);
 		matTRS  = Matrix.TRS(pose.position, pose.orientation, new Vec3(-1.7f, -1.7f, -1.7f)).Inverse;
+		if (Vec3.Distance(matPose.Transform(Vec3.Zero), matTRS.Transform(Vec3.Zero)) > tolerance) return false;
+		if (Vec3.Distance(matPose.Transform(pt),        matTRS.Transform(pt)       ) > tolerance) return false;
+
+		Vec3 scale = new Vec3(1, 2, 3);
+		matPose = pose.ToMatrixInv(scale);
+		matTRS  = Matrix.TRS(pose.position, pose.orientation, scale).Inverse;
 		if (Vec3.Distance(matPose.Transform(Vec3.Zero), matTRS.Transform(Vec3.Zero)) > tolerance) return false;
 		if (Vec3.Distance(matPose.Transform(pt),        matTRS.Transform(pt)       ) > tolerance) return false;
 
@@ -167,6 +207,21 @@ class TestMath : ITest
 		return true;
 	}
 
+	bool TestSphereRay()
+	{
+		Sphere sphere = new Sphere(Vec3.Zero, 2.0f);
+		Vec3   at;
+
+		if (!sphere.Intersect(new Ray(V.XYZ(0,0,5), V.XYZ(0,0,-1)),  out at) || Vec3.Distance(at, V.XYZ(0,0,1)) > 0.0001f) return false;
+		if (!sphere.Intersect(new Ray(V.XYZ(0,0,5), V.XYZ(0,0,-10)), out at) || Vec3.Distance(at, V.XYZ(0,0,1)) > 0.0001f) return false;
+		if (!sphere.Intersect(new Ray(Vec3.Zero,    V.XYZ(0,0,-1)),  out at) || Vec3.Distance(at, Vec3.Zero)      > 0.0001f) return false;
+
+		if ( sphere.Intersect(new Ray(V.XYZ(0,0,5), V.XYZ(0,0, 1)),  out at)) return false;
+		if ( sphere.Intersect(new Ray(V.XYZ(0,2,5), V.XYZ(0,0,-1)),  out at)) return false;
+
+		return true;
+	}
+
 	bool TestMatrixOrder()
 	{
 		// StereoKit is Row-Major, this test verifies that matrix
@@ -212,6 +267,8 @@ class TestMath : ITest
 	public void Initialize()
 	{
 		Tests.Test(TestMatrixDecompose);
+		Tests.Test(TestMatrixRotation);
+		Tests.Test(TestQuatDelta);
 		Tests.Test(TestMatrixTransform);
 		Tests.Test(TestMatrixOrder);
 		Tests.Test(TestAngleDist);
@@ -219,6 +276,7 @@ class TestMath : ITest
 		Tests.Test(TestVector3Angles);
 		Tests.Test(TestQuaternionRotation);
 		Tests.Test(TestSphereContains);
+		Tests.Test(TestSphereRay);
 		Tests.Test(TestPoseMatrix);
 	}
 

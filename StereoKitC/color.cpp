@@ -32,7 +32,7 @@ color128 color_hsv(float hue, float saturation, float value, float transparency)
 ///////////////////////////////////////////
 
 // http://lolengine.net/blog/2013/07/27/rgb-to-hsv-in-glsl
-vec3 color_to_hsv(const color128 &col) {
+vec3 color_to_hsv(color128 col) {
 	const vec4 K = vec4{ 0.0f, -1.0f / 3.0f, 2.0f / 3.0f, -1.0f };
 	vec4 p = col.g < col.b ? vec4{ col.b, col.g, K.w, K.z } : vec4{ col.g, col.b, K.x, K.y };
 	vec4 q = col.r < p.x   ? vec4{ p.x, p.y, p.w, col.r }   : vec4{ col.r, p.y, p.z, p.x };
@@ -80,7 +80,7 @@ color128 color_lab(float l, float a, float b, float transparency) {
 // https://www.easyrgb.com/en/math.php, conversion to XYZ, then LAB
 // LAB is usually in 0-100,-200-200,-200-200 range, but we convert it
 // all to 0-1 for ease of use.
-vec3 color_to_lab(const color128 &color) {
+vec3 color_to_lab(color128 color) {
 	vec3 lab;
 	color128 col = color;
 
@@ -146,8 +146,8 @@ gradient_t gradient_create_keys(const gradient_key_t *keys, int32_t count) {
 ///////////////////////////////////////////
 
 void gradient_add(gradient_t gradient, color128 color, float position) {
-	if (gradient->count + 1 >= gradient->capacity) {
-		gradient->capacity += 1;
+	if (gradient->count + 1 > gradient->capacity) {
+		gradient->capacity = gradient->capacity < 4 ? 4 : gradient->capacity * 2;
 		gradient->keys = sk_realloc_t(gradient_key_t, gradient->keys, gradient->capacity);
 	}
 
@@ -168,15 +168,22 @@ void gradient_add(gradient_t gradient, color128 color, float position) {
 ///////////////////////////////////////////
 
 void       gradient_set(gradient_t gradient, int32_t index, color128 color, float position) {
+	if (index < 0 || index >= gradient->count) {
+		log_errf("gradient: bad index %d", index);
+		return;
+	}
 	gradient->keys[index] = { color, position };
 }
 
 ///////////////////////////////////////////
 
 void       gradient_remove(gradient_t gradient, int32_t index) {
+	if (index < 0 || index >= gradient->count) {
+		log_errf("gradient: bad index %d", index);
+		return;
+	}
 	memmove(&gradient->keys[index], &gradient->keys[index + 1], sizeof(gradient_key_t) * (gradient->count - (index + 1)));
-	gradient->capacity -= 1;
-	
+	gradient->count -= 1;
 }
 
 ///////////////////////////////////////////

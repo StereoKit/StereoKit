@@ -78,7 +78,7 @@ const vert_component_t* vert_format_get_components(int32_t id, int32_t* out_coun
 uint32_t                vert_format_get_stride    (int32_t id);
 // Byte offset of a semantic's component within a vertex, or -1 if the
 // format has no such component.
-int32_t                 vert_format_semantic_offset(int32_t id, vert_semantic_ semantic, int32_t semantic_slot, vert_fmt_* out_opt_fmt, int32_t* out_opt_count);
+int32_t                 vert_format_semantic_offset(int32_t id, vert_semantic_ semantic, int32_t semantic_slot, vert_fmt_* opt_out_fmt, int32_t* opt_out_count);
 
 // Decode or encode a single vertex's semantic as floats. Decode writes only
 // the elements the component has, encode reads only those. Both return

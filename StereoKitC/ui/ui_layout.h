@@ -38,6 +38,9 @@ extern ui_settings_t skui_settings;
 
 void         ui_layout_init               ();
 void         ui_layout_shutdown           ();
+void         ui_layout_frame_begin        ();
+void         ui_layout_frame_end          ();
+bool32_t     ui_layout_try_pop            ();
 
 ui_window_id ui_layout_curr_window        ();
 ui_layout_t* ui_layout_curr               ();

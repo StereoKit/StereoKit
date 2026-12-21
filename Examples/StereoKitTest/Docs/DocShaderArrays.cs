@@ -5,10 +5,11 @@ class DocShaderArrays : ITest
 {
 	/// :CodeSample: Material.SetData Material
 	/// ### Assigning an array in a Shader
-	/// This is a bit of a hack until proper shader support for arrays arrives,
-	/// but with a few C# marshalling tricks, we can assign array without too
-	/// much trouble. Look for improvements to this in later versions of
-	/// SteroKit.
+	/// With a little C# marshalling, `Material.SetData` can fill a whole
+	/// shader array in one call! StereoKit copies your bytes as-is, without
+	/// adding cbuffer padding, so stick to 16 byte elements like `float4`.
+	/// A `float2` or `float3` array gets padded out to 16 bytes per element
+	/// in the shader, so it won't line up with a tightly packed C# array.
 	// This struct matches a shader parameter of `float4 offsets[10];`
 	[StructLayout(LayoutKind.Sequential)]
 	struct ShaderData

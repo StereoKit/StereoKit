@@ -130,9 +130,14 @@ namespace StereoKit.Framework
 		/// <summary>This sets up an easing animation for this value. It will
 		/// now ease from its current state, to its destination state over a
 		/// duration of time.</summary>
-		/// <param name="x">X component of a Vec3</param>
-		/// <param name="y">Y component of a Vec3</param>
-		/// <param name="z">Z component of a Vec3</param>
+		/// <param name="x">X component of the destination Vec3.</param>
+		/// <param name="y">Y component of the destination Vec3.</param>
+		/// <param name="z">Z component of the destination Vec3.</param>
+		/// <param name="duration">The duration of the easing animation in
+		/// seconds.</param>
+		/// <param name="easeFn">An easing function the animation will follow.
+		/// A good all-around default would be Ease.SoftOut. A number of easing
+		/// functions can be found in the Ease class.</param>
 		public void AnimTo(float x, float y, float z, float duration, EaseFn easeFn) => AnimTo(new Vec3(x, y, z), duration, easeFn);
 		/// <summary>Sets this to a specific value with no easing animation.
 		/// This will cancel any in-progress animations, and jump straight to

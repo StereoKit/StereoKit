@@ -7,9 +7,11 @@ class TestSvg : ITest
 {
 	const string head = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='100' height='100' viewBox='0 0 100 100'>";
 
+	static int loadCount;
 	static Mesh Load(string body, string root = head)
 	{
-		Mesh mesh = Mesh.FromMemory("test.svg", System.Text.Encoding.UTF8.GetBytes(root + body + "</svg>"));
+		// Each image needs its own id, a reused one returns the first Mesh.
+		Mesh mesh = Mesh.FromMemory($"test_{loadCount++}.svg", System.Text.Encoding.UTF8.GetBytes(root + body + "</svg>"));
 		Assets.BlockUntil(mesh, AssetState.Loaded);
 		return mesh;
 	}

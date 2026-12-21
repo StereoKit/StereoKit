@@ -6,7 +6,7 @@
     <a href="https://www.nuget.org/packages/StereoKit/"><img src="https://img.shields.io/nuget/dt/StereoKit" /></a>
 </p>
 
-StereoKit is an easy-to-use open source mixed reality library for building HoloLens and VR applications with C# and OpenXR! Inspired by libraries like XNA and Processing, StereoKit is meant to be fun to use and easy to develop with, yet still quite capable of creating professional and business ready software.
+StereoKit is an easy-to-use open source mixed reality library for building VR and MR applications with C# and OpenXR! It runs on Quest, Android XR, PC VR, and desktop, with a flatscreen simulator for development, and it has a C API for C/C++ developers too. Inspired by libraries like XNA and Processing, StereoKit is meant to be fun to use and easy to develop with, yet still quite capable of creating professional and business ready software.
 
 The getting started guide [can be found here](https://stereokit.net/Pages/Guides/Getting-Started.html)!
 
@@ -15,7 +15,6 @@ Interested in news and updates about StereoKit? Maybe just looking for some extr
 - Submit bugs on the [Issues tab](https://github.com/StereoKit/StereoKit/issues), and ask questions in the [Discussions tab](https://github.com/StereoKit/StereoKit/discussions)!
 - Follow [koujaku](https://twitter.com/koujaku/) on Twitter for development news.
 - Drop into the [Discord channel](https://discord.gg/jtZpfS7nyK) for discussion, help and updates.
-- Check out [this blog](https://playdeck.net/project/stereokit) for occasional substantial updates!
 
 ![Screenshot](/tools/screenshots/FeatureImage.jpg)
 
@@ -23,7 +22,7 @@ Interested in news and updates about StereoKit? Maybe just looking for some extr
 
 - Mixed Reality inputs like hands and eyes are trivial to access
 - Easy and powerful UI and interactions
-- Model formats: .gltf, .glb, .obj, .stl, .ply
+- Model formats: .gltf, .glb, .obj, .stl, .ply, .svg
 - Texture formats: .jpg, .png, .tga, .bmp, .psd, .gif, .hdr, .pic, .qoi, ktx2, cubemaps
 - Flexible shader/material system with built-in PBR
 - Performance-by-default instanced render pipeline
@@ -35,9 +34,9 @@ Interested in news and updates about StereoKit? Maybe just looking for some extr
 
 ## Platform Support
 
-StereoKit supports Meta Quest, Android XR, Windows Mixed Reality, Oculus Desktop, SteamVR, Varjo, Monado, and essentially everywhere OpenXR is!
+StereoKit supports Meta Quest (standalone or over Link), Android XR, SteamVR, Varjo, Monado, and essentially everywhere OpenXR is! When there's no OpenXR runtime around, it falls back to a flatscreen simulator.
 
-These are the binaries that currently ship in the NuGet package. StereoKit developers working from C/C++ should be fine to build any architecture from this list of platforms.
+These are the binaries that ship in the NuGet package. The C# library targets .NET 8 (`net8.0`), so it works in any .NET 8 or newer project. StereoKit developers working from C/C++ should be fine to build any architecture from this list of platforms.
 
 | Platform | x64 | ARM64 |
 |----------|-----|-------|
@@ -50,7 +49,7 @@ If you require an additional architecture in the NuGet, please propose it as an 
 
 ## Getting started
 
-Follow [this guide](https://stereokit.net/Pages/Guides/Getting-Started.html) for a detailed introduction! This repository is the raw source for those who wish to build StereoKit themselves, the Visual Studio templates and the NuGet packages referenced in the guide are how most people should build their applications!
+Follow [this guide](https://stereokit.net/Pages/Guides/Getting-Started.html) for a detailed introduction! This repository is the raw source for those who wish to build StereoKit themselves, the project templates and the NuGet packages referenced in the guide are how most people should build their applications!
 
 StereoKit focuses on getting you productive with the least amount of code possible. You can actually do most tasks with a single line of code, including UI! Here's hello world with StereoKit, this is all you need to get up and running!
 
@@ -72,7 +71,7 @@ SK.Run(() => {
 
 - **How do I get started using StereoKit?**
   
-  For the majority of users, [go here](https://stereokit.net/Pages/Guides/Getting-Started.html), this is a Visual Studio centric introduction to StereoKit, and contains the most resources for getting started! For VS Code users, [go here](https://stereokit.net/Pages/Guides/Getting-Started-VS-Code.html), and for C/C++ users, [see here](https://stereokit.net/Pages/Guides/Getting-Started-Native.html)!
+  For the majority of users, [go here](https://stereokit.net/Pages/Guides/Getting-Started.html), this introduction works from the command line or Visual Studio, and contains the most resources for getting started! For VS Code users, [go here](https://stereokit.net/Pages/Guides/Getting-Started-VS-Code.html), and for C/C++ users, [see here](https://stereokit.net/Pages/Guides/Getting-Started-Native.html)!
 
 - **How do I use this repository?**
   
@@ -90,13 +89,19 @@ SK.Run(() => {
 
 Just like all software, StereoKit is built on the shoulders of incredible people! Here's a list of the libraries StereoKit uses to get things done.
 
-- [OpenXR](https://www.khronos.org/openxr/)
+- [OpenXR](https://www.khronos.org/openxr/) - The standard for talking to XR runtimes.
 - [openxr_loader_nano](https://github.com/maluoi/openxr_loader_nano) - A small drop-in replacement for the Khronos OpenXR loader.
+- [sk_renderer](https://github.com/StereoKit/sk_renderer) - StereoKit's Vulkan renderer, texture compression, and the skshaderc shader compiler.
+- [sk_app](https://github.com/StereoKit/sk_app) - Cross platform windowing and input.
+- [SVSL](https://github.com/maluoi/SVSL) - Shader compilation, inside skshaderc.
+- [volk](https://github.com/zeux/volk) - Vulkan function loading.
+- [MoltenVK](https://github.com/KhronosGroup/MoltenVK) - Vulkan on MacOS.
+- [astc-encoder](https://github.com/ARM-software/astc-encoder) - ASTC texture compression.
 - [cgltf](https://github.com/jkuhlmann/cgltf) - Gltf format support.
 - [meshoptimizer](https://github.com/zeux/meshoptimizer) - Gltf decompression and mesh optimization.
 - [zstd](https://github.com/facebook/zstd) - Zstd decompression for supercompressed KTX2 textures.
 - [Sean Barrett's stb libraries](https://github.com/nothings/stb) - Image and font format support.
 - [QOI](https://github.com/phoboslab/qoi) - Image format support.
 - [nanosvg](https://github.com/memononen/nanosvg) - SVG parsing.
-- [miniaudio](https://github.com/dr-soft/miniaudio) - Audio playback.
+- [miniaudio](https://github.com/mackron/miniaudio) - Audio playback.
 - [sokol_time](https://github.com/floooh/sokol) - Cross platform high performance time.

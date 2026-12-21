@@ -6,7 +6,9 @@ class DocWorldRaycast : ITest
 	/// ### Basic World Raycasting
 	/// 
 	/// World.RaycastEnabled must be true before calling World.Raycast, or
-	/// you won't ever intersect with any world geometry.
+	/// you won't ever intersect with any world geometry. Today, only OpenXR
+	/// runtimes with the XR_MSFT_scene_understanding extension provide this,
+	/// so check `SK.System.worldRaycastPresent` too.
 	public void Start()
 	{
 		if (!SK.System.worldRaycastPresent)

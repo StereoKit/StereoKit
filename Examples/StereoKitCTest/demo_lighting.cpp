@@ -49,7 +49,7 @@ void demo_lighting_init() {
 	// Set the environment to be a little dimmer, so the lights stand out.
 	old_light = lighting_get_ambient();
 	spherical_harmonics_t new_light = old_light;
-	sh_brightness       (new_light, 0.5f);
+	sh_brightness       (&new_light, 0.5f);
 	lighting_set_ambient(new_light);
 }
 

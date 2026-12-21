@@ -54,9 +54,10 @@ namespace StereoKit
 	/// <summary>Information about a hand!</summary>
 	[StructLayout(LayoutKind.Sequential)]
 	public class Hand {
-		/// <summary>This is a 2D array with 25 HandJoints. You can get the
-		/// right joint by `finger*5 + joint`, but really, just use Hand.Get
-		/// or Hand[] instead. See Hand.Get for more info!</summary>
+		/// <summary>This is a flat array of 25 HandJoints, 5 joints for each
+		/// of the 5 fingers. You can get the right joint by
+		/// `finger*5 + joint`, but really, just use Hand.Get or Hand[]
+		/// instead. See Hand.Get for more info!</summary>
 		[MarshalAs(UnmanagedType.ByValArray, SizeConst = 25)]
 		public HandJoint[]  fingers;
 		/// <summary>Pose of the wrist. This is located at the base of your
@@ -64,15 +65,16 @@ namespace StereoKit
 		/// fingers. Its orientation is unrelated to the forearm. This pose can
 		/// be useful for making a hand relative coordinate space!</summary>
 		public  Pose        wrist;
-		/// <summary>The position and orientation of the palm! Position is
-		/// specifically defined as the middle of the middle finger's root
-		/// (metacarpal) bone. For orientation, Forward is the direction the
-		/// flat of the palm is facing, "Iron Man" style. X+ is to the outside
-		/// of the right hand, and to the inside of the left hand. </summary>
+		/// <summary>The position and orientation of the palm! For
+		/// orientation, Forward is the direction the flat of the palm is
+		/// facing, "Iron Man" style. X+ is to the outside of the right hand,
+		/// and to the inside of the left hand. Tracked hands put the position
+		/// at the middle of the middle finger's root (metacarpal) bone, while
+		/// simulated hands put it on the palm's surface.</summary>
 		public Pose palm;
-		/// <summary>A pose an orientation representing where the hand is
+		/// <summary>A pose and orientation representing where the hand is
 		/// pointing to. This may be provided by the OpenXR runtime, or be a
-		/// fallback provided by StereoKit. Typically this starts and the index
+		/// fallback provided by StereoKit. Typically this starts at the index
 		/// finger's primary knuckle, and points in the same direction as a
 		/// line drawn from the shoulder to the knuckle.</summary>
 		public Pose aim;
@@ -101,11 +103,12 @@ namespace StereoKit
 		/// account palm direction, as well as distance from the body, and the
 		/// current pinch and tracked state.</summary>
 		public BtnState     aimReady;
-		/// <summary>This is the size of the hand, calculated by measuring 
-		/// the length of the middle finger! This is calculated by adding the 
-		/// distances between each joint, then adding the joint radius of the
-		/// root and tip. This value is recalculated at relatively frequent 
-		/// intervals, and can vary by as much as a centimeter.</summary>
+		/// <summary>This is the size of the hand in meters, calculated by
+		/// measuring the length of the middle finger! This is calculated by
+		/// adding the distances between each joint, then adding the joint
+		/// radius of the root and tip. This is 0 until the hand is first
+		/// tracked, then it's recalculated once a second while tracked, and
+		/// can vary by as much as a centimeter.</summary>
 		public float size;
 		/// <summary>What percentage of activation is the pinch gesture right
 		/// now? Where 0 is a hand in an outstretched resting position, and 1
@@ -198,7 +201,8 @@ namespace StereoKit
 
 	/// <summary>This represents a physical controller input device! Tracking
 	/// information, buttons, analog sticks and triggers! There's also a Menu
-	/// button that's tracked separately at Input.ContollerMenu.</summary>
+	/// button that's tracked separately at `Input.ControllerMenuButton`.
+	/// </summary>
 	[StructLayout(LayoutKind.Sequential)]
 	public class Controller
 	{
@@ -326,32 +330,32 @@ namespace StereoKit
 
 	/// <summary>Input from the system come from this class! Hands, eyes,
 	/// heads, mice and pointers!</summary>
-	public static class Input
+	public unsafe static class Input
 	{
 		static Hand[]       hands       = new Hand[2] { new Hand(), new Hand() };
 		static Controller[] controllers = new Controller[2] { new Controller(), new Controller() };
 
 		/// <summary>If the device has eye tracking hardware and the app has
 		/// permission to use it, then this is the most recently tracked eye
-		/// pose. Check `Input.EyesTracked` to see if the pose is up-to date,
-		/// or if it's a leftover!
+		/// pose, in world space. Check `Input.EyesTracked` to see if the pose
+		/// is up-to date, or if it's a leftover! Without eye tracking, this
+		/// stays an identity pose at the origin, not the head.
 		/// 
-		/// You can also check `SK.System.eyeTrackingPresent` to see if the 
-		/// hardware is capable of providing eye tracking.
+		/// You can also check `Device.HasEyeGaze` to see if the hardware is
+		/// capable of providing eye tracking.
 		/// 
-		/// On Flatscreen when the MR sim is still enabled, then eyes are 
-		/// emulated using the cursor position when the user holds down Alt.
-		/// </summary>
+		/// In the Simulator, eyes are emulated using the cursor position when
+		/// the user holds down Alt.</summary>
 		public static Pose     Eyes        => NativeAPI.input_eyes();
 		/// <summary>If eye hardware is available and app has permission, 
 		/// then this is the tracking state of the eyes. Eyes may move out of
 		/// bounds, hardware may fail to detect eyes, or who knows what else!
 		/// 
-		/// On Flatscreen when MR sim is still enabled, this will report 
-		/// whether the user is simulating eye input with the Alt key.
+		/// In the Simulator, this reports whether the user is simulating eye
+		/// input with the Alt key.
 		/// 
 		/// **Permissions**
-		/// - On some platforms (like Android) explicit permission is required to access eye info. See the Permissions class for details.
+		/// - On some platforms (like Android) explicit permission is required to access eye info. See the `Permission` class for details.
 		/// </summary>
 		public static BtnState EyesTracked => NativeAPI.input_eyes_tracked();
 
@@ -380,7 +384,9 @@ namespace StereoKit
 		/// effect on the UI. When true, SK will fill out global shader
 		/// variable `sk_fingertip[2]` with the location of the pointer
 		/// finger's tips. When false, or the hand is untracked, the location
-		/// will be set to an unlikely faraway position.</summary>
+		/// will be set to an unlikely faraway position. Defaults to true in
+		/// XR, and false in the Simulator, Window and Offscreen app modes.
+		/// </summary>
 		public static bool FingerGlow
 		{
 			set => NativeAPI.input_set_finger_glow(value);
@@ -392,7 +398,8 @@ namespace StereoKit
 		/// user's physical controller. Controllers are also not guaranteed to
 		/// be available on the system, and are never simulated.</summary>
 		/// <param name="handed">The handedness of the controller to get the
-		/// state of.</param>
+		/// state of. Only Left or Right, `Handed.Max` isn't valid here.
+		/// </param>
 		/// <returns>A reference to a class that contains state information 
 		/// about the indicated controller.</returns>
 		public static Controller Controller(Handed handed)
@@ -443,7 +450,7 @@ namespace StereoKit
 		/// for it again and again each time you want to touch something.
 		/// </summary>
 		/// <param name="handed">Do you want the left or the right hand?
-		/// </param>
+		/// `Handed.Max` isn't valid here.</param>
 		/// <returns>A copy of the entire set of hand data!</returns>
 		public static Hand Hand(Handed handed) {
 			Marshal.PtrToStructure(NativeAPI.input_hand(handed), hands[(int)handed]);
@@ -473,8 +480,8 @@ namespace StereoKit
 		/// Note that this may change during a session, the user may put down
 		/// their controllers, automatically switching to hands, or visa versa.
 		/// </summary>
-		/// <param name="hand">Do  you want the left or right hand? 0 is left,
-		/// and 1 is right.</param>
+		/// <param name="hand">Currently ignored, since both hands always
+		/// share the same source.</param>
 		/// <returns>Returns information about hand tracking data source.</returns>
 		public static HandSource HandSource(Handed hand) => NativeAPI.input_hand_source(hand);
 
@@ -483,9 +490,11 @@ namespace StereoKit
 		/// great for simulating input for testing purposes. It will remain
 		/// overridden until you call Input.HandClearOverride.</summary>
 		/// <param name="hand">Which hand should be overridden?</param>
-		/// <param name="joints">A 2D array of 25 joints that should be used
-		/// as StereoKit's hand information. See `Hand.fingers` for more 
-		/// information.</param>
+		/// <param name="joints">**This must hold 27 joints**, in world space.
+		/// The first 25 are the finger joints, in the same order as
+		/// `Hand.fingers`. Then comes the palm, and then the wrist, which only
+		/// use position and orientation. A shorter array makes StereoKit read
+		/// past its end!</param>
 		public static void HandOverride(Handed hand, in HandJoint[] joints)
 			=> NativeAPI.input_hand_override(hand, joints);
 		/// <summary>Clear out the override status from Input.HandOverride,
@@ -497,7 +506,8 @@ namespace StereoKit
 
 		/// <summary>StereoKit will use controller inputs to simulate an
 		/// articulated hand. This function allows you to add new simulated
-		/// poses to different controller or keyboard buttons!</summary>
+		/// poses to different controller or keyboard buttons! When several
+		/// poses match the current input, the one added last wins.</summary>
 		/// <param name="handJointsPalmRelative25">25 joint poses, thumb to pinky, and root
 		/// to tip with two duplicate poses for the thumb root joint. These
 		/// should be right handed, and relative to the palm joint.</param>
@@ -520,7 +530,9 @@ namespace StereoKit
 		public static void HandSimPoseRemove(HandSimId id)
 			=> NativeAPI.input_hand_sim_pose_remove(id);
 		/// <summary>This clears all registered hand simulation poses,
-		/// including the ones that StereoKit registers by default!</summary>
+		/// including the ones that StereoKit registers by default! There's no
+		/// way to restore those defaults afterwards, so plan on adding your
+		/// own.</summary>
 		public static void HandSimPoseClear()
 			=> NativeAPI.input_hand_sim_pose_clear();
 
@@ -530,7 +542,8 @@ namespace StereoKit
 		/// <param name="hand">If Handed.Max, this will set the value for 
 		/// both hands.</param>
 		/// <param name="visible">True, StereoKit renders this. False, it
-		/// doesn't.</param>
+		/// doesn't. Hands start visible in XR, and hidden in the Simulator,
+		/// Window and Offscreen app modes.</param>
 		public static void HandVisible(Handed hand, bool visible)
 			=> NativeAPI.input_hand_visible(hand, visible);
 		/// <summary>Returns whether StereoKit is set to render the
@@ -561,9 +574,11 @@ namespace StereoKit
 
 		/// <summary>Gets a tracked pose from the input system by type. These
 		/// are spatial poses provided by the XR runtime, such as hand or
-		/// controller positions and orientations.</summary>
+		/// controller positions and orientations. Check `Input.PoseState` to
+		/// see if the pose is currently tracked.</summary>
 		/// <param name="poseType">The type of pose to retrieve.</param>
-		/// <returns>The most recent pose of the given type.</returns>
+		/// <returns>The most recent pose of the given type, in world space.
+		/// </returns>
 		public static Pose Pose(InputPose poseType)
 			=> NativeAPI.input_pose(poseType);
 		/// <summary>Gets the tracking state of a tracked pose. This tells
@@ -604,19 +619,20 @@ namespace StereoKit
 		/// <summary>Returns the playback modes the given haptic output supports
 		/// right now. The result depends on which controller is active and which
 		/// OpenXR extensions are available, so it can change at runtime whenever
-		/// the active OpenXR interaction profile changes — typically when the
+		/// the active OpenXR interaction profile changes, typically when the
 		/// user picks up, sets down, or swaps a controller. Code that relies on
 		/// HapticWaveform or HapticCurve should check this first and fall back
 		/// to HapticPulse when the relevant capability bit is missing.</summary>
 		/// <param name="output">Which haptic output to query.</param>
 		/// <returns>A flags value with one bit per supported playback mode, or
-		/// None if the output isn't currently bound.</returns>
+		/// None if the output isn't currently bound. Haptics only work under
+		/// OpenXR, so this is always None in the other app modes.</returns>
 		public static InputHapticCaps HapticCaps(InputHaptic output)
 			=> NativeAPI.input_haptic_caps(output);
 
 		/// <summary>Reports the controller's preferred PCM sample rate in Hz.
 		/// Authoring HapticWaveform buffers at this rate avoids runtime
-		/// resampling, which matters for procedural / streaming use. Returns 0
+		/// resampling, which matters for procedural or streaming use. Returns 0
 		/// when the runtime accepts any rate or PCM playback isn't available
 		/// on this device.</summary>
 		/// <param name="output">Which haptic output to query.</param>
@@ -644,8 +660,8 @@ namespace StereoKit
 		/// call is a silent no-op on devices that lack XR_FB_haptic_pcm.
 		///
 		/// Buffers longer than the runtime's per-call limit are streamed
-		/// transparently — pass any length and StereoKit will drip-feed chunks
-		/// to the device over multiple frames. For procedural use, reuse the
+		/// transparently, so pass any length and StereoKit will drip-feed
+		/// chunks to the device over multiple frames. For procedural use, reuse the
 		/// same float[] buffer across calls to avoid per-frame allocations.
 		/// To explicitly cut a stream mid-playback, pass append=false here, or
 		/// call HapticStop / HapticPulse.</summary>
@@ -660,7 +676,7 @@ namespace StereoKit
 		/// cancels any current playback and starts the new buffer
 		/// immediately.</param>
 		public static void HapticWaveform(InputHaptic output, float[] samples, float sampleRateHz, bool append = false)
-			=> NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, out _);
+			=> NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, null);
 
 		/// <summary>Plays a PCM waveform and reports how many samples the
 		/// runtime had drained from the previously-submitted chunk by the time
@@ -676,11 +692,11 @@ namespace StereoKit
 		/// <param name="prevSamplesConsumed">Receives the runtime's
 		/// samplesConsumed count for the most recent chunk StereoKit submitted
 		/// to the device, or 0 if no chunk was in flight. This is reported at
-		/// chunk granularity, not at the granularity of HapticWaveform calls —
-		/// a single HapticWaveform call may span multiple internal chunks.
+		/// chunk granularity rather than per HapticWaveform call, since a
+		/// single HapticWaveform call may span multiple internal chunks.
 		/// </param>
 		public static void HapticWaveform(InputHaptic output, float[] samples, float sampleRateHz, bool append, out int prevSamplesConsumed)
-			=> NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, out prevSamplesConsumed);
+			{ fixed (int* p = &prevSamplesConsumed) NativeAPI.input_haptic_waveform(output, samples, samples?.Length ?? 0, sampleRateHz, append, p); }
 
 		/// <summary>Plays an amplitude envelope on the given output. Each
 		/// element is an unsigned amplitude in [0, 1] sampled at
@@ -714,23 +730,26 @@ namespace StereoKit
 		/// <summary>This will inject a key press event into StereoKit's input
 		/// event queue. It will be processed at the start of the next frame,
 		/// and will be indistinguishable from a physical key press. Remember
-		/// to release your key as well!
+		/// to release your key as well! This is safe to call from any thread.
 		///
 		/// This will _not_ submit text to StereoKit's text queue, so to type a
 		/// character into something like UI.Input, you must submit a
-		/// TextInject call. Editing keys are the other way around: backspace,
-		/// delete, enter, and escape act on UI.Input through this call.</summary>
+		/// TextInject call. Editing keys work the other way around, so
+		/// backspace, delete, enter, and escape act on UI.Input through this
+		/// call.</summary>
 		/// <param name="key">The key to press.</param>
 		public static void KeyInjectPress(Key key) => NativeAPI.input_key_inject_press(key);
 		/// <summary>This will inject a key release event into StereoKit's
 		/// input event queue. It will be processed at the start of the next
 		/// frame, and will be indistinguishable from a physical key release.
-		/// This should be preceded by a key press!
+		/// This should be preceded by a key press! This is safe to call from
+		/// any thread.
 		///
 		/// This will _not_ submit text to StereoKit's text queue, so to type a
 		/// character into something like UI.Input, you must submit a
-		/// TextInject call. Editing keys are the other way around: backspace,
-		/// delete, enter, and escape act on UI.Input through KeyInjectPress.</summary>
+		/// TextInject call. Editing keys work the other way around, so
+		/// backspace, delete, enter, and escape act on UI.Input through
+		/// KeyInjectPress.</summary>
 		/// <param name="key">The key to release.</param>
 		public static void KeyInjectRelease(Key key) => NativeAPI.input_key_inject_release(key);
 
@@ -774,7 +793,8 @@ namespace StereoKit
 		/// <summary>Injects text into StereoKit's keyboard event queue, as if
 		/// the user had typed or pasted it. It will be available at the start
 		/// of the next frame, and is indistinguishable from normal text entry.
-		/// The whole string arrives as one uninterrupted run of events.
+		/// The whole string arrives as one uninterrupted run of events, and
+		/// this is safe to call from any thread.
 		///
 		/// This is for text only. Carriage returns arrive as newlines, with
 		/// CRLF counting as a single one. Other control characters are ignored
@@ -866,64 +886,6 @@ namespace StereoKit
 				: Encoding.Convert(charEncoding, Encoding.UTF32, chars);
 			for (int i = 0; i + 4 <= bytes.Length; i += 4)
 				NativeAPI.input_text_inject_char(BitConverter.ToUInt32(bytes, i));
-		}
-
-		/// <summary>The number of Pointer inputs that StereoKit is tracking
-		/// that match the given filter.
-		/// </summary>
-		/// <param name="filter">You can filter input sources using this bit
-		/// flag.</param>
-		/// <returns>The number of Pointers StereoKit knows about that matches
-		/// the given filter.</returns>
-		[Obsolete("The Pointer system is superseded by the Interactor system, use Interactor.All instead.")]
-		public static int PointerCount(InputSource filter = InputSource.Any)
-			=> NativeAPI.input_pointer_count(filter);
-		/// <summary>This gets the pointer by filter based index.</summary>
-		/// <param name="index">Index of the pointer.</param>
-		/// <param name="filter">Filter used to search for the Pointer.</param>
-		/// <returns>The Pointer data.</returns>
-		[Obsolete("The Pointer system is superseded by the Interactor system, use Interactor.All and Interactor.Source instead.")]
-		public static Pointer Pointer(int index, InputSource filter = InputSource.Any)
-			=> NativeAPI.input_pointer(index, filter);
-
-		/// <summary>You can subscribe to input events from Pointer sources
-		/// here. StereoKit will call your callback and pass along a Pointer
-		/// that matches the position of that pointer at the moment the event
-		/// occurred. This can be more accurate than polling for input data,
-		/// since polling happens specifically at frame start.</summary>
-		/// <param name="eventSource">What input sources do we want to listen
-		/// for. This is a bit flag.</param>
-		/// <param name="eventTypes">What events do we want to listen for. This
-		/// is a bit flag.</param>
-		/// <param name="onEvent">The callback to call when the event occurs!
-		/// </param>
-		[Obsolete]
-		public static void Subscribe(InputSource eventSource, BtnState eventTypes, Action<InputSource, BtnState, Pointer> onEvent)
-		{
-		}
-		/// <summary>Unsubscribes a listener from input events.</summary>
-		/// <param name="eventSource">The source this listener was originally
-		/// registered for.</param>
-		/// <param name="eventTypes">The events this listener was originally
-		/// registered for.</param>
-		/// <param name="onEvent">The callback this listener originally used.
-		/// </param>
-		[Obsolete]
-		public static void Unsubscribe(InputSource eventSource, BtnState eventTypes, Action<InputSource, BtnState, Pointer> onEvent)
-		{
-		}
-		/// <summary>This function allows you to artifically insert an input
-		/// event, simulating any device source and event type you want.
-		/// </summary>
-		/// <param name="eventSource">The event source to simulate, this is a
-		/// bit flag.</param>
-		/// <param name="eventTypes">The event type to simulate, this is a bit
-		/// flag.</param>
-		/// <param name="pointer">The pointer data to pass along with this
-		/// simulated input event.</param>
-		[Obsolete]
-		public static void FireEvent(InputSource eventSource, BtnState eventTypes, Pointer pointer)
-		{
 		}
 	}
 }

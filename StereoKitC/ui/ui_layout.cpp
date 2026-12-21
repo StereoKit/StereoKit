@@ -6,6 +6,7 @@
 
 #include "ui_layout.h"
 #include "ui_theming.h"
+#include "ui_core.h"
 
 #include "../libraries/array.h"
 #include "../sk_math.h"
@@ -18,6 +19,7 @@ namespace sk {
 array_t<ui_window_t> skui_windows     = {};
 array_t<ui_layout_t> skui_layouts     = {};
 array_t<ui_pad_>     skui_panel_stack = {};
+int32_t              skui_layout_base = 0; // Layouts SK owns, the app can't pop these
 ui_settings_t        skui_settings    = {};
 bounds_t             skui_recent_layout;
 
@@ -37,6 +39,21 @@ void ui_layout_shutdown() {
 	skui_windows    .free();
 	skui_layouts    .free();
 	skui_panel_stack.free();
+}
+
+///////////////////////////////////////////
+
+void ui_layout_frame_begin() {
+	skui_layout_base = skui_layouts.count;
+}
+
+///////////////////////////////////////////
+
+void ui_layout_frame_end() {
+	ui_stack_settle(&skui_layouts,     skui_layout_base, "UI layouts");
+	ui_stack_settle(&skui_panel_stack, 0,                "UI panels");
+	skui_layouts.clear();
+	skui_layout_base = 0;
 }
 
 ///////////////////////////////////////////
@@ -338,7 +355,11 @@ void _ui_visualize_layout(ui_layout_t* layout) {
 
 ///////////////////////////////////////////
 
-void ui_layout_pop() {
+bool32_t ui_layout_try_pop() {
+	if (skui_layouts.count <= skui_layout_base) {
+		log_errf("Tried to pop too many %s! Do you have a push/pop mismatch?", "UI layouts");
+		return false;
+	}
 	ui_layout_t* layout = &skui_layouts.last();
 
 	// Some tools for debugging layouts
@@ -398,12 +419,19 @@ void ui_layout_pop() {
 	//	_ui_visualize_layout(layout);
 
 	skui_layouts.pop();
+	return true;
+}
+
+///////////////////////////////////////////
+
+void ui_layout_pop() {
+	ui_layout_try_pop();
 }
 
 ///////////////////////////////////////////
 
 ui_window_id ui_layout_curr_window() {
-	return skui_layouts.last().window;
+	return skui_layouts.count > 0 ? skui_layouts.last().window : -1;
 }
 
 ///////////////////////////////////////////
@@ -487,6 +515,10 @@ void ui_panel_begin(ui_pad_ padding) {
 ///////////////////////////////////////////
 
 void ui_panel_end() {
+	if (skui_panel_stack.count == 0) {
+		log_errf("Tried to pop too many %s! Do you have a push/pop mismatch?", "UI panels");
+		return;
+	}
 	ui_pad_ padding = skui_panel_stack.last();
 	
 	ui_layout_t* panel_layout = &skui_layouts.last();

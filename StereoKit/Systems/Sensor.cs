@@ -4,9 +4,8 @@ using System.Runtime.InteropServices;
 namespace StereoKit
 {
 	/// <summary>The Sensor class provides access to device sensor data.
-	/// Currently this includes depth sensing, with color camera support
-	/// planned for the future.</summary>
-	public static class Sensor
+	/// Currently this is depth sensing, see `Sensor.Depth`.</summary>
+	public unsafe static class Sensor
 	{
 		/// <summary>Provides access to real-time depth sensing from the
 		/// device, if available. Depth data is provided as a GPU texture
@@ -14,8 +13,13 @@ namespace StereoKit
 		/// view/projection information for each eye.
 		///
 		/// This is currently backed by XR_META_environment_depth on OpenXR
-		/// backends. If no depth provider is available, calls will
-		/// gracefully return false or no-op.</summary>
+		/// backends. If no depth provider is available, including in the
+		/// Simulator, Window and Offscreen app modes, calls will gracefully
+		/// return false, null, or do nothing.
+		///
+		/// Depth needs `PermissionType.DepthSensing`, and `Start` doesn't ask
+		/// for it! Request it yourself with `Permission.Request` and wait for
+		/// it to be granted, or `Start` fails with a logged warning.</summary>
 		public static class Depth
 		{
 			/// <summary>True when the depth system is available on the current
@@ -27,33 +31,36 @@ namespace StereoKit
 			public static bool IsRunning
 				=> NativeAPI.sensor_depth_running();
 
-			/// <summary>The system-managed depth texture. Available once the
+			/// <summary>The system-managed depth texture, or null until the
 			/// depth sensor has been started. Dimensions and format are
 			/// valid after the first frame.</summary>
 			public static Tex Texture
 			{
 				get {
 					IntPtr ptr = NativeAPI.sensor_depth_get_texture();
-					if (ptr == IntPtr.Zero) return null;
-					NativeAPI.tex_addref(ptr);
-					return new Tex(ptr);
+					return ptr == IntPtr.Zero ? null : new Tex(ptr);
 				}
 			}
 
 			/// <summary>Returns a bitmask of SensorDepthCaps indicating
 			/// which optional features are supported on the current platform
 			/// and backend.</summary>
-			/// <returns>Supported capability capabilities.</returns>
+			/// <returns>The optional features this device's depth provider
+			/// supports, or None without a provider.</returns>
 			public static SensorDepthCaps GetCapabilities()
 				=> NativeAPI.sensor_depth_get_capabilities();
 
 			/// <summary>Starts the depth provider with the given capabilities.
-			/// Unsupported capabilities for the current platform are silently
-			/// ignored. Must be called before TryGetLatestFrame will return
-			/// data.</summary>
-			/// <param name="capabilities">Optional capabilities to configure features like
-			/// hand removal or CPU data readback.</param>
-			/// <returns>True on success.</returns>
+			/// `PermissionType.DepthSensing` must already be granted, since
+			/// this doesn't request it. Unsupported capabilities for the
+			/// current platform are silently ignored. Must be called before
+			/// TryGetLatestFrame will return data.</summary>
+			/// <param name="capabilities">Optional features, like
+			/// `SensorDepthCaps.HandRemoval` to filter hands out of the depth
+			/// image.</param>
+			/// <returns>True on success. False when there's no depth provider,
+			/// or the runtime refused, like when the permission isn't granted.
+			/// </returns>
 			public static bool Start(SensorDepthCaps capabilities = SensorDepthCaps.None)
 				=> NativeAPI.sensor_depth_start(capabilities);
 
@@ -61,10 +68,9 @@ namespace StereoKit
 			public static void Stop()
 				=> NativeAPI.sensor_depth_stop();
 
-			/// <summary>Updates the active capabilities while the sensor is running.
-			/// Can enable or disable features like hand removal or CPU
-			/// readback at runtime. Unsupported capabilities are silently ignored.
-			/// </summary>
+			/// <summary>Updates the active capabilities while the sensor is
+			/// running, so you can turn features like hand removal on or off at
+			/// runtime. Unsupported capabilities are silently ignored.</summary>
 			/// <param name="capabilities">New set of capabilities to apply.</param>
 			/// <returns>True if the sensor is running and capabilities were applied.</returns>
 			public static bool SetCapabilities(SensorDepthCaps capabilities)
@@ -113,7 +119,7 @@ namespace StereoKit
 					data = new T[dataLength];
 
 				GCHandle pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
-				bool result = NativeAPI.sensor_depth_try_get_latest_data(out info, pinned.AddrOfPinnedObject(), out _, viewIndex);
+				bool result = NativeAPI.sensor_depth_try_get_latest_data(out info, pinned.AddrOfPinnedObject(), null, viewIndex);
 				pinned.Free();
 
 				return result;

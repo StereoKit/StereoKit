@@ -57,7 +57,8 @@ bool stereokit_systems_register() {
 
 	system_t sys_ui = { "UI" };
 	system_set_initialize_deps(sys_ui, "Defaults");
-	system_set_step_deps      (sys_ui, "Input", "FrameBegin");
+	// Renderer clears leftover Hierarchy pushes, which must happen before UI pushes its own.
+	system_set_step_deps      (sys_ui, "Input", "FrameBegin", "Renderer");
 	sys_ui.func_initialize = ui_init;
 	sys_ui.func_step       = ui_step;
 	sys_ui.func_shutdown   = ui_shutdown;

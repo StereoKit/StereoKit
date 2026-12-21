@@ -22,26 +22,26 @@ struct mesh_weights_t {
 };
 
 struct _mesh_t {
-	asset_header_t   header;
-	skr_mesh_t       gpu_mesh;
-	uint32_t         ind_draw;
-	bounds_t         bounds;
-	bool32_t         discard_data;
+	asset_header_t    header;
+	skr_mesh_t        gpu_mesh;
+	uint32_t          ind_draw;
+	bounds_t          bounds;
+	bool32_t          discard_data;
 	// Vertex format registry id, verts is vert_stride sized vertices in
 	// this format, the same bytes that the gpu mesh holds.
-	int32_t          vert_format;
-	bool32_t         vert_auto; // vert_t uploads pick the uv format
-	uint32_t         vert_stride;
-	void*            verts;
-	void*            inds;       // ind_stride sized indices, uint16_t or vind_t
-	uint32_t         ind_stride;
-	uint32_t         vert_count;
-	uint32_t         vert_capacity_bytes;
-	uint32_t         ind_count;
-	uint32_t         ind_capacity_bytes;
-	mesh_collision_t collision_data;
-	mesh_bvh_t*      bvh_data;
-	mesh_weights_t   skin_data;
+	int32_t           vert_format;
+	bool32_t          vert_auto; // vert_t uploads pick the uv format
+	uint32_t          vert_stride;
+	void*             verts;
+	void*             inds;       // ind_stride sized indices, uint16_t or vind_t
+	uint32_t          ind_stride;
+	uint32_t          vert_count;
+	uint32_t          vert_capacity_bytes;
+	uint32_t          ind_count;
+	uint32_t          ind_capacity_bytes;
+	mesh_collision_t* collision_data;
+	mesh_bvh_t*       bvh_data;
+	mesh_weights_t    skin_data;
 };
 
 void    mesh_destroy      (mesh_t mesh);

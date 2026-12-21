@@ -1,10 +1,13 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace StereoKit
 {
-	/// <summary>StereoKit initialization settings! Setup SK.settings with 
-	/// your data before calling SK.Initialize.</summary>
+	/// <summary>StereoKit initialization settings! Fill one out and pass it
+	/// to `SK.Initialize`. A default struct is a good start, since StereoKit
+	/// replaces zero fields with its defaults. `SK.Settings` gives you the
+	/// resolved values after initialization.</summary>
 	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
 	public struct SKSettings
 	{
@@ -25,8 +28,9 @@ namespace StereoKit
 		/// instead! By default, (DisplayBlend.None) this uses the runtime's
 		/// preference.</summary>
 		public DisplayBlend blendPreference;
-		/// <summary>If the preferred display fails, should we avoid falling
-		/// back to flatscreen and just crash out? Default is false.</summary>
+		/// <summary>If the requested mode fails, StereoKit normally falls back
+		/// to the Simulator. Set this to true to make `SK.Initialize` return
+		/// false instead. Default is false.</summary>
 		public  bool        noFlatscreenFallback { get { return _noFlatscreenFallback>0; } set { _noFlatscreenFallback = value?1:0; } }
 		private int        _noFlatscreenFallback;
 		/// <summary>What kind of depth buffer should StereoKit use? A fast
@@ -38,9 +42,10 @@ namespace StereoKit
 		public DepthMode    depthMode;
 		/// <summary> What kind of color buffer should StereoKit use for the
 		/// primary display surface? By default StereoKit will let the XR
-		/// runtime choose from a list that StereoKit likes. This is generally
-		/// the best choice, as the runtime can pick surface formats that can
-		/// improve performance. If a requested format is not available,
+		/// runtime choose from a list that StereoKit likes, and uses Bgra32
+		/// in the Simulator and Window modes. Letting the runtime choose is
+		/// generally the best choice, as it can pick surface formats that
+		/// improve performance. If XR can't provide the requested format,
 		/// StereoKit will fall back to the XR runtime's preference.</summary>
 		public TexFormat    colorFormat;
 		/// <summary> The default log filtering level. This can be changed at
@@ -49,47 +54,50 @@ namespace StereoKit
 		/// that. Default is LogLevel.Diagnostic.</summary>
 		public LogLevel     logFilter;
 		/// <summary>If the runtime supports it, should this application run
-		/// as an overlay above existing applications? Check
-		/// SK.System.overlayApp after initialization to see if the runtime
-		/// could comply with this flag. This will always force StereoKit to
-		/// work in a blend compositing mode.</summary>
+		/// as an overlay above existing applications? If `blendPreference`
+		/// is None, an overlay app uses Blend. Check `SK.System.overlayApp`
+		/// after initialization to see whether it worked.</summary>
 		public  bool        overlayApp { get { return _overlayApp > 0; } set { _overlayApp = value?1:0; } }
 		private int        _overlayApp;
 		/// <summary>For overlay applications, this is the order in which
 		/// apps should be composited together. 0 means first, bottom of the
 		/// stack, and uint.MaxValue is last, on top of the stack.</summary>
 		public uint         overlayPriority;
-		/// <summary>If using Runtime.Flatscreen, the pixel position of the
-		/// window on the screen.</summary>
+		/// <summary>Pixel position of the desktop window in the Simulator and
+		/// Window modes. Setting any of the four flatscreen fields uses them
+		/// instead of the window location StereoKit saved from the last run.
+		/// </summary>
 		public int flatscreenPosX;
-		/// <summary>If using Runtime.Flatscreen, the pixel position of the
-		/// window on the screen.</summary>
+		/// <summary>Pixel position of the desktop window in the Simulator and
+		/// Window modes. Setting any of the four flatscreen fields uses them
+		/// instead of the window location StereoKit saved from the last run.
+		/// </summary>
 		public int flatscreenPosY;
-		/// <summary>If using Runtime.Flatscreen, the pixel size of the
-		/// window on the screen.</summary>
+		/// <summary>Pixel width of the desktop window in the Simulator and
+		/// Window modes. Defaults to 1280. Setting any of the four flatscreen
+		/// fields uses them instead of the window location StereoKit saved
+		/// from the last run.</summary>
 		public int flatscreenWidth;
-		/// <summary>If using Runtime.Flatscreen, the pixel size of the
-		/// window on the screen.</summary>
+		/// <summary>Pixel height of the desktop window in the Simulator and
+		/// Window modes. Defaults to 720. Setting any of the four flatscreen
+		/// fields uses them instead of the window location StereoKit saved
+		/// from the last run.</summary>
 		public int flatscreenHeight;
 		/// <summary>In the Simulator and Window app modes, ask for the
 		/// desktop window to start out fullscreen! Like
-		/// `AppWindow.RequestFullscreen`, this is only ever a request: window
+		/// `AppWindow.RequestFullscreen`, this is only ever a request. Window
 		/// managers can refuse it, and browsers wait for a user gesture, so
 		/// check `AppWindow.Main.Fullscreen` for the window's real state.
 		/// Default is false.</summary>
 		public  bool fullscreen { get { return _fullscreen > 0; } set { _fullscreen = value ? 1 : 0; } }
 		private int _fullscreen;
-		/// <summary>By default, StereoKit will open a desktop window for
-		/// keyboard input due to lack of XR-native keyboard APIs on many
-		/// platforms. If you don't want this, you can disable it with
-		/// this setting!</summary>
+		/// <summary>This has no effect. StereoKit no longer opens a desktop
+		/// input window.</summary>
+		[Obsolete("No effect, StereoKit no longer opens a desktop input window.")]
 		public  bool disableDesktopInputWindow { get { return _disableDesktopInputWindow > 0; } set { _disableDesktopInputWindow = value ? 1 : 0; } }
 		private int _disableDesktopInputWindow;
-		/// <summary>By default, StereoKit will slow down when the
-		/// application is out of focus. This is useful for saving processing
-		/// power while the app is out-of-focus, but may not always be
-		/// desired. In particular, running multiple copies of a SK app for
-		/// testing networking code may benefit from this setting.</summary>
+		/// <summary>Use `standbyMode` with `StandbyMode.None` instead. While
+		/// `standbyMode` is Default, true here means None.</summary>
 		[Obsolete("Use SKSettings.standbyMode with StandbyMode.None instead.")]
 		public bool disableUnfocusedSleep { get { return _disableUnfocusedSleep > 0; } set { _disableUnfocusedSleep = value ? 1 : 0; } }
 		private int _disableUnfocusedSleep;
@@ -117,62 +125,70 @@ namespace StereoKit
 		/// StereoKit actually landed on.</summary>
 		public OriginMode origin;
 
-		/// <summary>If StereoKit has nothing to render for this frame, it
-		/// skips submitting a projection layer to OpenXR entirely.</summary>
+		/// <summary>If there's nothing in the primary render list for a
+		/// frame, skip submitting a projection layer to OpenXR for it.
+		/// Default is false.</summary>
 		public bool omitEmptyFrames { get { return _omitEmptyFrames > 0; } set { _omitEmptyFrames = value ? 1 : 0; } }
 		private int _omitEmptyFrames;
 
-		/// <summary>Configures StereoKit's behavior during device standby. By
-		/// default in v0.4, SK will completely pause the main thread and
-		/// disable audio. In v0.3, SK will continue to execute at a throttled
-		/// pace, and audio will remain on.</summary>
+		/// <summary>How StereoKit behaves while the XR device is in standby,
+		/// and while a flatscreen window is unfocused. See `StandbyMode` for
+		/// what each mode does. The default is currently Pause, which pauses
+		/// the main thread and audio.</summary>
 		public StandbyMode standbyMode;
 
 		/// <summary>A pointer to the JNI's JavaVM structure, only used for
 		/// Android applications. This is optional, even for Android.</summary>
 		public IntPtr androidJavaVm;
-		/// <summary>A JNI reference to an android.content.Context associated
-		/// with the application, only used for Android applications. Xamarin
-		/// and Maui apps will use the MainActivity.Handle for this.</summary>
+		/// <summary>Android only, and required there, since initialization
+		/// fails without a Context. A JNI reference to an
+		/// android.content.Context for the application, usually your
+		/// Activity's Handle. Setting `SK.AndroidActivity` instead fills this
+		/// in for you. Any Context works, but a Service or other non-Activity
+		/// Context loses the keyboard, window, file picker and permission
+		/// features.</summary>
 		public IntPtr androidActivity;
 
-		/// <summary>Name of the application, this shows up an the top of the
-		/// Win32 window, and is submitted to OpenXR. OpenXR caps this at 128
-		/// characters.</summary>
-		public string appName {
-			set {
-				if (_appName != IntPtr.Zero) Marshal.FreeHGlobal(_appName);
-
-				if (string.IsNullOrEmpty(value))
-				{
-					_appName = IntPtr.Zero;
-					return;
-				}
-
-				byte[] str = NativeHelper.ToUtf8(value);
-				_appName = Marshal.AllocHGlobal(str.Length);
-				Marshal.Copy(str, 0, _appName, str.Length);
+		// One native copy per distinct value for the life of the process, so
+		// no copy of this struct ever frees memory another copy still uses.
+		static readonly Dictionary<string, IntPtr> _strings = new Dictionary<string, IntPtr>();
+		static IntPtr InternString(string value)
+		{
+			if (string.IsNullOrEmpty(value)) return IntPtr.Zero;
+			lock (_strings)
+			{
+				if (_strings.TryGetValue(value, out IntPtr existing)) return existing;
+				IntPtr ptr = Marshal.StringToCoTaskMemUTF8(value);
+				_strings.Add(value, ptr);
+				return ptr;
 			}
-			get => Marshal.PtrToStringAnsi(_appName);
+		}
+		// Settings from native point at StereoKit's own copies, which it
+		// frees at shutdown, so swap them for interned ones.
+		internal void OwnStrings()
+		{
+			appName           = appName;
+			assetsFolder      = assetsFolder;
+			defaultFontFamily = defaultFontFamily;
+		}
+
+		/// <summary>Name of the application, and also its identity, so pick
+		/// something stable and filesystem-safe! It names the folder for
+		/// saved data like the window position, the Wayland app_id and X11
+		/// window class, and the Windows registry key, so renaming it later
+		/// loses that data. It's also the desktop window's title and the log
+		/// name, and it's submitted to OpenXR, which caps it at 128
+		/// characters. Defaults to the entry assembly's name.</summary>
+		public string appName {
+			set => _appName = InternString(value);
+			get => Marshal.PtrToStringUTF8(_appName);
 		}
 		/// <summary>Where to look for assets when loading files! Final path
 		/// will look like '[assetsFolder]/[file]', so a trailing '/' is
 		/// unnecessary.</summary>
 		public string assetsFolder {
-			set {
-				if (_assetsFolder != IntPtr.Zero) Marshal.FreeHGlobal(_assetsFolder);
-
-				if (string.IsNullOrEmpty(value))
-				{
-					_assetsFolder = IntPtr.Zero;
-					return;
-				}
-
-				byte[] str = NativeHelper.ToUtf8(value);
-				_assetsFolder = Marshal.AllocHGlobal(str.Length);
-				Marshal.Copy(str, 0, _assetsFolder, str.Length);
-			}
-			get => Marshal.PtrToStringAnsi(_assetsFolder);
+			set => _assetsFolder = InternString(value);
+			get => Marshal.PtrToStringUTF8(_assetsFolder);
 		}
 		/// <summary>A CSS-style comma-separated list of font families to use
 		/// for StereoKit's default font, e.g. "Segoe UI, Arial, sans-serif".
@@ -181,28 +197,44 @@ namespace StereoKit
 		/// empty, or unresolvable, StereoKit falls back to its built-in
 		/// per-platform default font selection.</summary>
 		public string defaultFontFamily {
-			set {
-				if (_defaultFontFamily != IntPtr.Zero) Marshal.FreeHGlobal(_defaultFontFamily);
-
-				if (string.IsNullOrEmpty(value))
-				{
-					_defaultFontFamily = IntPtr.Zero;
-					return;
-				}
-
-				byte[] str = NativeHelper.ToUtf8(value);
-				_defaultFontFamily = Marshal.AllocHGlobal(str.Length);
-				Marshal.Copy(str, 0, _defaultFontFamily, str.Length);
-			}
-			get => Marshal.PtrToStringAnsi(_defaultFontFamily);
+			set => _defaultFontFamily = InternString(value);
+			get => Marshal.PtrToStringUTF8(_defaultFontFamily);
 		}
 	}
 
-	public partial struct SystemInfo
+	public partial struct FOVInfo
 	{
-		/// <summary>Obsolete, please use Device.DisplayBlend</summary>
-		[Obsolete("Obsolete, please use Device.DisplayBlend", true)]
-		public DisplayBlend displayType { get => DisplayBlend.None;  set { } }
+		/// <summary>Total horizontal field of view in degrees, `right - left`.</summary>
+		public float Horizontal => right - left;
+		/// <summary>Total vertical field of view in degrees, `top - bottom`.</summary>
+		public float Vertical   => top - bottom;
+
+		/// <summary>Creates a field of view from edge angles away from
+		/// forward, in degrees. Left and bottom are usually negative.</summary>
+		/// <param name="left">Left edge angle, in degrees.</param>
+		/// <param name="right">Right edge angle, in degrees.</param>
+		/// <param name="top">Top edge angle, in degrees.</param>
+		/// <param name="bottom">Bottom edge angle, in degrees.</param>
+		public FOVInfo(float left, float right, float top, float bottom)
+		{
+			this.left   = left;
+			this.right  = right;
+			this.top    = top;
+			this.bottom = bottom;
+		}
+	}
+
+	public partial struct ViewInfo
+	{
+		/// <summary>Creates a viewpoint from a world space Pose and a field
+		/// of view relative to it.</summary>
+		/// <param name="pose">Where this viewpoint is, in world space.</param>
+		/// <param name="fov">Field of view relative to its pose, in degrees.</param>
+		public ViewInfo(Pose pose, FOVInfo fov)
+		{
+			this.pose = pose;
+			this.fov  = fov;
+		}
 	}
 
 	public partial struct AudioEnvironment
@@ -212,22 +244,25 @@ namespace StereoKit
 		// a field or two, and assign it to Audio.Environment.
 
 		/// <summary>No environmental acoustics at all, sounds play dry. This
-		/// is the default, and costs nothing - the right choice for AR, where
-		/// synthetic reverb would fight the real room's acoustics.</summary>
+		/// is the default, and it costs nothing. It's the right choice for
+		/// AR, where synthetic reverb would fight the real room's acoustics.
+		/// </summary>
 		public static readonly AudioEnvironment Off    = new AudioEnvironment { wet = 0,     decay = 0.4f,  damp = 0.55f, size = 7,  scatter = 0.6f, reflect = 0.55f };
-		/// <summary>A small furnished room: a short, balanced tail.</summary>
+		/// <summary>A small furnished room, with a short, balanced tail.
+		/// </summary>
 		public static readonly AudioEnvironment Room   = new AudioEnvironment { wet = 0.17f, decay = 0.4f,  damp = 0.55f, size = 7,  scatter = 0.6f, reflect = 0.55f };
-		/// <summary>A large hall: a long, bright, spacious tail.</summary>
+		/// <summary>A large hall, with a long, bright, spacious tail.
+		/// </summary>
 		public static readonly AudioEnvironment Hall   = new AudioEnvironment { wet = 0.22f, decay = 1.4f,  damp = 0.45f, size = 16, scatter = 0.7f, reflect = 0.55f };
-		/// <summary>A cavern: a very long, dense tail with hard
+		/// <summary>A cavern, with a very long, dense tail off hard
 		/// surfaces.</summary>
 		public static readonly AudioEnvironment Cave   = new AudioEnvironment { wet = 0.3f,  decay = 2.6f,  damp = 0.2f,  size = 22, scatter = 0.8f, reflect = 0.7f  };
-		/// <summary>A forest: no walls, just a short dark scatter off trunks
-		/// and foliage - quiet, but unmistakably
-		/// outdoors-with-presence.</summary>
+		/// <summary>A forest has no walls, just a short dark scatter off
+		/// trunks and foliage. It's quiet, but you can tell you're outdoors
+		/// somewhere with stuff around you.</summary>
 		public static readonly AudioEnvironment Forest = new AudioEnvironment { wet = 0.11f, decay = 0.5f,  damp = 0.9f,  size = 12, scatter = 0.9f, reflect = 0.12f };
-		/// <summary>An open field: nearly dry, the faintest hint of ground
-		/// scatter. Openness itself is the cue.</summary>
+		/// <summary>An open field is nearly dry, with the faintest hint of
+		/// ground scatter. The openness itself is the cue.</summary>
 		public static readonly AudioEnvironment Field  = new AudioEnvironment { wet = 0.05f, decay = 0.25f, damp = 0.9f,  size = 8,  scatter = 0.7f, reflect = 0.06f };
 	}
 
@@ -511,8 +546,8 @@ namespace StereoKit
 		/// without firing because the interactor moved too far away?</summary>
 		/// <returns>True if just canceled, false if not.</returns>
 		public static bool IsJustCanceled(this BtnState state) => (state & BtnState.JustCanceled) > 0;
-		/// <summary>Was the button either presses or released this frame?
-		/// </summary>
+		/// <summary>Was the button pressed, released, or canceled this
+		/// frame?</summary>
 		/// <returns>True if the state just changed this frame, false if not.
 		/// </returns>
 		public static bool IsChanged(this BtnState state) => (state & BtnState.Changed) > 0;
@@ -558,14 +593,7 @@ namespace StereoKit
 		public static bool IsRotKnown   (this PoseState state) => (state & PoseState.RotKnown   ) > 0;
 	}
 
-	public partial struct Pointer
-	{
-		/// <summary>Convenience property that turns ray.position and orientation
-		/// into a Pose.</summary>
-		public Pose Pose => new Pose(ray.position, orientation);
-	}
-
-	public partial struct Mouse
+	public unsafe partial struct Mouse
 	{
 		/// <summary>Ray representing the position and orientation that the
 		/// current Input.Mouse.pos is pointing in.</summary>
@@ -573,7 +601,8 @@ namespace StereoKit
 		{
 			get
 			{
-				NativeAPI.ray_from_mouse(pos, out Ray ray);
+				Ray ray;
+				NativeAPI.ray_from_mouse(pos, &ray);
 				return ray;
 			}
 		}
@@ -596,13 +625,14 @@ namespace StereoKit
 	/// <summary>A callback for receiving the pixel data of a screenshot, instead
 	/// of saving it directly to a file.</summary>
 	/// <param name="data">The pointer to the pixel data, laid out according to
-	/// format. A fare warning that the memory *will* be freed once this callback
+	/// format. A fair warning that the memory *will* be freed once this callback
 	/// completes, so if you need to reference this data elsewhere, be sure to
-	/// store a copy of it!</param>
+	/// store a copy of it! This is mapped GPU memory and often uncached, so
+	/// copy it out before doing any random-access reads.</param>
 	/// <param name="format">The pixel format of the data, matching the texFormat
 	/// requested when the screenshot was scheduled.</param>
-	/// <param name="width">The width of the image.</param>
-	/// <param name="height">The height of the image.</param>
+	/// <param name="width">The width of the image, in pixels.</param>
+	/// <param name="height">The height of the image, in pixels.</param>
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 	public delegate void ScreenshotCallback(IntPtr data, TexFormat format, int width, int height);
 
@@ -639,19 +669,20 @@ namespace StereoKit
 	public delegate void AssetOnLoadCallback(IntPtr asset, IntPtr context);
 
 	/// <summary>A callback for generating audio samples procedurally, one
-	/// sample at a time. Convenient, but crosses the interop boundary per
-	/// sample - for long generations, prefer the buffer overload of
-	/// Sound.Generate.</summary>
-	/// <param name="sampleTime">The time of the sample being generated.</param>
+	/// sample at a time. Convenient, but it crosses the interop boundary for
+	/// every sample, so for long generations, prefer the buffer overload of
+	/// `Sound.Generate`.</summary>
+	/// <param name="sampleTime">The time of the sample being generated, in
+	/// seconds from the start of the sound.</param>
 	/// <returns>The audio sample value, typically in the range of -1 to 1.</returns>
 	public delegate float AudioGenerator(float sampleTime);
 
 	/// <summary>A callback for generating a whole buffer of audio samples
 	/// at once! Fill the provided buffer completely with values in the -1
 	/// to +1 range. frameStart / 48,000 is the time of the buffer's first
-	/// frame. For multi-channel sounds the buffer holds frames-x-channels
-	/// interleaved samples - for mono, frames and samples are the same
-	/// thing.</summary>
+	/// frame. For multi-channel sounds the buffer holds frames times
+	/// channels interleaved samples, and for mono, frames and samples are
+	/// the same thing.</summary>
 	/// <param name="samples">Fill this entire buffer with your audio
 	/// samples, interleaved when multi-channel.</param>
 	/// <param name="frameStart">Index of the buffer's first frame within
@@ -660,8 +691,8 @@ namespace StereoKit
 
 	/// <summary>The raw native callback shape backing both public generator
 	/// delegates, where samples land directly in StereoKit's own buffer.
-	/// This is a low-level interop type - prefer AudioBufferGenerator or
-	/// AudioGenerator with Sound.Generate.</summary>
+	/// This is a low-level interop type, so prefer `AudioBufferGenerator`
+	/// or `AudioGenerator` with `Sound.Generate`.</summary>
 	/// <param name="outSamples">Native pointer to the buffer to fill with
 	/// interleaved float samples, frames x channels floats.</param>
 	/// <param name="frameStart">Index of the buffer's first frame, at 48,000
@@ -670,8 +701,8 @@ namespace StereoKit
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 	public delegate void AudioGeneratorBatch(IntPtr outSamples, ulong frameStart, ulong frameCount);
 
-	/// <summary>Extra parameters for playing a sound with sound_play,
-	/// this is the raw native layout - the public API is SoundPlay.</summary>
+	/// <summary>Extra parameters for playing a sound with sound_play. This
+	/// is the raw native layout, and the public API is SoundPlay.</summary>
 	[StructLayout(LayoutKind.Sequential)]
 	internal struct sound_play_t
 	{
@@ -693,49 +724,42 @@ namespace StereoKit
 	public struct SoundPlay
 	{
 		/// <summary>A 0-1 volume trim on top of the Sound's Decibels
-		/// loudness. 0 is treated as the default full trim of 1, use a tiny
-		/// value for real silence. Values above 1 amplify, negatives clamp
-		/// to 0.</summary>
+		/// loudness. 0 is treated as the default full trim of 1, so use a
+		/// tiny value for real silence. Values above 1 amplify, negatives
+		/// clamp to 0.</summary>
 		public float volume;
 		/// <summary>Playback rate multiplier, clamped to 0.25-4. 1 is
-		/// normal speed, 2 is twice as fast and an octave up. 0 is treated
-		/// as 1.</summary>
+		/// normal speed, 2 is twice as fast and an octave up. 0 or less is
+		/// treated as 1.</summary>
 		public float pitch;
 		/// <summary>Apparent size of the source, 0-1. 0 is a point in
 		/// space, 1 fills the whole sound field evenly. Great for wind,
-		/// rivers and rumble, but keep transients like impacts at 0 - width
-		/// smears their attack.</summary>
+		/// rivers and rumble, but keep transients like impacts at 0, since
+		/// width smears their attack.</summary>
 		public float spread;
 		/// <summary>Seconds before the sound actually starts playing,
 		/// sample accurate. SoundFlags.PropagationDelay adds
 		/// distance/343m/s on top of this.</summary>
 		public float delay;
 		/// <summary>Low-pass filter cutoff override in Hz for this voice.
-		/// 0 uses the automatic distance model.</summary>
+		/// 0 uses the automatic distance and direction model.</summary>
 		public float cutoff;
 		/// <summary>The volume category this sound belongs to,
 		/// SoundBus.Sfx when zeroed.</summary>
 		public SoundBus bus;
 		/// <summary>See SoundFlags!</summary>
 		public SoundFlags flags;
-		/// <summary>Optional emitter shape: 1 point is a sphere, 2+ a
-		/// rounded polyline. The emitter follows the listener along the
-		/// shape - position becomes the closest point, and apparent size
-		/// grows as the shape fills more of the view, going fully diffuse
-		/// inside it. Points are copied at play, max 32. Null means a point
-		/// source at the play position.</summary>
+		/// <summary>Optional emitter shape, where 1 point is a sphere, and 2
+		/// or more is a rounded polyline. The emitter follows the listener
+		/// along the shape, so its position becomes the closest point, and
+		/// its apparent size grows as the shape fills more of the view,
+		/// going fully diffuse inside it. Points are copied at play, max 32.
+		/// Null means a point source at the play position.</summary>
 		public Vec3[] shape;
 		/// <summary>Radius of the shape's sphere or polyline tube, in
 		/// meters.</summary>
 		public float shapeRadius;
 	}
-
-	/// <summary>A callback for when input events occur.</summary>
-	/// <param name="source">The source of the input event.</param>
-	/// <param name="inputEvent">The state of the input event.</param>
-	/// <param name="pointer">Information about the pointer that triggered the event.</param>
-	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	public delegate void InputEventCallback(InputSource source, BtnState inputEvent, in Pointer pointer);
 
 	/// <summary>Id of a simulated hand pose, for use with
 	/// `Input.HandSimPoseRemove`</summary>
@@ -770,8 +794,9 @@ namespace StereoKit
 
 	/// <summary>This represents an identifier for some item, calculated by
 	/// hashing some or all of that item's data! StereoKit frequently uses id
-	/// hashes to represent UI elements. See `UI.StackHash` for creating a UI
-	/// identifier.</summary>
+	/// hashes to represent UI elements, and for Material parameter names. See
+	/// `UI.StackHash` for creating a UI identifier, or `Hash` for hashing
+	/// your own data.</summary>
 	[StructLayout(LayoutKind.Sequential)]
 	public struct IdHash : IEquatable<IdHash>
 	{

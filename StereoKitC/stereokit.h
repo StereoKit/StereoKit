@@ -36,7 +36,6 @@
 #define SK_EXTERN extern "C"
 #define sk_default(...) = __VA_ARGS__
 #define sk_ref(x) x&
-#define sk_ref_arr(x) x*&
 #define SK_MakeFlag(enumType) \
 inline enumType  operator| (enumType  a, enumType b)        { return static_cast<enumType>(static_cast<int>(a) | static_cast<int>(b)); } \
 inline enumType &operator|=(enumType& a, const enumType& b) { a = a | b; return a; } \
@@ -47,7 +46,6 @@ inline enumType  operator~ (const enumType& a)              { return static_cast
 #define SK_EXTERN
 #define sk_default(...)
 #define sk_ref(x) x*
-#define sk_ref_arr(x) x**
 #define SK_MakeFlag(enumType)
 #endif
 
@@ -70,34 +68,49 @@ typedef uint64_t id_hash_t;
 /*A 128 bit universally unique identifier, with bytes in the standard
   RFC 4122 order, so they read the same as the usual
   xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx text form. All zeros is the nil
-  UUID, which never identifies anything.*/
+  UUID, which never identifies anything. Windows spatial graph node ids
+  use the mixed-endian Windows GUID layout instead, so those aren't
+  sk_uuid_t values.*/
 typedef struct sk_uuid_t {
 	uint8_t bytes[16];
 } sk_uuid_t;
 
+/*A 2 component vector composed of floating point values.*/
 typedef struct vec2 {
 	float x;
 	float y;
 } vec2;
+/*A 3 component vector composed of floating point values. StereoKit's
+  coordinate system is right-handed, with +X right, +Y up, and -Z forward,
+  and spatial values are in meters.*/
 typedef struct vec3 {
 	float x;
 	float y;
 	float z;
 } vec3;
+/*A 4 component vector composed of floating point values.*/
 typedef struct vec4 {
 	float x;
 	float y;
 	float z;
 	float w;
 } vec4;
+/*A rotation quaternion, with x, y and z as the vector part and w as the
+  scalar part. The identity rotation is {0,0,0,1}, so a zeroed quat is
+  _not_ a valid rotation. Start from `quat_identity` instead.*/
 typedef struct quat {
 	float x;
 	float y;
 	float z;
 	float w;
 } quat;
+/*A 4x4 row-major transform matrix. StereoKit uses row vectors, so points
+  transform as `point * matrix`, translation lives in `row[3]`, and
+  `matrix_mul(a, b)` gives a transform that applies `a` first, then `b`.*/
 typedef union matrix {
+	/*The matrix as 4 rows of 4 floats.*/
 	vec4 row[4];
+	/*The same 16 floats, in row-major order.*/
 	float m[16];
 } matrix;
 /*A 2D rectangle, defined by position and dimensions.*/
@@ -111,24 +124,58 @@ typedef struct rect_t {
 	/*The height of the rectangle.*/
 	float h;
 } rect_t;
+/*A position and a direction indicating a ray through space! This is a
+  great tool for intersection testing with geometrical shapes.*/
 typedef struct ray_t {
+	/*The position or origin point of the ray.*/
 	vec3 pos;
+	/*The direction the ray is facing. This doesn't need to be normalized,
+	  but distances along the ray are then in multiples of its length.*/
 	vec3 dir;
 } ray_t;
+/*An axis aligned bounding box, defined by its center and its full size.*/
 typedef struct bounds_t {
+	/*The exact center of the box.*/
 	vec3 center;
+	/*The total size of the box from one side to the other, so the width,
+	  height, and depth. This is the full size, not a half extent.*/
 	vec3 dimensions;
 } bounds_t;
+/*A plane stored as the ax + by + cz + d = 0 formula, where the normal is
+  a,b,c.*/
 typedef struct plane_t {
+	/*The direction the plane is facing. `plane_from_points` doesn't
+	  normalize this, so don't assume it's unit length.*/
 	vec3  normal;
+	/*The d in ax + by + cz + d = 0, which is -dot(normal, point) for any
+	  point on the plane. With a unit normal, this is the negative of the
+	  plane's distance from the origin along its normal.*/
 	float d;
 } plane_t;
+/*A sphere, defined by a center position and a radius.*/
 typedef struct sphere_t {
+	/*Center of the sphere.*/
 	vec3  center;
+	/*Distance from the center to the surface of the sphere, in meters. This
+	  is the radius, not the diameter.*/
 	float radius;
 } sphere_t;
+/*A convex volume bounded by six planes, like the region a camera can
+  see. Each plane's normal is unit length and points inward, so a point is
+  inside when dot(normal, point) + d is zero or more for every plane. A
+  zeroed frustum contains everything.*/
+typedef struct frustum_t {
+	/*The bounding planes, in the order left, right, top, bottom, near,
+	  far.*/
+	plane_t planes[6];
+} frustum_t;
+/*A position and an orientation, without scale. A zeroed pose has a
+  zeroed quat, which isn't a valid rotation, so start from `pose_identity`
+  instead.*/
 typedef struct pose_t {
+	/*Location of the pose, in meters.*/
 	vec3 position;
+	/*Orientation of the pose, as a rotation from forward (-Z).*/
 	quat orientation;
 } pose_t;
 
@@ -178,13 +225,13 @@ typedef enum app_mode_ {
   StereoKit uses!*/
 typedef enum depth_mode_ {
 	/*Default mode, uses the OpenXR runtime's preferred depth format. This is
-	  typically 16 bit on standalone/battery powered devices like Quest and
-	  HoloLens, and 32 bit on higher powered platforms like PC. If you need a
+	  typically 16 bit on standalone/battery powered devices like Quest, and
+	  32 bit on higher powered platforms like PC. If you need a
 	  far view distance even on mobile devices, prefer D32 or Stencil instead.*/
 	depth_mode_default = 0,
-	/*16 bit depth buffer, this is fast and recommended for
-	  devices like the HoloLens. This is especially important for fast
-	  depth based reprojection. Far view distances will suffer here
+	/*16 bit depth buffer, this is fast and a good fit for standalone
+	  headsets. This is especially important for fast depth based
+	  reprojection. Far view distances will suffer here
 	  though, so keep your clipping far plane as close as possible.*/
 	depth_mode_d16,
 	/*32 bit depth buffer, should look great at any distance! 
@@ -194,8 +241,8 @@ typedef enum depth_mode_ {
 	depth_mode_d32,
 	/*24 bit depth buffer with 8 bits of stencil data. 24 bits
 	  is generally plenty for a depth buffer, so using the rest for 
-	  stencil can open up some nice options! StereoKit has limited
-	  stencil support right now though (v0.3).*/
+	  stencil can open up some nice options! StereoKit has no API for
+	  stencil operations yet though.*/
 	depth_mode_stencil,
 } depth_mode_;
 
@@ -226,14 +273,14 @@ typedef enum depth_mode_ {
     _not_ "_srgb" is generally linear.
 
   Block-compressed formats (BC, ETC, ASTC, PVRTC, ATC) trade a
-  little quality for a big drop in memory and bandwidth: each
+  little quality for a big drop in memory and bandwidth. Each
   format packs an NxN block of pixels into a fixed payload, so
   cost is measured in bits-per-pixel rather than bits-per-channel.
-  Hardware support varies - prefer BC on desktop/console, ASTC on
-  modern mobile. They're sample-only; you can't render to them.*/
+  Hardware support varies, so prefer BC on desktop/console and ASTC
+  on modern mobile. They're sample-only, so you can't render to them.*/
 typedef enum tex_format_ {
-	/*Default zero value for TexFormat! Uninitialized formats land
-	  here and **** **** up so you know to assign one properly :)*/
+	/*Default zero value for TexFormat, which isn't a real format. Where a
+	  format is optional, this means "none" or "use the default".*/
 	tex_format_none = 0,
 
 	/*8-bit sRGB R/G/B/A. The default for human-viewed color
@@ -241,10 +288,7 @@ typedef enum tex_format_ {
 	  textures (normals, masks, rough/metal) use Rgba32Linear
 	  instead.*/
 	tex_format_rgba32_srgb,
-	/*8-bit sRGB R/G/B/A. The default for human-viewed color
-	  images, and a clean match for the Color32 struct! For data
-	  textures (normals, masks, rough/metal) use Rgba32Linear
-	  instead.*/
+	/*Same as Rgba32Srgb, under its shorter name.*/
 	tex_format_rgba32 = tex_format_rgba32_srgb,
 	/*8-bit linear R/G/B/A. Use this for data textures (normals,
 	  masks, rough/metal) where you don't want the GPU's automatic
@@ -254,9 +298,7 @@ typedef enum tex_format_ {
 	  swapped to match the byte order some GPUs and Windows
 	  swapchains prefer. Most code can stick with Rgba32Srgb!*/
 	tex_format_bgra32_srgb,
-	/*8-bit sRGB B/G/R/A. Same as Rgba32Srgb but with R and B
-	  swapped to match the byte order some GPUs and Windows
-	  swapchains prefer. Most code can stick with Rgba32Srgb!*/
+	/*Same as Bgra32Srgb, under its shorter name.*/
 	tex_format_bgra32 = tex_format_bgra32_srgb,
 	/*8-bit linear B/G/R/A. Same as Rgba32Linear but with R and B
 	  swapped, mostly for compatibility with BGRA-preferring APIs
@@ -266,8 +308,7 @@ typedef enum tex_format_ {
 	/*16-bit unsigned-normalized R/G/B/A (64 bpp). Doubling the
 	  bit depth over Rgba32 gives much smoother gradients!*/
 	tex_format_rgba64un,
-	/*16-bit unsigned-normalized R/G/B/A (64 bpp). Doubling the
-	  bit depth over Rgba32 gives much smoother gradients!*/
+	/*Same as Rgba64un, under its shorter name.*/
 	tex_format_rgba64    = tex_format_rgba64un,
 	/*16-bit signed-normalized R/G/B/A (64 bpp).*/
 	tex_format_rgba64sn,
@@ -278,38 +319,29 @@ typedef enum tex_format_ {
 	/*16-bit signed-integer R/G/B/A (64 bpp). For [-1,1] sampling,
 	  use Rgba64sn instead.*/
 	tex_format_rgba64si,
-	/*16-bit half-float R/G/B/A (64 bpp). A common HDR
-	  render-target format - full RGBA float precision at half the
-	  memory of Rgba128. Almost always supported as a render
-	  target, so a reliable fallback for formats like Rg11b10.*/
+	/*16-bit half-float R/G/B/A (64 bpp). A common HDR render
+	  target format, with float RGBA at half the memory of Rgba128.
+	  Almost always supported as a render target, so it's a reliable
+	  fallback for formats like Rg11b10.*/
 	tex_format_rgba64f,
 
-	/*32-bit float R/G/B/A - basically 4 single-precision floats
-	  per pixel, which is bonkers expensive at 128 bpp! Don't
-	  reach for this unless you know -exactly- what you're doing.
-	  Useful for scientific data or compute buffers where you
-	  really need full 32-bit float precision per channel.*/
+	/*32-bit float R/G/B/A, so 4 single-precision floats per pixel,
+	  which is bonkers expensive at 128 bpp! Don't reach for this
+	  unless you know _exactly_ what you're doing. Useful for
+	  scientific data or compute buffers where you really need full
+	  32-bit float precision per channel.*/
 	tex_format_rgba128,
-	/*32-bit float R/G/B/A - basically 4 single-precision floats
-	  per pixel, which is bonkers expensive at 128 bpp! Don't
-	  reach for this unless you know -exactly- what you're doing.
-	  Useful for scientific data or compute buffers where you
-	  really need full 32-bit float precision per channel.*/
+	/*Same as Rgba128, with the "f" suffix spelled out.*/
 	tex_format_rgba128f  = tex_format_rgba128,
 
-	/*Packed HDR R/G/B as unsigned floats - 11 bits for R and G,
-	  10 for B, no alpha. A great compact HDR format: holds values
-	  way beyond the [0,1] range that Rgba32 maxes out at, while
+	/*Packed HDR R/G/B as unsigned floats, with 11 bits for R and G,
+	  10 for B, and no alpha. A great compact HDR format that holds
+	  values way beyond the [0,1] range Rgba32 maxes out at, while
 	  still fitting in 32 bpp! Great for HDR render targets and
 	  intermediate compute buffers. Not universally supported as a
 	  render target, so watch for that!*/
 	tex_format_rg11b10,
-	/*Packed HDR R/G/B as unsigned floats - 11 bits for R and G,
-	  10 for B, no alpha. A great compact HDR format: holds values
-	  way beyond the [0,1] range that Rgba32 maxes out at, while
-	  still fitting in 32 bpp! Great for HDR render targets and
-	  intermediate compute buffers. Not universally supported as a
-	  render target, so watch for that!*/
+	/*Same as Rg11b10, with the "uf" suffix spelled out.*/
 	tex_format_rg11b10uf = tex_format_rg11b10,
 	/*Packed unsigned-normalized R/G/B/A with 10 bits per color
 	  channel and 2 bits for alpha. A great presentation format
@@ -322,15 +354,10 @@ typedef enum tex_format_ {
 	  and a 5-bit shared exponent. A compact HDR format that packs
 	  values way beyond the [0,1] range into just 32 bpp! No alpha
 	  though, and sharing the exponent means all three channels
-	  need similar magnitudes - perfect for environment maps!
-	  Usually sample-only; GPUs typically can't render to it.*/
+	  need similar magnitudes, which suits environment maps well.
+	  Usually sample-only, since GPUs typically can't render to it.*/
 	tex_format_rgb9e5,
-	/*Shared-exponent HDR R/G/B with 9-bit mantissa per channel
-	  and a 5-bit shared exponent. A compact HDR format that packs
-	  values way beyond the [0,1] range into just 32 bpp! No alpha
-	  though, and sharing the exponent means all three channels
-	  need similar magnitudes - perfect for environment maps!
-	  Usually sample-only; GPUs typically can't render to it.*/
+	/*Same as Rgb9e5, with the "uf" suffix spelled out.*/
 	tex_format_rgb9e5uf  = tex_format_rgb9e5,
 
 	/*8-bit unsigned-normalized single channel. Great when you
@@ -358,17 +385,14 @@ typedef enum tex_format_ {
 	/*16-bit unsigned-normalized single channel. A good format for
 	  height maps, since it stores a fair bit of information!*/
 	tex_format_r16un,
-	/*16-bit unsigned-normalized single channel. A good format for
-	  height maps, since it stores a fair bit of information!*/
+	/*Same as R16un, under its shorter name.*/
 	tex_format_r16  = tex_format_r16un,
-	/*16-bit unsigned-normalized single channel. A good format for
-	  height maps, since it stores a fair bit of information!*/
+	/*Same as R16un, under another name.*/
 	tex_format_r16u = tex_format_r16un,
 	/*16-bit signed-normalized single channel. Good for signed
 	  height data or signed distance fields.*/
 	tex_format_r16sn,
-	/*16-bit signed-normalized single channel. Good for signed
-	  height data or signed distance fields.*/
+	/*Same as R16sn, under another name.*/
 	tex_format_r16s = tex_format_r16sn,
 	/*16-bit unsigned-integer single channel. A great format for
 	  index or ID data, since values are accessed as raw
@@ -393,14 +417,10 @@ typedef enum tex_format_ {
 	  signed distance fields, or detailed height fields where 16
 	  bits of precision aren't enough.*/
 	tex_format_r32f,
-	/*32-bit single-precision float single channel. Treats each
-	  pixel as a generic float, so you can do all sorts of strange
-	  and interesting things with this! Great for scientific data,
-	  signed distance fields, or detailed height fields where 16
-	  bits of precision aren't enough.*/
+	/*Same as R32f, under its shorter name.*/
 	tex_format_r32 = tex_format_r32f,
 
-	/*16-bit depth - not a lot, but it can be enough if your far
+	/*16-bit depth. Not a lot, but it can be enough if your far
 	  clipping plane is pretty close. If you're seeing z-fighting,
 	  either bring your far clip in or switch to 24/32-bit depth.*/
 	tex_format_depth16,
@@ -415,14 +435,10 @@ typedef enum tex_format_ {
 	  deferred rendering, or shadow effects. A sensible default
 	  for most scenes!*/
 	tex_format_depth24s8,
-	/*24-bit depth + 8-bit stencil. Depth tracks how close to the
-	  camera each pixel is so near objects correctly occlude far
-	  ones. Stencil data can be used for clipping effects,
-	  deferred rendering, or shadow effects. A sensible default
-	  for most scenes!*/
+	/*Same as Depth24s8, under a more general name.*/
 	tex_format_depthstencil = tex_format_depth24s8,
 	/*32-bit depth. Pretty detailed, and excellent for experiences
-	  with very far view distances. No stencil bits though - if
+	  with very far view distances. No stencil bits though, so if
 	  you need stencil too, use Depth32s8 instead.*/
 	tex_format_depth32,
 	/*32-bit depth + 8-bit stencil (40 bpp). More depth precision
@@ -435,7 +451,7 @@ typedef enum tex_format_ {
 	  gets squished into 8 bytes, so a texture only takes a
 	  quarter of Rgba32's memory. Quality is good for opaque
 	  diffuse textures, though artifacts can show up in smooth
-	  gradients. Widely supported on desktop and console GPUs -
+	  gradients. Widely supported on desktop and console GPUs, but
 	  not so much on mobile.*/
 	tex_format_bc1_rgb_srgb,
 	/*BC1/DXT1 linear RGB, no alpha, 4 bpp. Great for compressed
@@ -443,9 +459,9 @@ typedef enum tex_format_ {
 	  For color images for humans, use Bc1RgbSrgb.*/
 	tex_format_bc1_rgb,
 	/*BC1/DXT1 sRGB with 1-bit alpha, 4 bpp. Alpha is either fully
-	  on or fully off per pixel - great for cutout effects like
-	  foliage or chain-link fences. Smooth fade-outs will band
-	  hard though; reach for Bc3 or Bc7 for smooth alpha.*/
+	  on or fully off per pixel, which is great for cutout effects
+	  like foliage or chain-link fences. Smooth fade-outs will band
+	  hard though, so reach for Bc3 or Bc7 for smooth alpha.*/
 	tex_format_bc1_rgba_srgb,
 	/*BC1/DXT1 linear with 1-bit alpha, 4 bpp. Good for opaque
 	  data textures with a sharp cutout mask on desktop and
@@ -453,12 +469,12 @@ typedef enum tex_format_ {
 	  instead.*/
 	tex_format_bc1_rgba,
 	/*BC2/DXT3 sRGB with explicit 4-bit alpha, 8 bpp. Alpha gets
-	  16 discrete levels - fine for blocky or dithered alpha but
-	  bands hard on smooth gradients. Bc3 is usually a better
-	  choice for smooth alpha; Bc2 is mostly historical.*/
+	  16 discrete levels, which is fine for blocky or dithered alpha
+	  but bands hard on smooth gradients. Bc3 is usually a better
+	  choice for smooth alpha, and Bc2 is mostly historical.*/
 	tex_format_bc2_rgba_srgb,
 	/*BC2/DXT3 linear with explicit 4-bit alpha, 8 bpp. Bc3 is
-	  usually preferred for smooth alpha gradients; Bc2 is mostly
+	  usually preferred for smooth alpha gradients, and Bc2 is mostly
 	  historical.*/
 	tex_format_bc2_rgba,
 	/*BC3/DXT5 sRGB color with smooth alpha, 8 bpp. Alpha is
@@ -481,7 +497,7 @@ typedef enum tex_format_ {
 	tex_format_bc4_rsn,
 	/*BC5 unsigned-normalized two channels, 8 bpp. Effectively two
 	  BC4 textures packed together. The standard format for
-	  compressed two-channel data on desktop/console - most
+	  compressed two-channel data on desktop/console, and most
 	  commonly used for tangent-space normal maps where the Z
 	  component is reconstructed in the shader!*/
 	tex_format_bc5_rg,
@@ -492,8 +508,8 @@ typedef enum tex_format_ {
 	tex_format_bc5_rgsn,
 	/*BC6H HDR RGB, unsigned float (positive values only), 8 bpp.
 	  16-bit half-float per channel, no alpha. The go-to format
-	  for compressing HDR cubemaps and environment maps - stores
-	  high-dynamic-range data at a fraction of the cost of
+	  for compressing HDR cubemaps and environment maps, since it
+	  stores high-dynamic-range data at a fraction of the cost of
 	  Rgba64f.*/
 	tex_format_bc6h_rgbuf,
 	/*BC6H HDR RGB, signed float (can store negative values), 8
@@ -502,28 +518,28 @@ typedef enum tex_format_ {
 	  harmonics coefficients.*/
 	tex_format_bc6h_rgbf,
 	/*BC7 sRGB color with full alpha, 8 bpp. The highest-quality
-	  BC format - noticeably better than Bc3 at the same
+	  BC format, and noticeably better than Bc3 at the same
 	  compression ratio. Compression takes longer than Bc3 though,
 	  so reach for this when quality matters more than encoding
 	  speed.*/
 	tex_format_bc7_rgba_srgb,
-	/*BC7 linear color with full alpha, 8 bpp. Highest-quality BC
-	  format - excellent for compressed RGBA data textures when
+	/*BC7 linear color with full alpha, 8 bpp. The highest-quality
+	  BC format, excellent for compressed RGBA data textures when
 	  Bc3 quality isn't enough.*/
 	tex_format_bc7_rgba,
 
 	/*ETC1 RGB, no alpha, 4 bpp. Widely supported on older Android
 	  devices and OpenGL ES 2.0+ GPUs. Quality is acceptable for
-	  diffuse color but it's been superseded - prefer Etc2 or Astc
-	  on newer hardware!*/
+	  diffuse color but it's been superseded, so prefer Etc2 or
+	  Astc on newer hardware!*/
 	tex_format_etc1_rgb,
 	/*ETC1 sRGB RGB, no alpha, 4 bpp. The sRGB counterpart to
-	  Etc1Rgb - the GPU converts to linear on sample, so this is
+	  Etc1Rgb. The GPU converts to linear on sample, so this is
 	  the correct choice for color textures.*/
 	tex_format_etc1_rgb_srgb,
 	/*ETC2 sRGB color with full alpha, 8 bpp. The standard
 	  compressed RGBA format on OpenGL ES 3.0+ mobile devices, and
-	  mandatory in the spec - so it's widely available. A great
+	  mandatory in the spec, so it's widely available. A great
 	  default for sRGB color textures on mobile!*/
 	tex_format_etc2_rgba_srgb,
 	/*ETC2 linear color with full alpha, 8 bpp. Standard
@@ -531,16 +547,16 @@ typedef enum tex_format_ {
 	  3.0+ mobile devices.*/
 	tex_format_etc2_rgba,
 	/*ETC2/EAC single 11-bit unsigned-normalized channel, 4 bpp.
-	  The ETC equivalent of Bc4 - great for compressed grayscale
+	  The ETC equivalent of Bc4, great for compressed grayscale
 	  or heightmap data on mobile GPUs!*/
 	tex_format_etc2_r11,
 	/*ETC2/EAC two 11-bit unsigned-normalized channels, 8 bpp. The
-	  ETC equivalent of Bc5 - great for compressed two-channel
+	  ETC equivalent of Bc5, great for compressed two-channel
 	  data like tangent-space normal maps on mobile GPUs!*/
 	tex_format_etc2_rg11,
 	/*PVRTC1 sRGB RGB, 2 bpp. Used on iOS and other PowerVR GPUs.
 	  The 2bpp bitrate is super compact but quality is lower than
-	  ETC/BC - acceptable for low-detail or background textures.
+	  ETC/BC, so it's best for low-detail or background textures.
 	  Requires power-of-two square textures!*/
 	tex_format_pvrtc1_rgb_srgb,
 	/*PVRTC1 linear RGB, 2 bpp. PowerVR GPUs only, requires
@@ -554,7 +570,7 @@ typedef enum tex_format_ {
 	  requires power-of-two square textures.*/
 	tex_format_pvrtc1_rgba,
 	/*PVRTC2 sRGB with full alpha, 4 bpp. An update to PVRTC1 with
-	  better quality and fewer restrictions - works with
+	  better quality and fewer restrictions, since it works with
 	  non-power-of-two and non-square textures. Still
 	  PowerVR-specific though.*/
 	tex_format_pvrtc2_rgba_srgb,
@@ -562,8 +578,8 @@ typedef enum tex_format_ {
 	  more flexible texture sizes than PVRTC1. PowerVR GPUs only.*/
 	tex_format_pvrtc2_rgba,
 	/*ASTC 4x4 sRGB color with full alpha, 8 bpp. ASTC is the
-	  modern mobile-standard compressed format - excellent
-	  quality, broadly supported. The 4x4 block size is the
+	  modern mobile-standard compressed format, with excellent
+	  quality and broad support. The 4x4 block size is the
 	  highest-quality (and largest-size) ASTC variant.*/
 	tex_format_astc4x4_rgba_srgb,
 	/*ASTC 4x4 linear color with full alpha, 8 bpp. High-quality
@@ -571,7 +587,7 @@ typedef enum tex_format_ {
 	tex_format_astc4x4_rgba,
 	/*ASTC 6x6 sRGB color with full alpha, ~3.56 bpp. Larger blocks
 	  than Astc4x4 for less than half the memory, at some cost to
-	  quality - a good trade for large or low-frequency textures.*/
+	  quality. A good trade for large or low-frequency textures.*/
 	tex_format_astc6x6_rgba_srgb,
 	/*ASTC 6x6 linear color with full alpha, ~3.56 bpp. The linear
 	  counterpart to Astc6x6RgbaSrgb, for data textures.*/
@@ -582,27 +598,27 @@ typedef enum tex_format_ {
 	  from baseline ASTC support!*/
 	tex_format_astc8x8_rgba_hdr,
 	/*ATC RGB on Qualcomm Adreno GPUs, 4 bpp. Historical
-	  Qualcomm-specific format - prefer Astc or Etc2 on newer
+	  Qualcomm-specific format, so prefer Astc or Etc2 on newer
 	  Adreno hardware.*/
 	tex_format_atc_rgb,
 	/*ATC with alpha on Qualcomm Adreno GPUs, 8 bpp. Historical
-	  Qualcomm-specific format - prefer Astc or Etc2 on newer
+	  Qualcomm-specific format, so prefer Astc or Etc2 on newer
 	  Adreno hardware.*/
 	tex_format_atc_rgba,
 
-	/*NV12 video format - a 2-plane 4:2:0 YUV layout! Plane 1 is a
+	/*NV12 video format, a 2-plane 4:2:0 YUV layout! Plane 1 is a
 	  full-resolution Y (luminance) plane at 8 bpp, plane 2 is a
 	  half-resolution UV (chrominance) plane with U and V
 	  interleaved at 8 bits each. The most common output format
 	  from hardware video decoders!*/
 	tex_format_nv12,
-	/*P010 video format - like NV12 but with 10-bit channels
+	/*P010 video format, like NV12 but with 10-bit channels
 	  stored in 16-bit fields. Full-resolution 10-bit Y plane plus
 	  a half-resolution interleaved 10-bit UV plane. Used for
 	  10-bit HDR video!*/
 	tex_format_p010,
-	/*A 3-plane 4:2:0 YUV layout - separate Y, U, and V planes
-	  each at 8 bpp, with U and V at half resolution. Common in
+	/*A 3-plane 4:2:0 YUV layout, where the Y, U, and V planes are
+	  each 8 bpp, and U and V are at half resolution. Common in
 	  software video decoders but less common from hardware
 	  decoders (which usually output NV12).*/
 	tex_format_yuv420p,
@@ -611,8 +627,8 @@ typedef enum tex_format_ {
 /*This describes the way the display's content blends with
   whatever is behind it. VR headsets are normally Opaque, but some VR
   headsets provide passthrough video, and can support Opaque as well as
-  Blend, like the Varjo. Transparent AR displays like the HoloLens
-  would be Additive.*/
+  Blend, like the Quest. Optical see-through AR displays like the Magic
+  Leap 2 would be Additive.*/
 typedef enum display_blend_ {
 	/*Default value, when using this as a search type, it will
 	  fall back to default behavior which defers to platform
@@ -622,11 +638,12 @@ typedef enum display_blend_ {
 	  This is equivalent to a VR headset, or a PC screen.*/
 	display_blend_opaque          = 1 << 0,
 	/*This display is transparent, and adds light on top of
-	  the real world. This is equivalent to a HoloLens type of device.*/
+	  the real world. This is equivalent to an optical see-through AR
+	  headset, like the Magic Leap 2.*/
 	display_blend_additive        = 1 << 1,
 	/*This is a physically opaque display, but with a camera
 	  passthrough displaying the world behind it anyhow. This would be
-	  like a Varjo XR-1, or phone-camera based AR.*/
+	  like a Quest with passthrough, or phone-camera based AR.*/
 	display_blend_blend           = 1 << 2,
 	/*This matches either transparent display type! Additive
 	  or Blend. For use when you just want to see the world behind your
@@ -714,16 +731,17 @@ typedef enum render_layer_ {
 	render_layer_8                = 1 << 8,
 	/*Render layer 9.*/
 	render_layer_9                = 1 << 9,
-	/*The default VFX layer, StereoKit draws some non-standard
-	  mesh content using this flag, such as lines.*/
+	/*The default VFX layer. StereoKit draws lines, text, and the skybox
+	  on this layer, so a filter without it loses the skybox too.*/
 	render_layer_vfx              = 1 << 10,
 	/*For items that should only be drawn from the first person
 	  perspective. By default, this is enabled for renders that
 	  are from a 1st person viewpoint.*/
 	render_layer_first_person     = 1 << 11,
 	/*For items that should only be drawn from the third person
-	  perspective. By default, this is enabled for renders that
-	  are from a 3rd person viewpoint.*/
+	  perspective. Nothing includes this layer by default, so add it
+	  to the capture filter or a render-to filter for 3rd person
+	  views.*/
 	render_layer_third_person     = 1 << 12,
 	/*The default layer for StereoKit's UI. Mesh and model content
 	  drawn by the UI system uses this layer, see `UI.RenderLayer`
@@ -731,10 +749,11 @@ typedef enum render_layer_ {
 	render_layer_ui               = 1 << 13,
 	/*This is a flag that specifies all possible layers. If you
 	  want to render all layers, then this is the layer filter
-	  you would use. This is the default for render filtering.*/
+	  you would use. Note that the primary display defaults to
+	  AllFirstPerson instead.*/
 	render_layer_all              = 0xFFFF,
-	/*This is a combination of all layers that are not the VFX
-	  layer.*/
+	/*Layers 0 through 9, the ones that are free for your app to
+	  use. This leaves out Vfx, FirstPerson, ThirdPerson and UI.*/
 	render_layer_all_regular      = render_layer_0 | render_layer_1 | render_layer_2 | render_layer_3 | render_layer_4 | render_layer_5 | render_layer_6 | render_layer_7 | render_layer_8 | render_layer_9,
 	/*All layers except for the third person layer.*/
 	render_layer_all_first_person = render_layer_all & ~render_layer_third_person,
@@ -813,57 +832,152 @@ typedef enum memory_ {
 } memory_;
 
 /*When the device StereoKit is running on goes into standby mode, how should
-  StereoKit react? Typically the app should pause, stop playing sound, and
-  consume as little power as possible, but some scenarios such as multiplayer
-  games may need the app to continue running.*/
+  StereoKit react? Standby here means the OpenXR session is idle, which
+  usually happens when the headset is asleep or taken off, not when your app
+  is merely hidden or unfocused. Typically the app should pause, stop playing
+  sound, and consume as little power as possible, but some scenarios such as
+  multiplayer games may need the app to continue running.
+
+  Any mode other than None also sleeps 100ms each frame while a flatscreen
+  window (Simulator or Window mode) is unfocused. After a Pause, the first
+  frame's `Time.Step` covers the whole pause, so clamp it if you integrate
+  physics or animation with it.*/
 typedef enum standby_mode_ {
-	/*This will let StereoKit pick a mode based on its own preferences. On v0.3
-	  and lower, this will be Slow, and on v0.4 and higher, this will be Pause.
-	  */
+	/*This will let StereoKit pick a mode based on its own preferences, which
+	  is currently Pause.*/
 	standby_mode_default = 0,
 	/*The entire main thread will pause, and wait until the device has come out
-	  of standby. This is the most power efficient mode for the device to take
-	  when the device is in standby, and is recommended for the vast majority
-	  of apps. This will also disable sound.*/
+	  of standby. Only OpenXR events are processed while paused, so no window
+	  events or main thread work run, and audio pauses after half a second.
+	  This is the most power efficient mode, and is recommended for the vast
+	  majority of apps.*/
 	standby_mode_pause = 1,
-	/*The main thread will continue to execute, but with 100ms sleeps each
-	  frame. This allows the app to continue polling and processing, but
-	  reduces power consumption by throttling a bit. This will not disable
-	  sound. In the Simulator, this will behave as Slow.*/
-	standby_mode_slow = 2,
-	/*The main thread will continue to execute, but with a very short sleep
+	/*The main thread will continue to execute, but with roughly 110ms sleeps
 	  each frame. This allows the app to continue polling and processing, but
-	  without flooding the CPU with polling work while vsync is no longer the
-	  throttle. This will not disable sound.*/
+	  reduces power consumption by throttling a bit. This will not disable
+	  sound.*/
+	standby_mode_slow = 2,
+	/*The main thread will continue to execute, with a 33ms sleep each frame.
+	  This allows the app to continue polling and processing, but without
+	  flooding the CPU with polling work while vsync is no longer the
+	  throttle. This will not disable sound, and it also turns off the
+	  unfocused flatscreen window sleep.*/
 	standby_mode_none = 3
 } standby_mode_;
 
+/*StereoKit initialization settings for `sk_init`! A zeroed struct is a
+  good start, since StereoKit replaces zero fields with its defaults. The
+  string fields are copied by `sk_init`, so yours can be freed right after.
+  Strings from `sk_get_settings` belong to StereoKit and are freed by
+  `sk_shutdown`.*/
 typedef struct sk_settings_t {
+	/*Name of the application, and also its identity, so pick something
+	  stable and filesystem-safe! It names the folder for saved data like
+	  the window position, the Wayland app_id and X11 window class, and the
+	  Windows registry key, so renaming it later loses that data. It's also
+	  the desktop window's title and the log name, and it's submitted to
+	  OpenXR, which caps it at 128 characters. Defaults to "StereoKit
+	  App".*/
 	const char    *app_name;
+	/*Where to look for assets when loading files! Final path will look
+	  like '[assets_folder]/[file]', so a trailing '/' is unnecessary.
+	  Defaults to "Assets".*/
 	const char    *assets_folder;
+	/*A CSS-style comma separated list of font families for StereoKit's
+	  default font, like "Segoe UI, Arial, sans-serif". The first family
+	  that resolves on the system is used, and the rest act as fallbacks
+	  for missing glyphs. If this is null, empty, or doesn't resolve,
+	  StereoKit uses its own per-platform default.*/
 	const char    *default_font_family;
+	/*Which operation mode should this app use? Defaults to XR, which falls
+	  back to the Simulator if XR fails or is unavailable.*/
 	app_mode_      mode;
+	/*The display blend you'd prefer, like Opaque for VR, or AnyTransparent
+	  to see the world behind your content. This is only a preference, so
+	  if the device can't do it, the runtime's preference is used instead.
+	  Defaults to None, which uses the runtime's preference, except overlay
+	  apps get Blend.*/
 	display_blend_ blend_preference;
+	/*If the requested mode fails, StereoKit normally falls back to the
+	  Simulator. Set this to true to make `sk_init` return false instead.
+	  Defaults to false.*/
 	bool32_t       no_flatscreen_fallback;
+	/*What kind of depth buffer should StereoKit use? The default lets the
+	  XR runtime choose, which is typically 16 bit on battery powered
+	  devices, and 32 bit on PCs. If the requested mode isn't available,
+	  StereoKit falls back to the runtime's preference.*/
 	depth_mode_    depth_mode;
+	/*The color format of the primary display surface. The default (None)
+	  lets the XR runtime choose from a list StereoKit likes, and uses
+	  Bgra32 in the Simulator and Window modes. If XR can't provide the
+	  requested format, StereoKit falls back to the runtime's preference.*/
 	tex_format_    color_format;
+	/*The log filter level to start with, so you can filter the logs that
+	  happen during initialization. You can change this at runtime too.
+	  Defaults to Diagnostic.*/
 	log_           log_filter;
+	/*If the runtime supports it, should this app run as an overlay on top
+	  of other apps? If `blend_preference` is None, an overlay app uses
+	  Blend. Check `system_info_t.overlay_app` after init to see whether
+	  it worked.*/
 	bool32_t       overlay_app;
+	/*For overlay apps, the order they're composited in. 0 is first, at the
+	  bottom of the stack, and UINT32_MAX is last, on top.*/
 	uint32_t       overlay_priority;
+	/*Pixel position of the desktop window in the Simulator and Window
+	  modes. Setting any of the four flatscreen fields uses them instead of
+	  the window location StereoKit saved from the last run.*/
 	int32_t        flatscreen_pos_x;
+	/*Pixel position of the desktop window in the Simulator and Window
+	  modes. Setting any of the four flatscreen fields uses them instead of
+	  the window location StereoKit saved from the last run.*/
 	int32_t        flatscreen_pos_y;
+	/*Pixel width of the desktop window in the Simulator and Window modes.
+	  Defaults to 1280. Setting any of the four flatscreen fields uses them
+	  instead of the window location StereoKit saved from the last run.*/
 	int32_t        flatscreen_width;
+	/*Pixel height of the desktop window in the Simulator and Window modes.
+	  Defaults to 720. Setting any of the four flatscreen fields uses them
+	  instead of the window location StereoKit saved from the last run.*/
 	int32_t        flatscreen_height;
+	/*In the Simulator and Window modes, ask for the desktop window to
+	  start out fullscreen! This is only a request, since window managers
+	  can refuse it and browsers wait for a user gesture, so check
+	  `window_get_fullscreen` for the real state. Defaults to false.*/
 	bool32_t       fullscreen;
+	/*Obsolete, this has no effect. StereoKit no longer opens a desktop input
+	  window.*/
 	bool32_t       disable_desktop_input_window;
+	/*Obsolete, set `standby_mode` to None instead. While `standby_mode` is
+	  Default, true here means None.*/
 	bool32_t       disable_unfocused_sleep;
+	/*Sets `render_set_scaling` before initialization, so StereoKit doesn't
+	  create and then discard a swapchain at the wrong size. Defaults to 1.*/
 	float          render_scaling;
+	/*Sets `render_set_multisample` before initialization, so StereoKit
+	  doesn't create and then discard a swapchain. Defaults to 4.*/
 	int32_t        render_multisample;
+	/*Where StereoKit's world origin starts out. Defaults to Local, which
+	  every runtime supports. Other modes may fall back to a different mode
+	  plus an offset, which you can check with `world_get_origin_mode` and
+	  `world_get_origin_offset`.*/
 	origin_mode_   origin;
+	/*If there's nothing in the primary render list for a frame, skip
+	  submitting a projection layer to OpenXR for it. Defaults to false.*/
 	bool32_t       omit_empty_frames;
+	/*How StereoKit behaves while the XR device is in standby, and while a
+	  flatscreen window is unfocused. See `standby_mode_` for what each mode
+	  does. Defaults to Pause.*/
 	standby_mode_  standby_mode;
 
+	/*Android only, and optional even there. A pointer to the JNI's JavaVM.*/
 	void          *android_java_vm;  // JavaVM*
+	/*Android only. A JNI reference to an android.content.Context for the
+	  application, read once during `sk_init`. Apps that load StereoKit as a
+	  library, like C# apps, must set this or `sk_init` fails. Pass an
+	  Activity (Xamarin and Maui apps use MainActivity.Handle), since other
+	  Contexts lose the soft keyboard, window, file picker and permission
+	  features.*/
 	void          *android_activity; // jobject
 } sk_settings_t;
 
@@ -881,25 +995,22 @@ typedef struct system_info_t {
 	`World.FromSpatialNode`. This allows OpenXR to talk with certain windows
 	APIs, such as the QR code API that provides Graph Node GUIDs for the pose.*/
 	bool32_t       spatial_bridge_present;
-	/*Can the device work with externally provided spatial anchors, like UWP's
-	`Windows.Perception.Spatial.SpatialAnchor`*/
-	bool32_t       perception_bridge_present;
 	/*Does the device we're on have eye tracking support present for input
 	purposes? This is _not_ an indicator that the user has given the
 	application permission to access this information. See `Input.Gaze` for how
 	to use this data.*/
 	bool32_t       eye_tracking_present;
-	/*This tells if the app was successfully started as an overlay application.
-	If this is true, then expect this application to be composited with other
-	content below it!*/
+	/*Did the app start as an overlay application? False when overlay wasn't
+	requested in the settings, or the runtime doesn't support it.*/
 	bool32_t       overlay_app;
-	/*Does this device support world occlusion of digital objects? If this is
-	true, then World.OcclusionEnabled can be set to true, and
-	World.OcclusionMaterial can be modified.*/
+	/*Does this device support mesh based world occlusion of digital objects?
+	Only the XR_MSFT_scene_understanding extension provides this. Check
+	`World.OcclusionCapabilities` instead, which covers depth based occlusion
+	too.*/
 	bool32_t       world_occlusion_present;
 	/*Can this device get ray intersections from the environment? If this is
 	true, then World.RaycastEnabled can be set to true, and World.Raycast can
-	be used.*/
+	be used. Only the XR_MSFT_scene_understanding extension provides this.*/
 	bool32_t       world_raycast_present;
 } system_info_t;
 
@@ -961,7 +1072,7 @@ typedef enum device_tracking_ {
 	  for Degrees of Freedom.*/
 	device_tracking_3dof,
 	/*This is capable of tracking both the position and rotation of the device,
-	  most fully featured XR headsets (such as a HoloLens 2) will have this.
+	  most fully featured XR headsets (such as a Quest) will have this.
 	  DoF stands for Degrees of Freedom.*/
 	device_tracking_6dof,
 } device_tracking_;
@@ -981,7 +1092,9 @@ typedef enum display_type_ {
 	display_type_flatscreen,
 } display_type_;
 
-/*This describes the field of view of a display, in degrees.*/
+/*This describes the field of view of a display, in degrees. Each edge is
+  an angle away from the forward direction, measured along that edge's own
+  axis, so left and bottom are usually negative.*/
 typedef struct fov_info_t {
 	/*The left edge of the field of view, in degrees.*/
 	float left;
@@ -993,6 +1106,15 @@ typedef struct fov_info_t {
 	float bottom;
 } fov_info_t;
 
+/*A single perspective viewpoint, such as one eye of a display or a depth
+  sensor camera.*/
+typedef struct view_info_t {
+	/*Where this viewpoint is, in world space.*/
+	pose_t     pose;
+	/*The field of view of this viewpoint, relative to its pose.*/
+	fov_info_t fov;
+} view_info_t;
+
 SK_API display_type_    device_display_get_type   (void);
 SK_API display_blend_   device_display_get_blend  (void);
 SK_API bool32_t         device_display_set_blend  (display_blend_ blend);
@@ -1000,7 +1122,12 @@ SK_API bool32_t         device_display_valid_blend(display_blend_ blend);
 SK_API float            device_display_get_refresh_rate(void);
 SK_API int32_t          device_display_get_width  (void);
 SK_API int32_t          device_display_get_height (void);
-SK_API fov_info_t       device_display_get_fov    (void);
+SK_API fov_info_t       device_display_get_fov            (void);
+SK_API fov_info_t       device_display_get_fov_overlap    (void);
+SK_API int32_t          device_display_view_count         (void);
+SK_API view_info_t      device_display_get_view           (int32_t index);
+SK_API frustum_t        device_display_get_frustum        (void);
+SK_API frustum_t        device_display_get_frustum_overlap(void);
 SK_API device_tracking_ device_get_tracking       (void);
 SK_API const char*      device_get_name           (void);
 SK_API const char*      device_get_runtime        (void);
@@ -1079,7 +1206,7 @@ typedef enum permission_type_ {
 	  per-runtime.*/
 	permission_type_anchors,
 	/*For detecting walls, floors, tables and other surfaces in the user's
-	  space, via spatial_capability_plane_tracking. This is typically an
+	  space, via `SpatialCapability.PlaneTracking`. This is typically an
 	  interactive permission that the user will need to explicitly approve.
 
 	  This maps to android.permission.SCENE_UNDERSTANDING_COARSE on Android
@@ -1099,7 +1226,8 @@ typedef enum permission_type_ {
 /*Permissions can be in a variety of states, depending on how users interact
   with them. Sometimes they're automatically granted, user denied, or just
   unknown for the current runtime! A positive value means you're clear to use
-  the feature, zero or negative means you're not.*/
+  the feature, and a negative value means you're not. Zero is Unknown, where
+  StereoKit can't tell, so try the feature and see.*/
 typedef enum permission_state_ {
 	/*StereoKit knows this permission, but nothing you do at runtime can get
 	  it granted. Usually the permission string is missing from the
@@ -1118,8 +1246,8 @@ typedef enum permission_state_ {
 	  final, you'll get blocked instead. You can request it again, ideally at
 	  a moment where the user understands why you need it.*/
 	permission_state_denied      = -3,
-	/*A permission request is in flight: a dialog may be up, or StereoKit is
-	  waiting to see if the system will answer one. This settles on its own
+	/*A permission request is in flight, so a dialog may be up, or StereoKit
+	  is waiting to see if the system will answer one. This settles on its own
 	  once the system answers, or the user dismisses the dialog. Wait, and
 	  check back later.*/
 	permission_state_requesting  = -2,
@@ -1183,26 +1311,27 @@ SK_API id_hash_t     hash_int_with         (int32_t value,        id_hash_t root
 
 ///////////////////////////////////////////
 
-SK_API vec3     vec3_cross                (const sk_ref(vec3) a, const sk_ref(vec3) b);
+SK_API vec3     vec3_cross                (vec3 a, vec3 b);
 
-SK_API quat     quat_difference           (const sk_ref(quat) a, const sk_ref(quat) b);
-SK_API quat     quat_lookat               (const sk_ref(vec3) from, const sk_ref(vec3) at);
-SK_API quat     quat_lookat_up            (const sk_ref(vec3) from, const sk_ref(vec3) at, const sk_ref(vec3) up);
+SK_API quat     quat_difference           (quat a, quat b);
+SK_API quat     quat_lookat               (vec3 from, vec3 at);
+SK_API quat     quat_lookat_up            (vec3 from, vec3 at, vec3 up);
 SK_API quat     quat_from_angles          (float pitch_x_deg, float yaw_y_deg, float roll_z_deg);
-SK_API quat     quat_slerp                (const sk_ref(quat) a, const sk_ref(quat) b, float t);
-SK_API quat     quat_normalize            (const sk_ref(quat) a);
-SK_API quat     quat_inverse              (const sk_ref(quat) a);
-SK_API quat     quat_mul                  (const sk_ref(quat) a, const sk_ref(quat) b);
-SK_API vec3     quat_mul_vec              (const sk_ref(quat) a, const sk_ref(vec3) b);
+SK_API quat     quat_slerp                (quat a, quat b, float t);
+SK_API quat     quat_normalize            (quat a);
+SK_API quat     quat_inverse              (quat a);
+SK_API quat     quat_mul                  (quat a, quat b);
+SK_API vec3     quat_mul_vec              (quat a, vec3 b);
 SK_API void     quat_to_axis_angle        (quat a, vec3 *out_axis, float *out_rotation_deg);
 
 SK_API matrix   pose_matrix               (const sk_ref(pose_t) pose, vec3 scale sk_default({1,1,1}));
 SK_API matrix   pose_matrix_inv           (pose_t pose, vec3 scale sk_default({1,1,1}));
-SK_API void     pose_matrix_out           (const sk_ref(pose_t) pose, sk_ref(matrix) out_result, vec3 scale sk_default({1,1,1}));
+SK_API pose_t   pose_inverse              (const sk_ref(pose_t) pose);
+SK_API void     pose_matrix_out           (const sk_ref(pose_t) pose, matrix* out_result, vec3 scale sk_default({1,1,1}));
 
-SK_API void     matrix_inverse            (const sk_ref(matrix) a, sk_ref(matrix) out_matrix);
+SK_API void     matrix_inverse            (const sk_ref(matrix) a, matrix* out_matrix);
 SK_API matrix   matrix_invert             (const sk_ref(matrix) a);
-SK_API void     matrix_mul                (const sk_ref(matrix) a, const sk_ref(matrix) b, sk_ref(matrix) out_matrix);
+SK_API void     matrix_mul                (const sk_ref(matrix) a, const sk_ref(matrix) b, matrix* out_matrix);
 SK_API vec3     matrix_transform_pt       (matrix transform, vec3 point);
 SK_API vec4     matrix_transform_pt4      (matrix transform, vec4 point);
 SK_API vec3     matrix_transform_dir      (matrix transform, vec3 direction);
@@ -1211,22 +1340,22 @@ SK_API quat     matrix_transform_quat     (matrix transform, quat rotation);
 SK_API pose_t   matrix_transform_pose     (matrix transform, pose_t pose);
 SK_API matrix   matrix_transpose          (matrix transform);
 SK_API vec3     matrix_to_angles          (const sk_ref(matrix) transform);
-SK_API matrix   matrix_trs                (const sk_ref(vec3) position, const sk_ref(quat) orientation sk_default({0,0,0,1}), const sk_ref(vec3) scale sk_default({1,1,1}));
+SK_API matrix   matrix_trs                (vec3 position, quat orientation sk_default({0,0,0,1}), vec3 scale sk_default({1,1,1}));
 SK_API matrix   matrix_t                  (vec3 position);
 SK_API matrix   matrix_r                  (quat orientation);
 SK_API matrix   matrix_s                  (vec3 scale);
 SK_API matrix   matrix_ts                 (vec3 position, vec3 scale);
-SK_API void     matrix_trs_out            (sk_ref(matrix) out_result, const sk_ref(vec3) position, const sk_ref(quat) orientation sk_default({0,0,0,1}), const sk_ref(vec3) scale sk_default({1,1,1}));
+SK_API void     matrix_trs_out            (matrix* out_result, vec3 position, quat orientation sk_default({0,0,0,1}), vec3 scale sk_default({1,1,1}));
 SK_API matrix   matrix_perspective        (float fov_degrees, float aspect_ratio, float near_clip, float far_clip);
 SK_API matrix   matrix_orthographic       (float width, float height, float near_clip, float far_clip);
-SK_API bool32_t matrix_decompose          (const sk_ref(matrix) transform, sk_ref(vec3) out_position, sk_ref(vec3) out_scale, sk_ref(quat) out_orientation);
+SK_API bool32_t matrix_decompose          (const sk_ref(matrix) transform, vec3* out_position, vec3* out_scale, quat* out_orientation);
 SK_API vec3     matrix_extract_translation(const sk_ref(matrix) transform);
 SK_API vec3     matrix_extract_scale      (const sk_ref(matrix) transform);
 SK_API quat     matrix_extract_rotation   (const sk_ref(matrix) transform);
 SK_API pose_t   matrix_extract_pose       (const sk_ref(matrix) transform);
 
-SK_API bool32_t ray_intersect_plane       (ray_t ray, vec3 plane_pt, vec3 plane_normal, sk_ref(float) out_t);
-SK_API bool32_t ray_from_mouse            (vec2 screen_pixel_pos, sk_ref(ray_t) out_ray);
+SK_API bool32_t ray_intersect_plane       (ray_t ray, vec3 plane_pt, vec3 plane_normal, float* out_t);
+SK_API bool32_t ray_from_mouse            (vec2 screen_pixel_pos, ray_t* out_ray);
 
 SK_API plane_t  plane_from_points         (vec3 p1, vec3 p2, vec3 p3);
 SK_API plane_t  plane_from_ray            (ray_t ray);
@@ -1267,7 +1396,7 @@ static inline vec4   operator+ (vec4 a, vec4  b) { return { a.x + b.x, a.y + b.y
 
 static inline vec3   operator* (quat a, vec3 b) { return quat_mul_vec(a, b); }
 static inline quat   operator* (quat a, quat b) { return quat_mul(a, b); }
-static inline matrix operator* (matrix a, matrix b) { matrix result; matrix_mul(a, b, result); return result; }
+static inline matrix operator* (matrix a, matrix b) { matrix result; matrix_mul(a, b, &result); return result; }
 static inline vec3   operator* (matrix a, vec3 b) { return matrix_transform_pt(a, b); }
 static inline vec4   operator* (matrix a, vec4 b) { return matrix_transform_pt4(a, b); }
 #endif
@@ -1339,14 +1468,30 @@ SK_API bounds_t bounds_grow_to_fit_box (bounds_t bounds, bounds_t box, const mat
 SK_API bounds_t bounds_transform       (bounds_t bounds, matrix transform);
 SK_API vec3     ray_point_closest      (ray_t ray, vec3 pt);
 
+SK_API frustum_t frustum_from_view             (const sk_ref(view_info_t) view, float near_plane, float far_plane);
+SK_API frustum_t frustum_from_matrix           (const sk_ref(matrix) view_projection);
+SK_API frustum_t frustum_transform             (const sk_ref(frustum_t) frustum, const sk_ref(matrix) transform);
+SK_API frustum_t frustum_transform_pose        (const sk_ref(frustum_t) frustum, const sk_ref(pose_t) pose);
+SK_API bool32_t  frustum_point_contains        (const sk_ref(frustum_t) frustum, vec3 pt);
+SK_API bool32_t  frustum_bounds_contains       (const sk_ref(frustum_t) frustum, bounds_t bounds);
+SK_API bool32_t  frustum_bounds_matrix_contains(const sk_ref(frustum_t) frustum, bounds_t bounds, const sk_ref(matrix) transform);
+SK_API bool32_t  frustum_sphere_contains       (const sk_ref(frustum_t) frustum, sphere_t sphere);
+
 ///////////////////////////////////////////
 
+/*A 32 bit color, with 8 bit r, g, b and a channels in the 0-255 range.
+  This is a compact end format for color data in textures and meshes, so
+  avoid doing color math with it.*/
 typedef struct color32 {
 	uint8_t r;
 	uint8_t g;
 	uint8_t b;
 	uint8_t a;
 } color32;
+/*A color with 4 float channels, r, g, b and a, usually in the 0-1 range.
+  This isn't inherently gamma or linear space, but most StereoKit
+  functions take gamma space colors, and functions that want linear say
+  so.*/
 typedef struct color128 {
 	float r;
 	float g;
@@ -1355,9 +1500,9 @@ typedef struct color128 {
 } color128;
 
 SK_API        color128 color_hsv      (float hue, float saturation, float value, float transparency);
-SK_API        vec3     color_to_hsv   (const sk_ref(color128) color);
+SK_API        vec3     color_to_hsv   (color128 color);
 SK_API        color128 color_lab      (float l, float a, float b, float transparency);
-SK_API        vec3     color_to_lab   (const sk_ref(color128) color);
+SK_API        vec3     color_to_lab   (color128 color);
 SK_API        color128 color_to_linear(color128 srgb_gamma_correct);
 SK_API        color128 color_to_gamma (color128 srgb_linear);
 
@@ -1419,12 +1564,12 @@ SK_API void       gradient_destroy    (gradient_t gradient);
   a _positive_ [1], and the linear band ([3], [1], [2]) points _toward_
   the brightest region.
 
-  Values are radiance in the orthonormal real SH basis: basis constants
+  Values are radiance in the orthonormal real SH basis. Basis constants
   are applied at evaluation rather than baked into the coefficients, and
   no cosine lobe is applied. Convolution to irradiance happens when this
   bakes down into StereoKit's shader constants.
 
-  Watch out when importing coefficients from elsewhere: SH sign
+  Watch out when importing coefficients from elsewhere, since SH sign
   conventions vary (Condon-Shortley phase), and many libraries (ARCore,
   DirectXMath) flip the odd terms [1],[3],[5],[7] relative to this. If
   imported lighting shows up rotated 180 degrees (up reads as down),
@@ -1443,12 +1588,12 @@ typedef struct sh_light_t {
 } sh_light_t;
 
 SK_API spherical_harmonics_t sh_create         (const sh_light_t* in_arr_lights, int32_t light_count);
-SK_API void                  sh_brightness     (      sk_ref(spherical_harmonics_t) ref_harmonics, float scale);
-SK_API void                  sh_add            (      sk_ref(spherical_harmonics_t) ref_harmonics, vec3 light_dir, vec3 light_color);
+SK_API void                  sh_brightness     (      spherical_harmonics_t* ref_harmonics, float scale);
+SK_API void                  sh_add            (      spherical_harmonics_t* ref_harmonics, vec3 light_dir, vec3 light_color);
 SK_API color128              sh_lookup         (const sk_ref(spherical_harmonics_t) harmonics, vec3 normal);
 SK_API vec3                  sh_dominant_dir_to(const sk_ref(spherical_harmonics_t) harmonics);
 SK_API sh_light_t            sh_dominant_light (const sk_ref(spherical_harmonics_t) harmonics);
-SK_API sh_light_t            sh_subtract_light (      sk_ref(spherical_harmonics_t) ref_harmonics, sh_light_t light);
+SK_API sh_light_t            sh_subtract_light (      spherical_harmonics_t* ref_harmonics, sh_light_t light);
 
 ///////////////////////////////////////////
 
@@ -1509,7 +1654,7 @@ static inline uint16_t vert_pack_unorm16(float value) { value = value <  0 ?  0 
 static inline vert_packed_t vert_packed_create(vec3 position, vec3 normal sk_default({ 0,1,0 }), vec2 texture_coordinates sk_default({ 0,0 }), color32 vertex_color sk_default({ 255,255,255,255 })) { vert_packed_t v = { position, { vert_pack_snorm8(normal.x), vert_pack_snorm8(normal.y), vert_pack_snorm8(normal.z), 0 }, { vert_pack_unorm16(texture_coordinates.x), vert_pack_unorm16(texture_coordinates.y) }, vertex_color }; return v; }
 
 /*The data format of a single element of a vertex component. Normalized
-  formats map their integer range onto 0-1 (unsigned) or -1-1 (signed)
+  formats map their integer range onto [0,1] (unsigned) or [-1,1] (signed)
   when read by the GPU, other integer formats arrive as integers.*/
 typedef enum vert_fmt_ {
 	/*Invalid format, this is not a valid value for a component.*/
@@ -1524,9 +1669,9 @@ typedef enum vert_fmt_ {
 	vert_fmt_i16,
 	/*8 bit signed integer.*/
 	vert_fmt_i8,
-	/*16 bit signed integer, normalized to -1-1 on the GPU.*/
+	/*16 bit signed integer, normalized to [-1,1] on the GPU.*/
 	vert_fmt_i16_normalized,
-	/*8 bit signed integer, normalized to -1-1 on the GPU.*/
+	/*8 bit signed integer, normalized to [-1,1] on the GPU.*/
 	vert_fmt_i8_normalized,
 	/*32 bit unsigned integer.*/
 	vert_fmt_u32,
@@ -1534,9 +1679,9 @@ typedef enum vert_fmt_ {
 	vert_fmt_u16,
 	/*8 bit unsigned integer.*/
 	vert_fmt_u8,
-	/*16 bit unsigned integer, normalized to 0-1 on the GPU.*/
+	/*16 bit unsigned integer, normalized to [0,1] on the GPU.*/
 	vert_fmt_u16_normalized,
-	/*8 bit unsigned integer, normalized to 0-1 on the GPU. A color32 is
+	/*8 bit unsigned integer, normalized to [0,1] on the GPU. A color32 is
 	  4 of these.*/
 	vert_fmt_u8_normalized,
 } vert_fmt_;
@@ -1616,8 +1761,9 @@ typedef enum mesh_data_ {
 	mesh_data_none        = 0,
 	/*Calculate mesh bounds from the provided vertices.*/
 	mesh_data_calc_bounds = 1 << 0,
-	/*Upload mesh data asynchronously on a background thread. The mesh
-	  will be skipped during rendering until the upload completes.*/
+	/*Upload mesh data asynchronously on a background thread. Your data is
+	  copied first, so you can free it right away, and the mesh is skipped
+	  during rendering until the upload completes.*/
 	mesh_data_async       = 1 << 1,
 } mesh_data_;
 SK_MakeFlag(mesh_data_);
@@ -1658,7 +1804,7 @@ SK_API bounds_t     mesh_get_bounds      (mesh_t mesh);
 SK_API bool32_t     mesh_has_skin        (mesh_t mesh);
 SK_API void         mesh_set_skin        (mesh_t mesh, const uint16_t *in_arr_bone_ids_4, int32_t bone_id_4_count, const vec4 *in_arr_bone_weights, int32_t bone_weight_count, const matrix *in_arr_bone_resting_transforms, int32_t bone_count);
 SK_API void         mesh_update_skin     (mesh_t mesh, const matrix *in_arr_bone_transforms, int32_t bone_count);
-SK_API bool32_t     mesh_ray_intersect    (mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, uint32_t* out_opt_start_inds sk_default(nullptr));
+SK_API bool32_t     mesh_ray_intersect    (mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, uint32_t* opt_out_start_inds sk_default(nullptr));
 SK_API bool32_t     mesh_ray_intersect_bvh(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, uint32_t* out_start_inds sk_default(nullptr));
 SK_API bool32_t     mesh_get_triangle     (mesh_t mesh, uint32_t triangle_index, vert_t* out_a, vert_t* out_b, vert_t* out_c);
 
@@ -1670,7 +1816,7 @@ SK_API mesh_t       mesh_gen_rounded_cube(vec3 dimensions, float edge_radius, in
 SK_API mesh_t       mesh_gen_cylinder    (float diameter,  float depth, vec3 direction, int32_t subdivisions sk_default(16));
 SK_API mesh_t       mesh_gen_cone        (float diameter,  float depth, vec3 direction, int32_t subdivisions sk_default(16));
 SK_API mesh_t       mesh_create_file     (const char *filename_utf8, int32_t priority sk_default(10));
-SK_API mesh_t       mesh_create_mem      (const char *filename_utf8, const void *data, size_t data_size, int32_t priority sk_default(10));
+SK_API mesh_t       mesh_create_mem      (const char *unique_id_utf8, const void *data, size_t data_size, int32_t priority sk_default(10));
 
 ///////////////////////////////////////////
 
@@ -1680,7 +1826,7 @@ SK_API mesh_t       mesh_create_mem      (const char *filename_utf8, const void 
 typedef enum tex_type_ {
 	/*A standard color image, without any generated mip-maps.*/
 	tex_type_image_nomips  = 1 << 0,
-	/*A size sided texture that's used for things like skyboxes,
+	/*A six sided texture that's used for things like skyboxes,
 	  environment maps, and reflection probes. It behaves like a texture
 	  array with 6 textures.*/
 	tex_type_cubemap       = 1 << 1,
@@ -1692,9 +1838,7 @@ typedef enum tex_type_ {
 	  not readable. This makes it great for zbuffers, but not shadowmaps or
 	  other textures that need to be read from later on.*/
 	tex_type_depth         = 1 << 3,
-	/*This texture contains depth data, not color data! It is writeable, but
-	  not readable. This makes it great for zbuffers, but not shadowmaps or
-	  other textures that need to be read from later on.*/
+	/*Same as Depth, under another name.*/
 	tex_type_zbuffer       = 1 << 3,
 	/*This texture will generate mip-maps any time the contents
 	  change. Mip-maps are a list of textures that are each half the
@@ -1713,7 +1857,7 @@ typedef enum tex_type_ {
 	tex_type_depthtarget   = 1 << 6,
 	/*This texture can be used as a RWTexture in compute shaders.
 	  Create it with a format that supports storage images, such as
-	  tex_format_rgba128.*/
+	  `TexFormat.Rgba128`.*/
 	tex_type_compute       = 1 << 7,
 	/*A volumetric (3D) texture, sized with width, height, and depth.
 	  Volume textures are mutually exclusive with Cubemap and array
@@ -1840,9 +1984,9 @@ typedef enum tex_address_ {
 SK_API tex_t        tex_find                (const char *id);
 SK_API tex_t        tex_create              (tex_type_ type sk_default(tex_type_image), tex_format_ format sk_default(tex_format_rgba32));
 SK_API tex_t        tex_create_rendertarget (int32_t width, int32_t height, int32_t msaa sk_default(1), tex_format_ color_format sk_default(tex_format_rgba32), tex_format_ depth_format sk_default(tex_format_depth16));
-SK_API tex_t        tex_create_color32      (color32  *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
-SK_API tex_t        tex_create_color128     (color128 *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
-SK_API tex_t        tex_create_mem          (void *data, size_t data_size,                  tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
+SK_API tex_t        tex_create_color32      (const color32  *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
+SK_API tex_t        tex_create_color128     (const color128 *in_arr_data, int32_t width, int32_t height, tex_data_ flags sk_default(tex_data_srgb));
+SK_API tex_t        tex_create_mem          (const char *opt_unique_id_utf8, const void *data, size_t data_size, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_file         (const char *file_utf8,                         tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_file_arr     (const char **in_arr_files, int32_t file_count, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API tex_t        tex_create_cubemap_file (const char *cubemap_file_utf8,                 tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
@@ -1861,12 +2005,12 @@ SK_API void         tex_release             (tex_t texture);
 SK_API asset_state_ tex_asset_state         (const tex_t texture);
 SK_API void         tex_on_load             (tex_t texture, void (*asset_on_load_callback)(tex_t texture, void *context), void *context);
 SK_API void         tex_on_load_remove      (tex_t texture, void (*asset_on_load_callback)(tex_t texture, void *context));
-SK_API void         tex_set_colors          (tex_t texture, int32_t width, int32_t height, void *data,                                                                   tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
-SK_API void         tex_set_color_arr       (tex_t texture, int32_t width, int32_t height, void** array_data, int32_t array_count,                    int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
-SK_API void         tex_set_color_arr_mips  (tex_t texture, int32_t width, int32_t height, void** array_data, int32_t array_count, int32_t mip_count, int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_colors          (tex_t texture, int32_t width, int32_t height, const void *data,                                                                   tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_color_arr       (tex_t texture, int32_t width, int32_t height, const void* const* array_data, int32_t array_count,                    int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_color_arr_mips  (tex_t texture, int32_t width, int32_t height, const void* const* array_data, int32_t array_count, int32_t mip_count, int32_t multisample sk_default(1), tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
 SK_API void         tex_set_size            (tex_t texture, int32_t width, int32_t height, int32_t depth sk_default(1), int32_t array_count sk_default(1), int32_t multisample sk_default(1));
-SK_API void         tex_set_colors_3d       (tex_t texture, int32_t width, int32_t height, int32_t depth, void *data,                                                    tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
-SK_API void         tex_set_mem             (tex_t texture, void* data, size_t data_size, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
+SK_API void         tex_set_colors_3d       (tex_t texture, int32_t width, int32_t height, int32_t depth, const void *data,                                                    tex_data_ flags sk_default(tex_data_srgb), tex_format_ data_format sk_default(tex_format_none), int32_t priority sk_default(10));
+SK_API void         tex_set_mem             (tex_t texture, const void* data, size_t data_size, tex_data_ flags sk_default(tex_data_srgb), int32_t priority sk_default(10));
 SK_API void         tex_add_zbuffer         (tex_t texture, tex_format_ format sk_default(tex_format_depthstencil));
 SK_API void         tex_set_zbuffer         (tex_t texture, tex_t depth_texture);
 SK_API tex_t        tex_get_zbuffer         (tex_t texture);
@@ -1896,6 +2040,7 @@ SK_API void         tex_set_loading_fallback(tex_t loading_texture);
 SK_API void         tex_set_error_fallback  (tex_t error_texture);
 SK_API void         tex_set_compression_default(tex_data_ compression);
 SK_API tex_data_    tex_get_compression_default(void);
+SK_API size_t       tex_format_size         (tex_format_ format, int32_t width, int32_t height);
 SK_API spherical_harmonics_t tex_get_cubemap_lighting(tex_t cubemap_texture);
 SK_API void                  tex_set_cubemap_lighting(tex_t cubemap_texture, const sk_ref(spherical_harmonics_t) lighting_info);
 
@@ -1916,7 +2061,7 @@ SK_API font_t       font_create_family      (const char *font_family);
 
 SK_API shader_t     shader_find             (const char *id);
 SK_API shader_t     shader_create_file      (const char *filename_utf8);
-SK_API shader_t     shader_create_mem       (void *data, size_t data_size);
+SK_API shader_t     shader_create_mem       (const void *data, size_t data_size);
 SK_API void         shader_set_id           (shader_t shader, const char *id);
 SK_API const char*  shader_get_id           (const shader_t shader);
 SK_API const char*  shader_get_name         (shader_t shader);
@@ -1940,12 +2085,12 @@ typedef enum compute_buffer_type_ {
 
 /*Also known as 'alpha' for those in the know. But there's
   actually more than one type of transparency in rendering! The
-  horrors. We're keepin' it fairly simple for now, so you get three
+  horrors. We're keepin' it fairly simple for now, so you get four
   options!*/
 typedef enum transparency_ {
 	/*Not actually transparent! This is opaque! Solid! It's
 	  the default option, and it's the fastest option! Opaque objects
-	  write to the z-buffer, the occlude pixels behind them, and they
+	  write to the z-buffer, they occlude pixels behind them, and they
 	  can be used as input to important Mixed Reality features like
 	  Late Stage Reprojection that'll make your view more stable!*/
 	transparency_none = 1,
@@ -2338,8 +2483,8 @@ SK_API vec2          text_size_layout_16            (const char16_t* text_utf16,
 SK_API vec2          text_size_layout_constrained   (const char*     text_utf8,  text_style_t style, float max_width);
 SK_API vec2          text_size_layout_constrained_16(const char16_t* text_utf16, text_style_t style, float max_width);
 SK_API vec2          text_size_render               (vec2 layout_size,           text_style_t style, float* out_y_offset);
-SK_API vec2          text_char_at                   (const char*     text_utf8,  text_style_t style, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
-SK_API vec2          text_char_at_16                (const char16_t* text_utf16, text_style_t style, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
+SK_API vec2          text_char_at                   (const char*     text_utf8,  text_style_t style, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
+SK_API vec2          text_char_at_16                (const char16_t* text_utf16, text_style_t style, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align);
 
 SK_API float         text_style_get_line_height_pct (text_style_t style);
 SK_API void          text_style_set_line_height_pct (text_style_t style, float height_percentage);
@@ -2378,7 +2523,7 @@ SK_API model_t       model_find                    (const char *id);
 SK_API model_t       model_copy                    (model_t model);
 SK_API model_t       model_create                  (void);
 SK_API model_t       model_create_mesh             (mesh_t mesh, material_t material);
-SK_API model_t       model_create_mem              (const char *filename_utf8, const void *data, size_t data_size, shader_t shader sk_default(nullptr), int32_t priority sk_default(10), tex_data_ tex_flags sk_default(tex_data_none));
+SK_API model_t       model_create_mem              (const char *unique_id_utf8, const void *data, size_t data_size, shader_t shader sk_default(nullptr), int32_t priority sk_default(10), tex_data_ tex_flags sk_default(tex_data_none));
 SK_API model_t       model_create_file             (const char *filename_utf8, shader_t shader sk_default(nullptr), int32_t priority sk_default(10), tex_data_ tex_flags sk_default(tex_data_none));
 SK_API void          model_set_id                  (model_t model, const char *id);
 SK_API const char*   model_get_id                  (const model_t model);
@@ -2395,7 +2540,7 @@ SK_API void          model_set_bounds              (model_t model, const sk_ref(
 SK_API bounds_t      model_get_bounds              (model_t model);
 SK_API bool32_t      model_ray_intersect             (model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt);
 SK_API bool32_t      model_ray_intersect_bvh         (model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt);
-SK_API bool32_t      model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, mesh_t *out_opt_mesh sk_default(nullptr), matrix *out_opt_matrix sk_default(nullptr), uint32_t* out_opt_start_inds sk_default(nullptr));
+SK_API bool32_t      model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t* out_pt, mesh_t *opt_out_mesh sk_default(nullptr), matrix *opt_out_matrix sk_default(nullptr), uint32_t* opt_out_start_inds sk_default(nullptr));
 
 SK_API void          model_step_anim               (model_t model);
 SK_API bool32_t      model_play_anim               (model_t model, const char *animation_name, anim_mode_ mode);
@@ -2511,19 +2656,19 @@ typedef enum render_clear_ {
 	render_clear_depth = 1 << 1,
 	/*Don't clear anything, draw on top of what's already there.*/
 	render_clear_keep  = 1 << 3,
-	/*Deprecated, use render_clear_keep.*/
+	/*Deprecated, use Keep instead.*/
 	render_clear_none  = render_clear_keep,
-	/*Clear both color and depth data. A zero value also means this -
-	  it's the default, so zero-initialized settings clear everything.*/
+	/*Clear both color and depth data. This is the default, so a zero value
+	  means this too.*/
 	render_clear_all   = render_clear_color | render_clear_depth,
 } render_clear_;
 SK_MakeFlag(render_clear_)
 
 /*Optional settings for rendering a camera viewpoint to a rendertarget,
-  used by render_to and render_list_draw_now. This is a plain struct where
-  zero means 'default' - a zero-initialized struct gives you: all layers,
-  the default material variant, clear everything to transparent black, a
-  full-target viewport, and no post-processing.*/
+  used by `render_to` and `render_list_draw_now`. Zero means "default" for
+  every field, so a zero-initialized struct draws all layers with the
+  default material variant, clears everything to transparent black, uses
+  the full target as the viewport, and skips post-processing.*/
 typedef struct render_settings_t {
 	/*Layer filter for what to draw, 0 defaults to render_layer_all.*/
 	render_layer_          layer_filter;
@@ -2676,10 +2821,10 @@ SK_API render_list_t         render_get_primary_list(void);
 
 /* Controls whether a RenderList holds asset references for the items it
    contains. Tracked lists are safe to keep around across frames at the cost
-   of an addref/releaseref pair per item. */
+   of an addref/release pair per item. */
 typedef enum render_list_refs_ {
 	/* The list calls addref on each item's mesh/material when added, and
-	   releaseref when cleared. This keeps assets alive for as long as the
+	   release when cleared. This keeps assets alive for as long as the
 	   list holds them, and is the safe default. */
 	render_list_refs_tracked = 0,
 	/* The list does not addref or releaseref its items. The caller is
@@ -2724,16 +2869,17 @@ typedef enum lighting_source_ {
 	lighting_source_world,
 } lighting_source_;
 
-/*This determines what form scene lighting takes: all of it can fold into
+/*This determines what form scene lighting takes. All of it can fold into
   the ambient probe, or the dominant directional light can be separated
-  out from it. This shapes lighting derived from an environment: both the
-  world source's estimates, and what Lighting.SetEnvironment derives from
-  its cubemap. Changing the mode re-delivers the scene's most recent full
-  lighting in the new shape, replacing Ambient and MainLight.*/
+  out from it. This shapes lighting derived from an environment, which
+  covers both the world source's estimates and what
+  `Lighting.SetEnvironment` derives from its cubemap. Changing the mode
+  re-delivers the scene's most recent full lighting in the new shape,
+  replacing Ambient and MainLight.*/
 typedef enum lighting_mode_ {
 	/*All light folds into the Ambient probe. This is the default.
-	  MainLight still reports the dominant directional light, but as
-	  information only: its energy remains inside Ambient, so it suits
+	  MainLight still reports the dominant directional light, but only as
+	  information, since its energy remains inside Ambient. That suits
 	  things like shadow direction, not additional shading.*/
 	lighting_mode_ambient,
 	/*The dominant directional light is separated out into MainLight, and
@@ -2779,14 +2925,14 @@ SK_API void          hierarchy_set_enabled       (bool32_t enabled);
 SK_API bool32_t      hierarchy_is_enabled        (void);
 SK_API const matrix* hierarchy_to_world          (void);
 SK_API const matrix* hierarchy_to_local          (void);
-SK_API vec3          hierarchy_to_local_point    (const sk_ref(vec3  ) world_pt);
-SK_API vec3          hierarchy_to_local_direction(const sk_ref(vec3  ) world_dir);
-SK_API quat          hierarchy_to_local_rotation (const sk_ref(quat  ) world_orientation);
+SK_API vec3          hierarchy_to_local_point    (vec3 world_pt);
+SK_API vec3          hierarchy_to_local_direction(vec3 world_dir);
+SK_API quat          hierarchy_to_local_rotation (quat world_orientation);
 SK_API pose_t        hierarchy_to_local_pose     (const sk_ref(pose_t) world_pose);
 SK_API ray_t         hierarchy_to_local_ray      (ray_t world_ray);
-SK_API vec3          hierarchy_to_world_point    (const sk_ref(vec3  ) local_pt);
-SK_API vec3          hierarchy_to_world_direction(const sk_ref(vec3  ) local_dir);
-SK_API quat          hierarchy_to_world_rotation (const sk_ref(quat  ) local_orientation);
+SK_API vec3          hierarchy_to_world_point    (vec3 local_pt);
+SK_API vec3          hierarchy_to_world_direction(vec3 local_dir);
+SK_API quat          hierarchy_to_world_rotation (quat local_orientation);
 SK_API pose_t        hierarchy_to_world_pose     (const sk_ref(pose_t) local_pose);
 SK_API ray_t         hierarchy_to_world_ray      (ray_t local_ray);
 
@@ -2805,9 +2951,9 @@ typedef enum sound_flags_ {
 	  data, and plays until stopped. Live streams ignore this, they already
 	  wait for data forever.*/
 	sound_flags_loop              = 1 << 0,
-	/*Skip spatialization entirely: no distance attenuation, panning, or
-	  filtering. The sound follows the head, good for music, UI, or
-	  pre-rendered binaural content.*/
+	/*Skip spatialization entirely, so there's no distance attenuation,
+	  panning, or filtering. The sound follows the head, good for music, UI,
+	  or pre-rendered binaural content.*/
 	sound_flags_head_locked       = 1 << 1,
 	/*Delay the sound's onset by its distance from the listener divided by
 	  the speed of sound (343m/s), computed once when playback starts. Great
@@ -2830,7 +2976,7 @@ typedef enum sound_bus_ {
 	sound_bus_voice,
 } sound_bus_;
 
-/*The channel format of a Sound's data. Only mono sounds spatialize -
+/*The channel format of a Sound's data. Only mono sounds spatialize, so
   playing a non-mono sound ignores its position entirely.*/
 typedef enum sound_channels_ {
 	/*One channel. Spatializes as a point or shaped source, the default
@@ -2841,15 +2987,15 @@ typedef enum sound_channels_ {
 	sound_channels_stereo,
 	/*Four interleaved first order (1) ambisonic channels in the ambiX
 	  convention (ACN order W,Y,Z,X with SN3D normalization). The sound
-	  field stays world-fixed, counter-rotating against the head - the
-	  head-tracked generalization of a binaural render. Great for
-	  recorded or simulated environmental beds.*/
+	  field stays world-fixed, counter-rotating against the head, like a
+	  head-tracked version of a binaural render. Great for recorded or
+	  simulated environmental beds.*/
 	sound_channels_ambisonic1,
 } sound_channels_;
 
 /*Optional settings for sound_play. A zero initialized struct is a valid
-  default state: fields where zero must mean "default" treat it that way
-  explicitly, so volume 0 plays at full trim, and pitch 0 plays at normal
+  default state, since fields where zero would be odd treat it as their
+  default. So volume 0 plays at full trim, and pitch 0 plays at normal
   speed.*/
 typedef struct sound_play_t {
 	/*A 0-1 volume trim on top of the sound's decibel loudness. 0 is treated
@@ -2857,11 +3003,11 @@ typedef struct sound_play_t {
 	  Values above 1 amplify, negatives clamp to 0.*/
 	float        volume;
 	/*Playback rate multiplier, clamped to 0.25-4. 1 is normal speed, 2 is
-	  twice as fast and an octave up. 0 is treated as 1.*/
+	  twice as fast and an octave up. 0 or less is treated as 1.*/
 	float        pitch;
 	/*Apparent size of the source, 0-1. 0 is a point in space, 1 fills the
-	  whole sound field evenly. Great for wind, rivers, and rumble - but
-	  keep transients like impacts at 0, width smears their attack.*/
+	  whole sound field evenly. Great for wind, rivers, and rumble, but
+	  keep transients like impacts at 0, since width smears their attack.*/
 	float        spread;
 	/*Seconds before the sound actually starts playing, sample accurate.
 	  sound_flags_propagation_delay adds distance/343m/s on top of this.*/
@@ -2873,12 +3019,15 @@ typedef struct sound_play_t {
 	sound_bus_   bus;
 	/*See sound_flags_.*/
 	sound_flags_ flags;
-	/*Optional emitter shape: 1 point is a sphere, 2+ a rounded polyline.
-	  The emitter follows the listener along the shape - position becomes
-	  the closest point, and apparent size grows as the shape fills more of
-	  the view, going fully diffuse inside it. Points are copied at play,
-	  max 32. Null means a point source at the play position.*/
+	/*Optional emitter shape, where 1 point is a sphere, and 2 or more is a
+	  rounded polyline. The emitter follows the listener along the shape, so
+	  its position becomes the closest point, and its apparent size grows as
+	  the shape fills more of the view, going fully diffuse inside it. Points
+	  are copied at play, max 32. Null means a point source at the play
+	  position.*/
 	const vec3*  shape_points;
+	/*Number of points in shape_points. Anything past 32 is dropped with an
+	  error.*/
 	int32_t      shape_point_count;
 	/*Radius of the shape's sphere or polyline tube, in meters.*/
 	float        shape_radius;
@@ -2886,7 +3035,7 @@ typedef struct sound_play_t {
 
 /*Common audio sample rates, in Hz, for sound streams and microphone capture.
   The enum value _is_ the rate in Hz, so you can cast any integer rate to this
-  type - these are just the well-supported ones, tagged with where each is
+  type, and these are just the well-supported ones, tagged with where each is
   typically used. StereoKit mixes everything at 48kHz and resamples to and from
   other rates as needed, so any positive rate works, but a rate a device
   captures or plays natively avoids an extra resample.*/
@@ -2897,7 +3046,7 @@ typedef enum sound_sample_rate_ {
 	/*8kHz narrowband telephony, classic Bluetooth headset (HFP/SCO) quality.
 	  Tiny data rate, intelligible speech only.*/
 	sound_sample_rate_telephony = 8000,
-	/*16kHz wideband speech - the rate that speech-to-text, wake-word, and
+	/*16kHz wideband speech, the rate that speech-to-text, wake-word, and
 	  VoIP pipelines typically expect. A good low-bandwidth choice for voice.*/
 	sound_sample_rate_speech    = 16000,
 	/*32kHz, seen in some broadcast audio and Bluetooth wideband (mSBC).*/
@@ -2919,7 +3068,7 @@ SK_API sound_t      sound_find           (const char *id);
 SK_API void         sound_set_id         (sound_t sound, const char *id);
 SK_API const char*  sound_get_id         (const sound_t sound);
 SK_API sound_t      sound_create         (const char *filename_utf8);
-SK_API sound_t      sound_create_mem     (const char *id, const void *in_arr_data, size_t data_size);
+SK_API sound_t      sound_create_mem     (const char *unique_id_utf8, const void *in_arr_data, size_t data_size);
 SK_API sound_t      sound_create_stream  (float buffer_duration, sound_channels_ channels sk_default(sound_channels_mono), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default));
 SK_API sound_t      sound_create_samples (const float *in_arr_samples_at_48000s, uint64_t sample_count, sound_channels_ channels sk_default(sound_channels_mono));
 SK_API sound_channels_ sound_get_channels(sound_t sound);
@@ -2955,20 +3104,20 @@ SK_API uint64_t     sound_inst_get_cursor   (sound_inst_t sound_inst);
 SK_API void         sound_inst_set_shape    (sound_inst_t sound_inst, const vec3 *in_arr_points, int32_t point_count, float radius);
 SK_API float        sound_inst_get_intensity(sound_inst_t sound_inst);
 
-/*A perceptual description of the acoustic space sounds play in - an
-  environment rather than a literal room, so it covers halls through
-  forests. Spatial sounds feed a shared reverb whose level stays constant
-  with distance, so the direct-to-reverb balance naturally carries how far
-  away a sound is. A wet of 0 disables the system entirely at zero cost,
+/*A perceptual description of the acoustic space sounds play in. It's an
+  environment rather than a literal room, so it covers everything from
+  halls to forests. Spatial sounds feed a shared reverb whose level stays
+  constant with distance, so the direct-to-reverb balance naturally carries
+  how far away a sound is. A wet of 0 disables the system entirely at zero cost,
   and a zeroed struct is the off state. Language bindings provide preset
   values for common spaces as starting points.*/
 typedef struct audio_env_t {
 	/*Reverb level, 0-1. 0 turns environmental acoustics off completely,
 	  and is the default.*/
 	float wet;
-	/*Decay time in seconds - how long the tail takes to fall 60dB at mid
-	  frequencies. Rooms are ~0.4s, cathedrals a few seconds. Clamped to
-	  0.05-10.*/
+	/*Decay time in seconds, which is how long the tail takes to fall 60dB
+	  at mid frequencies. Rooms are ~0.4s, cathedrals a few seconds. Clamped
+	  to 0.05-10.*/
 	float decay;
 	/*0-1, extra high frequency decay. Soft or leafy spaces are high,
 	  tiled rooms are low.*/
@@ -2981,9 +3130,9 @@ typedef struct audio_env_t {
 	  spaces like forests are high, bare rooms lower.*/
 	float scatter;
 	/*0-1, level of the distinct early reflections off the space's
-	  surfaces - the first bounces that glue a sound to the room. The
-	  ground bounce keeps a minimum presence; walls and ceiling scale
-	  fully with this, so outdoor spaces sit near 0.*/
+	  surfaces, which are the first bounces that glue a sound to the room.
+	  The ground bounce keeps a minimum presence, but walls and ceiling
+	  scale fully with this, so outdoor spaces sit near 0.*/
 	float reflect;
 } audio_env_t;
 
@@ -3000,9 +3149,9 @@ SK_API audio_env_t  audio_get_env           (void);
 
 SK_API int32_t      mic_device_count     (void);
 SK_API const char*  mic_device_name      (int32_t index);
-SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default));
+SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default), sound_t *opt_out_stream sk_default(nullptr));
 SK_API void         mic_stop             (void);
-SK_API sound_t      mic_get_stream       (void);
+SK_API SK_DEPRECATED sound_t mic_get_stream(void);
 SK_API bool32_t     mic_is_recording     (void);
 
 ///////////////////////////////////////////
@@ -3043,7 +3192,7 @@ SK_API void     platform_file_picker_sz     (picker_mode_ mode, void *callback_d
 SK_API void     platform_file_picker_close  (void);
 SK_API bool32_t platform_file_picker_visible(void);
 SK_API bool32_t platform_read_file          (const char *filename_utf8,  void **out_data, size_t *out_size);
-SK_API bool32_t platform_write_file         (const char *filename_utf8,  void *data, size_t size);
+SK_API bool32_t platform_write_file         (const char *filename_utf8,  const void *data, size_t size);
 SK_API bool32_t platform_write_file_text    (const char *filename_utf8,  const char* text_utf8);
 
 SK_API bool32_t platform_keyboard_get_force_fallback(void);
@@ -3094,11 +3243,11 @@ typedef enum interactor_event_ {
 } interactor_event_;
 SK_MakeFlag(interactor_event_);
 
-/*This describes how an interactor commits an interaction with an element - does
-  it activate from the physical position of the interactor (like a finger poking
-  through a button), or from its activation/button state (like a pinch or a
-  trigger click)? This is independent of `InteractorType`, which describes the
-  interactor's shape rather than what triggers it.*/
+/*This describes how an interactor commits an interaction with an element.
+  Does it activate from the physical position of the interactor (like a finger
+  poking through a button), or from its activation/button state (like a pinch
+  or a trigger click)? This is independent of `InteractorType`, which describes
+  the interactor's shape rather than what triggers it.*/
 typedef enum interactor_activation_ {
 	/*This interactor uses its `active` state to determine element
 	  activation.*/
@@ -3110,8 +3259,8 @@ typedef enum interactor_activation_ {
 
 /*A bit-flag describing the physical source an interactor's input comes from,
   such as a specific hand, controller, or the mouse. Interactors that share a
-  source are mutually exclusive: while one is actively interacting, the others
-  won't begin a new interaction. This is how the poke, pinch, and aim
+  source are mutually exclusive, so while one is actively interacting, the
+  others won't begin a new interaction. This is how the poke, pinch, and aim
   interactors of a single hand avoid fighting over the same element. The bits
   at and above `InteractorSource.Max` are free for your own custom sources.*/
 typedef enum interactor_source_ {
@@ -3150,9 +3299,12 @@ typedef enum button_state_ {
 	button_state_just_inactive = 1 << 1,
 	/*Has the button just been pressed? Only true for a single frame.*/
 	button_state_just_active   = 1 << 2,
-	/*Was a button activation just canceled this frame, ending without firing because the interactor moved too far away? Only true for a single frame.*/
+	/*Was a button activation just canceled this frame? A pinch or ray that's
+	  pulled too far from a pressed UI button cancels it, so it ends without
+	  firing. Only true for a single frame.*/
 	button_state_just_canceled = 1 << 3,
-	/*Has the button just changed state this frame? Includes presses, releases, and canceled activations.*/
+	/*Has the button just changed state this frame? Includes presses,
+	  releases, and canceled activations.*/
 	button_state_changed       = button_state_just_inactive | button_state_just_active | button_state_just_canceled,
 	/*Matches with all states!*/
 	button_state_any           = 0x7FFFFFFF,
@@ -3180,6 +3332,9 @@ typedef enum default_interactors_ {
 	default_interactors_mouse,
 } default_interactors_;
 
+/*A handle to an interactor, from `interactor_create` or `interactor_get`.
+  Handles go stale once their interactor is destroyed. 0 means no
+  interactor, so a zeroed handle is "none".*/
 typedef int32_t interactor_t;
 
 SK_API interactor_t          interactor_create                  (interactor_type_ shape_type, interactor_event_ events, interactor_activation_ activation_type, interactor_source_ source, float capsule_radius, int32_t secondary_motion_dimensions);
@@ -3213,35 +3368,6 @@ SK_API void                  interaction_set_default_draw       (bool32_t draw_i
 SK_API bool32_t              interaction_get_default_draw       (void);
 
 ///////////////////////////////////////////
-
-/*What type of device is the source of the pointer? This is a
-  bit-flag that can contain some input source family information.*/
-typedef enum input_source_ {
-	/*Matches with all input sources!*/
-	input_source_any           = 0x7FFFFFFF,
-	/*Matches with any hand input source.*/
-	input_source_hand          = 1 << 0,
-	/*Matches with left hand input sources.*/
-	input_source_hand_left     = 1 << 1,
-	/*Matches with right hand input sources.*/
-	input_source_hand_right    = 1 << 2,
-	/*Matches with Gaze category input sources.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze          = 1 << 4,
-	/*Matches with the head gaze input source.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze_head     = 1 << 5,
-	/*Matches with the eye gaze input source.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze_eyes     = 1 << 6,
-	/*Matches with mouse cursor simulated gaze as an input source.
-	Obsolete: Use Input.Eyes*/
-	input_source_gaze_cursor   = 1 << 7,
-	/*Matches with any input source that has an activation button!
-	Obsolete*/
-	input_source_can_press     = 1 << 8,
-} input_source_;
-SK_MakeFlag(input_source_);
 
 /*An enum for indicating which hand to use!*/
 typedef enum handed_ {
@@ -3298,23 +3424,6 @@ typedef enum hand_source_ {
 	hand_source_overridden,
 } hand_source_;
 
-/*Pointer is an abstraction of a number of different input sources,
-and a way to surface input events!*/
-typedef struct pointer_t {
-	/*What input source did this pointer come from? This is a bit-flag
-	that contains input family and capability information.*/
-	input_source_ source;
-	/*Is the pointer source being tracked right now?*/
-	button_state_ tracked;
-	/*What is the state of the input source's 'button', if it has one?*/
-	button_state_ state;
-	/*A ray in the direction of the pointer.*/
-	ray_t         ray;
-	/*Orientation of the pointer! Since a Ray has no concept of 'up',
-	this can be used to retrieve more orientation information.*/
-	quat          orientation;
-} pointer_t;
-
 /*Index values for each finger! From 0-4, from thumb to little finger.*/
 typedef enum finger_id_ {
 	/*Finger 0.*/
@@ -3346,40 +3455,111 @@ typedef enum joint_id_ {
 	joint_id_tip           = 4
 } joint_id_;
 
+/*A single joint on the hand.*/
 typedef struct hand_joint_t {
+	/*The center of the joint, in world space meters.*/
 	vec3          position;
+	/*The joint's world space orientation, where forward points to the next
+	  joint down the finger, and up points towards the back of the hand. On
+	  the left hand, right points towards the thumb, and on the right hand,
+	  right points away from the thumb.*/
 	quat          orientation;
+	/*The distance from this joint to the surface of the hand, in meters.*/
 	float         radius;
 } hand_joint_t;
 
+/*Information about a hand! All poses and positions are in world space
+  meters.*/
 typedef struct hand_t {
+	/*The hand's joints, indexed as `fingers[finger_id_][joint_id_]`. Each
+	  finger has 5 joints from root to tip, so the thumb's root and
+	  knuckle_major are the same joint.*/
 	hand_joint_t  fingers[5][5];
+	/*Pose of the wrist. This is at the base of the hand, with a rigid
+	  orientation that points forward towards the fingers, unrelated to the
+	  forearm. Handy for making a hand relative coordinate space!*/
 	pose_t        wrist;
+	/*The position and orientation of the palm! Forward is the direction the
+	  flat of the palm is facing, "Iron Man" style. +X is to the outside of
+	  the right hand, and to the inside of the left hand. Tracked hands put
+	  the position at the middle of the middle finger's root (metacarpal)
+	  bone, while simulated hands put it on the palm's surface.*/
 	pose_t        palm;
+	/*Where the hand is pointing to, provided by the OpenXR runtime or by a
+	  StereoKit fallback. This typically starts at the index finger's primary
+	  knuckle, and points along a line from the shoulder to that knuckle.*/
 	pose_t        aim;
+	/*An approximation of where the center of a pinch gesture happens, and
+	  the most stable pinch location StereoKit can give you. StereoKit's UI
+	  uses this.*/
 	vec3          pinch_pt;
+	/*Is this a right hand, or a left hand?*/
 	handed_       handedness;
+	/*Is the hand being tracked by the sensors right now?*/
 	button_state_ tracked_state;
+	/*Is the hand making a pinch gesture right now? Finger and thumb
+	  together.*/
 	button_state_ pinch_state;
+	/*Is the hand making a grip gesture right now? Fingers next to the palm.*/
 	button_state_ grip_state;
+	/*A filter state for when the hand is ready to interact with something at
+	  a distance. This factors in things like palm direction, distance from
+	  the body, and the pinch and tracked states.*/
 	button_state_ aim_ready;
+	/*The size of the hand in meters, measured along the middle finger from
+	  root to tip. This is recalculated fairly often, and can vary by as much
+	  as a centimeter.*/
 	float         size;
+	/*How far into the pinch gesture is the hand, from 0 for an outstretched
+	  resting hand, to 1 for fingers touching?*/
 	float         pinch_activation;
+	/*How far into the grip gesture is the hand, from 0 for an outstretched
+	  resting hand, to 1 for the ring finger touching the base of the palm?*/
 	float         grip_activation;
 } hand_t;
 
+/*A physical controller input device, with its tracking information,
+  buttons, analog stick and triggers! The menu button is tracked separately
+  with `input_controller_menu`. All poses are in world space meters.*/
 typedef struct controller_t {
+	/*The grip pose of the controller, roughly the center of where the hand
+	  holds it. Check `tracked_pos` and `tracked_rot` for how current this
+	  is.*/
 	pose_t        pose;
+	/*The pose of the hand's palm on the controller, used for placing the
+	  hand mesh. Forward is towards the fingers, and up is towards the thumb.
+	  On the right hand, +X goes into the palm, and on the left hand, +X goes
+	  out of the palm.*/
 	pose_t        palm;
+	/*Where the controller points from and to. Great for pointer rays and far
+	  interactions.*/
 	pose_t        aim;
+	/*The overall tracking state. This reports tracked if either position or
+	  rotation is tracked, so it's a good way to check if the controller is
+	  connected at all.*/
 	button_state_ tracked;
+	/*Tracking state of the controller's position. This is usually the first
+	  part of tracking to go, like when the controller leaves the cameras'
+	  view.*/
 	track_state_  tracked_pos;
+	/*Tracking state of the controller's rotation.*/
 	track_state_  tracked_rot;
+	/*The click state of the analog stick or directional pad.*/
 	button_state_ stick_click;
+	/*The first general purpose button. On a Quest Touch controller, this is
+	  'X' on the left controller and 'A' on the right.*/
 	button_state_ x1;
+	/*The second general purpose button. On a Quest Touch controller, this is
+	  'Y' on the left controller and 'B' on the right.*/
 	button_state_ x2;
+	/*The index finger trigger, from 0 for untouched to 1 for fully pressed.
+	  A binary trigger jumps straight from 0 to 1.*/
 	float         trigger;
+	/*The grip button under the middle finger, from 0 for untouched to 1 for
+	  fully pressed. A binary grip jumps straight from 0 to 1.*/
 	float         grip;
+	/*The analog stick position, usually -1 to +1 on each axis. This is raw
+	  input, so there's no dead-zone unless the OpenXR runtime adds one.*/
 	vec2          stick;
 } controller_t;
 
@@ -3389,16 +3569,19 @@ typedef struct mouse_t {
 	/*Is the mouse available to use? Most MR systems likely won't have a mouse!*/
 	bool32_t      available;
 	/*Position of the mouse relative to the window it's in! This is the number
-	of pixels from the top left corner of the screen.*/
+	of render pixels from the top left corner of the window.*/
 	vec2          pos;
 	/*How much has the mouse moved during this frame? This is normally just the
 	change in `pos`, measured in pixels. In relative mouse mode `pos` is frozen
 	and this becomes the only source of motion, in the mouse's raw device units
 	rather than pixels.*/
 	vec2          pos_change;
-	/*What's the current scroll value for the mouse's scroll wheel?*/
+	/*What's the current scroll value for the mouse's scroll wheel? This
+	accumulates 120 units per wheel notch, and touchpads can produce
+	fractional amounts.*/
 	float         scroll;
-	/*How much has the scroll wheel value changed during this frame?*/
+	/*How much has the scroll wheel value changed during this frame? One
+	wheel notch is 120 units.*/
 	float         scroll_change;
 } mouse_t;
 
@@ -3414,9 +3597,9 @@ typedef enum mouse_mode_ {
 	mouse_mode_hidden,
 	/*The cursor is invisible and locked in place, which is what you want for
 	  mouse-look style camera control. The mouse's position stops moving, and
-	  its position change becomes the only source of motion - reported in
-	  pixel-equivalent units, free of pointer acceleration, and never running
-	  out of room at the edge of the screen.*/
+	  its position change becomes the only source of motion. That change is
+	  in the mouse's raw device units, free of pointer acceleration, and never
+	  runs out of room at the edge of the screen.*/
 	mouse_mode_relative,
 } mouse_mode_;
 
@@ -3449,8 +3632,8 @@ typedef enum key_ {
 	key_ctrl      = 0x11,
 	/*Left or right Alt key.*/
 	key_alt       = 0x12,
-	/*This behaves a little differently! This tells the toggle
-	  state of caps lock, rather than the key state itself.*/
+	/*Caps lock. This is the key's pressed state, not whether caps lock
+	  is toggled on.*/
 	key_caps_lock = 0x14,
 	/*Escape*/
 	key_esc       = 0x1B,
@@ -3781,16 +3964,20 @@ typedef enum input_pose_ {
   them.*/
 typedef enum input_float_ {
 	/*The trigger on the left controller, where the user's index finger
-	  typically rests.*/
+	  typically rests. With the hand interaction extension, this carries
+	  the hand's pinch value instead.*/
 	input_float_l_trigger,
 	/*The grip button on the left controller, usually where the remaining
-	  fingers sit.*/
+	  fingers sit. With the hand interaction extension, this carries the
+	  hand's grasp value instead.*/
 	input_float_l_grip,
 	/*The trigger on the right controller, where the user's index finger
-	  typically rests.*/
+	  typically rests. With the hand interaction extension, this carries
+	  the hand's pinch value instead.*/
 	input_float_r_trigger,
 	/*The grip button on the right controller, usually where the remaining
-	  fingers sit.*/
+	  fingers sit. With the hand interaction extension, this carries the
+	  hand's grasp value instead.*/
 	input_float_r_grip,
 
 	/*Total number of input float types.*/
@@ -3919,6 +4106,8 @@ typedef enum pose_state_ {
 	pose_state_any     = pose_state_pos_inferred | pose_state_pos_known | pose_state_rot_inferred | pose_state_rot_known,
 } pose_state_;
 
+/*An id for a simulated hand pose from `input_hand_sim_pose_add`. Valid
+  ids start at 1, so 0 is never a valid pose.*/
 typedef int32_t hand_sim_id_t;
 
 SK_API const hand_t*         input_hand                      (handed_ hand);
@@ -3968,11 +4157,6 @@ SK_API void                  input_hand_sim_pose_clear       (void);
 SK_API SK_DEPRECATED char32_t input_text_consume             (void);
 SK_API SK_DEPRECATED void    input_text_reset                (void);
 SK_API SK_DEPRECATED void    input_text_inject_char          (char32_t character);
-SK_API SK_DEPRECATED int32_t input_pointer_count             (input_source_ filter sk_default(input_source_any));
-SK_API SK_DEPRECATED pointer_t input_pointer                 (int32_t index, input_source_ filter sk_default(input_source_any));
-SK_API SK_DEPRECATED void    input_subscribe                 (input_source_ source, button_state_ input_event, void (*input_event_callback)(input_source_ source, button_state_ input_event, const sk_ref(pointer_t) in_pointer));
-SK_API SK_DEPRECATED void    input_unsubscribe               (input_source_ source, button_state_ input_event, void (*input_event_callback)(input_source_ source, button_state_ input_event, const sk_ref(pointer_t) in_pointer));
-SK_API SK_DEPRECATED void    input_fire_event                (input_source_ source, button_state_ input_event, const sk_ref(pointer_t) pointer);
 
 ///////////////////////////////////////////
 
@@ -4002,7 +4186,6 @@ SK_API pose_t                anchor_get_pose                 (const anchor_t anc
 SK_API bool32_t              anchor_get_changed              (const anchor_t anchor);
 SK_API const char*           anchor_get_name                 (const anchor_t anchor);
 SK_API button_state_         anchor_get_tracked              (const anchor_t anchor);
-SK_API bool32_t              anchor_get_perception_anchor    (const anchor_t anchor, void** out_perception_spatial_anchor);
 
 SK_API void                  anchor_delete                   (anchor_t anchor);
 SK_API void                  anchor_clear_stored             (void);
@@ -4026,7 +4209,7 @@ typedef uint64_t spatial_entity_t;
   spatial entities the system discovers.
 
   The top 4 bits of this flag are reserved for vendor and experimental
-  capabilities.*/
+  capabilities. New capabilities are only ever added as new bits.*/
 typedef enum spatial_capability_ {
 	/*No spatial capabilities.*/
 	spatial_capability_none           = 0,
@@ -4056,7 +4239,7 @@ SK_MakeFlag(spatial_capability_);
   the entity.
 
   The top 4 bits of this flag are reserved for vendor and experimental
-  components.*/
+  components. New components are only ever added as new bits.*/
 typedef enum spatial_component_ {
 	/*No components.*/
 	spatial_component_none            = 0,
@@ -4106,7 +4289,8 @@ SK_MakeFlag(spatial_component_);
   and healthy ones positive, so `status < 0` catches every failure.
   This is separate from tracking, so an entity can be tracked and usable
   while a persist is still Pending. Entities the system discovers on its
-  own, like planes, are Ready unless you ask something of them.*/
+  own, like planes, are Ready unless you ask something of them. New values
+  are only ever appended, and new failure states will stay negative.*/
 typedef enum spatial_status_ {
 	/*The entity couldn't be created, or storage doesn't have the id it
 	  was looked up by. It shows up in the removed list with this status
@@ -4127,7 +4311,8 @@ typedef enum spatial_status_ {
 	spatial_status_ready   = 2,
 } spatial_status_;
 
-/*The general orientation of a detected plane.*/
+/*The general orientation of a detected plane. New values are only ever
+  appended.*/
 typedef enum plane_align_ {
 	/*Alignment is not known.*/
 	plane_align_none            = 0,
@@ -4163,7 +4348,7 @@ typedef enum spatial_label_ {
 	spatial_label_table         = 5,
 } spatial_label_;
 
-/*The type of a detected marker.*/
+/*The type of a detected marker. New values are only ever appended.*/
 typedef enum marker_type_ {
 	/*Not a marker.*/
 	marker_type_none      = 0,
@@ -4308,11 +4493,12 @@ typedef enum world_refresh_ {
 typedef enum occlusion_caps_ {
 	/*No occlusion is active.*/
 	occlusion_caps_none  = 0,
-	/*Scene Understanding mesh-based occlusion (e.g. HoloLens).*/
+	/*Scene Understanding mesh-based occlusion, from the
+	  XR_MSFT_scene_understanding extension.*/
 	occlusion_caps_mesh  = 1 << 0,
 	/*Depth texture-based occlusion (e.g. META environment depth).*/
 	occlusion_caps_depth = 1 << 1,
-	/*When combined with Depth: hands will also occlude virtual
+	/*When combined with Depth, hands will also occlude virtual
 	  content. Without this flag, hands are removed from the depth
 	  buffer and will not occlude.*/
 	occlusion_caps_hands = 1 << 2,
@@ -4323,9 +4509,7 @@ SK_API bool32_t              world_has_bounds                (void);
 SK_API vec2                  world_get_bounds_size           (void);
 SK_API pose_t                world_get_bounds_pose           (void);
 SK_API pose_t                world_from_spatial_graph        (uint8_t spatial_graph_node_id[16], bool32_t dynamic, int64_t qpc_time);
-SK_API pose_t                world_from_perception_anchor    (void *perception_spatial_anchor);
 SK_API bool32_t              world_try_from_spatial_graph    (uint8_t spatial_graph_node_id[16], bool32_t dynamic, int64_t qpc_time, pose_t *out_pose);
-SK_API bool32_t              world_try_from_perception_anchor(void *perception_spatial_anchor,   pose_t *out_pose);
 SK_API bool32_t              world_raycast                   (ray_t ray, ray_t *out_intersection);
 SK_API void                  world_set_occlusion             (occlusion_caps_ flags);
 SK_API occlusion_caps_       world_get_occlusion             (void);
@@ -4349,15 +4533,6 @@ SK_API void                  world_set_origin_offset         (pose_t offset);
 
 ///////////////////////////////////////////
 
-/*Per-eye view metadata for a sensor depth frame, providing the
-  camera pose and field of view used to capture that eye's depth.*/
-typedef struct sensor_depth_view_t {
-	/*The pose of this eye's depth camera in world space.*/
-	pose_t     pose;
-	/*The field of view of this eye's depth camera, in degrees.*/
-	fov_info_t fov;
-} sensor_depth_view_t;
-
 /*Per-frame metadata for sensor depth. Contains timestamps, dimensions,
   near/far planes, and per-eye camera metadata.*/
 typedef struct sensor_depth_frame_t {
@@ -4376,7 +4551,7 @@ typedef struct sensor_depth_frame_t {
 	/*Far clip plane of the depth projection, in meters.*/
 	float                    far_z;
 	/*Per-eye depth camera metadata. Index 0 is left, index 1 is right.*/
-	sensor_depth_view_t      views[2];
+	view_info_t              views[2];
 } sensor_depth_frame_t;
 
 /*Capabilities for configuring the sensor depth system. These control
@@ -4497,7 +4672,7 @@ typedef enum backend_graphics_ {
 typedef enum backend_vulkan_queue_ {
 	/*The primary graphics queue. This is the queue StereoKit submits all of
 	  its rendering work to, and the only queue with a handle currently
-	  available via backend_vulkan_get_queue.*/
+	  available via `Backend.Vulkan.Queue`.*/
 	backend_vulkan_queue_graphics,
 	/*A queue family suitable for transfer operations. StereoKit does not yet
 	  use a dedicated transfer queue, so no queue handle is available here yet,
@@ -4523,8 +4698,9 @@ typedef struct backend_vulkan_feature_t {
 
 /*A request for Vulkan instance/device extensions and device features.
   Register it with backend_vulkan_request before StereoKit initializes. A
-  request enables atomically: only when all of its extensions are present and
-  every requested feature bit is supported. See backend_vulkan_request.*/
+  request enables atomically, so it's only enabled when all of its extensions
+  are present and every requested feature bit is supported. See
+  backend_vulkan_request.*/
 typedef struct backend_vulkan_request_t {
 	/*An optional name used as a handle for backend_vulkan_request_enabled.
 	  null makes the request anonymous, it still contributes its extensions and

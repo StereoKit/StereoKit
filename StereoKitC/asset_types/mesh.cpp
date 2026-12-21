@@ -6,6 +6,7 @@
 #include "assets.h"
 #include "../systems/render.h"
 #include "../systems/vert_format.h"
+#include "../libraries/atomic_util.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -69,6 +70,8 @@ void mesh_set_keep_data(mesh_t mesh, bool32_t keep_data) {
 	if (mesh->discard_data) {
 		sk_free(mesh->verts);
 		sk_free(mesh->inds );
+		mesh->verts               = nullptr;
+		mesh->inds                = nullptr;
 		mesh->vert_capacity_bytes = 0;
 		mesh->ind_capacity_bytes  = 0;
 	}
@@ -78,6 +81,21 @@ void mesh_set_keep_data(mesh_t mesh, bool32_t keep_data) {
 
 bool32_t mesh_get_keep_data(mesh_t mesh) {
 	return !mesh->discard_data;
+}
+
+///////////////////////////////////////////
+
+// Collision data and the BVH rebuild lazily, so data changes just drop them.
+// Not thread-safe yet, a raycast still reading the old data reads freed memory.
+static void _mesh_clear_collision(mesh_t mesh) {
+	mesh_bvh_t       *bvh  = (mesh_bvh_t      *)atomic_exchange_ptr(&mesh->bvh_data,       nullptr);
+	mesh_collision_t *coll = (mesh_collision_t*)atomic_exchange_ptr(&mesh->collision_data, nullptr);
+	if (bvh) mesh_bvh_destroy(bvh);
+	if (coll) {
+		sk_free(coll->pts);
+		sk_free(coll->planes);
+		sk_free(coll);
+	}
 }
 
 ///////////////////////////////////////////
@@ -130,6 +148,8 @@ static void _mesh_set_verts(mesh_t mesh, const void *vertices, uint32_t vertex_c
 		}
 		memcpy(mesh->verts, vertices, bytes);
 	}
+	if (update_original)
+		_mesh_clear_collision(mesh);
 
 	// skr_mesh_set_verts handles static-to-dynamic conversion and resizing internally
 	bool first_set = !skr_mesh_is_valid(&mesh->gpu_mesh);
@@ -176,6 +196,7 @@ static void _mesh_set_verts_converted(mesh_t mesh, const void *vertices, uint32_
 
 	int32_t format_id = mesh_convert_verts(src_id, vertices, mesh->vert_format, mesh->vert_auto, stored, vertex_count);
 	_mesh_set_verts(mesh, stored, vertex_count, format_id, calculate_bounds, false);
+	_mesh_clear_collision(mesh);
 
 	if (mesh->discard_data) {
 		sk_free(stored);
@@ -315,6 +336,7 @@ void _mesh_set_inds (mesh_t mesh, const void *indices, uint32_t index_count, uin
 		}
 		memcpy(mesh->inds, indices, bytes);
 	}
+	_mesh_clear_collision(mesh);
 
 	mesh->ind_stride = stride;
 
@@ -329,7 +351,7 @@ void _mesh_set_inds (mesh_t mesh, const void *indices, uint32_t index_count, uin
 
 	mesh->ind_count    = index_count;
 	mesh->ind_draw     = index_count;
-	mesh->header.state = asset_state_loaded;
+	assets_set_loaded(&mesh->header);
 }
 
 ///////////////////////////////////////////
@@ -432,6 +454,7 @@ asset_action_result_ mesh_load_upload(asset_task_t*, asset_header_t* asset, void
 			load->inds               = nullptr;
 		}
 	}
+	_mesh_clear_collision(mesh);
 
 	return asset_action_done;
 }
@@ -1041,12 +1064,7 @@ void mesh_update_skin(mesh_t mesh, const matrix *bone_transforms, int32_t bone_c
 ///////////////////////////////////////////
 
 mesh_t mesh_find(const char *id) {
-	mesh_t result = (mesh_t)assets_find(id, asset_type_mesh);
-	if (result != nullptr) {
-		mesh_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (mesh_t)assets_find(id, asset_type_mesh);
 }
 
 ///////////////////////////////////////////
@@ -1153,8 +1171,9 @@ mesh_t mesh_copy(mesh_t mesh) {
 ///////////////////////////////////////////
 
 const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
-	if (mesh->collision_data.pts != nullptr)
-		return &mesh->collision_data;
+	mesh_collision_t *existing = (mesh_collision_t*)atomic_load_ptr_acq(&mesh->collision_data);
+	if (existing != nullptr)
+		return existing;
 	if (mesh->discard_data)
 		return nullptr;
 
@@ -1170,7 +1189,8 @@ const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
 	const uint8_t* pos    = (const uint8_t*)mesh->verts + pos_off;
 	uint32_t       stride = mesh->vert_stride;
 
-	mesh_collision_t &coll = mesh->collision_data;
+	mesh_collision_t *result = sk_malloc_t(mesh_collision_t, 1);
+	mesh_collision_t &coll   = *result;
 	coll.pts    = sk_malloc_t(vec3   , mesh->ind_count);
 	coll.planes = sk_malloc_t(plane_t, mesh->ind_count/3);
 
@@ -1185,22 +1205,36 @@ const mesh_collision_t *mesh_get_collision_data(mesh_t mesh) {
 		coll.planes[i/3] = plane;
 	}
 
-	return &mesh->collision_data;
+	// Two threads can build at once, the first to publish wins.
+	if (!atomic_cas_ptr(&mesh->collision_data, nullptr, result)) {
+		sk_free(coll.pts);
+		sk_free(coll.planes);
+		sk_free(result);
+		result = (mesh_collision_t*)atomic_load_ptr_acq(&mesh->collision_data);
+	}
+	return result;
 }
 
 ///////////////////////////////////////////
 
 const mesh_bvh_t *mesh_get_bvh_data(mesh_t mesh) {
-	if (mesh->bvh_data != nullptr)
-		return mesh->bvh_data;
+	mesh_bvh_t *existing = (mesh_bvh_t*)atomic_load_ptr_acq(&mesh->bvh_data);
+	if (existing != nullptr)
+		return existing;
 	if (mesh->discard_data)
 		return nullptr;
 
 	// The BVH builds from mesh_get_collision_data, so this handles custom
 	// vertex formats too, and comes back null when there's no position.
-	mesh->bvh_data = mesh_bvh_create(mesh, 16);
+	mesh_bvh_t *result = mesh_bvh_create(mesh, 16);
+	if (result == nullptr) return nullptr;
 
-	return mesh->bvh_data;
+	// Two threads can build at once, the first to publish wins.
+	if (!atomic_cas_ptr(&mesh->bvh_data, nullptr, result)) {
+		mesh_bvh_destroy(result);
+		result = (mesh_bvh_t*)atomic_load_ptr_acq(&mesh->bvh_data);
+	}
+	return result;
 }
 
 ///////////////////////////////////////////
@@ -1220,10 +1254,7 @@ void mesh_destroy(mesh_t mesh) {
 	vert_format_release(mesh->vert_format);
 	sk_free(mesh->verts);
 	sk_free(mesh->inds);
-	sk_free(mesh->collision_data.pts   );	// XXX doesn't this fail when no colldata has been created?
-	sk_free(mesh->collision_data.planes);
-	if (mesh->bvh_data)
-		mesh_bvh_destroy(mesh->bvh_data);
+	_mesh_clear_collision(mesh);
 
 	sk_free(mesh->skin_data.bone_data);
 	sk_free(mesh->skin_data.bone_inverse_transforms);
@@ -1242,9 +1273,9 @@ void mesh_draw(mesh_t mesh, material_t material, matrix transform, color128 colo
 
 ///////////////////////////////////////////
 
-bool32_t mesh_ray_intersect(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, uint32_t* out_opt_start_inds) {
+bool32_t mesh_ray_intersect(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, uint32_t* opt_out_start_inds) {
 	*out_pt = {};
-	if (out_opt_start_inds) *out_opt_start_inds = 0;
+	if (opt_out_start_inds) *opt_out_start_inds = 0;
 
 	vec3 result = {};
 
@@ -1312,7 +1343,7 @@ bool32_t mesh_ray_intersect(mesh_t mesh, ray_t model_space_ray, cull_ cull_mode,
 			float dist = vec3_magnitude_sq(pt - model_space_ray.pos);
 			if (nearest_dist > dist) {
 				nearest_dist = dist;
-				if (out_opt_start_inds) *out_opt_start_inds = i;
+				if (opt_out_start_inds) *opt_out_start_inds = i;
 				*out_pt = {pt, data->planes[i / 3].normal};
 			}
 		}

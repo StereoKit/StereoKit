@@ -71,7 +71,7 @@ class GuideDrawing : ITest
 		/// and a few more things! Most of the time, you'll probably be drawing
 		/// Models loaded from file, but it's important to have options.
 		/// 
-		/// Then lastly, StereoKit has easy systems for drawing [`Line`]({{site.url}}/Pages/StereoKit/Lines.html)s,
+		/// Then lastly, StereoKit has easy systems for drawing [`Lines`]({{site.url}}/Pages/StereoKit/Lines.html),
 		/// [`Text`]({{site.url}}/Pages/StereoKit/Text.html), [`Sprite`]({{site.url}}/Pages/StereoKit/Sprite.html)s
 		/// and various other things! These are still based on Meshes and
 		/// Materials under the hood, but have some complex features that can
@@ -93,7 +93,7 @@ class GuideDrawing : ITest
 		/// _Drawing the default sphere Mesh with the default Material._
 		/// 
 		/// [`Matrix.Identity`]({{site.url}}/Pages/StereoKit/Matrix/Identity.html)
-		/// can be though of as a 'No transform' Matrix, so this is drawing the
+		/// can be thought of as a 'No transform' Matrix, so this is drawing the
 		/// sphere at the origin of the 3D space.
 		/// 
 		/// That's pretty straightforward! StereoKit will get this Mesh/Material
@@ -192,7 +192,7 @@ class GuideDrawing : ITest
 		/// So... that was also pretty simple! The only real trick with Models
 		/// is getting one in the first place, but even that's not too hard.
 		/// There's a lot you can do with a Model beyond just drawing it, so
-		/// for more details on that, check out [the 3D Asset guide]({{site.url}}/Guides/Working-with-3D-Assets.html)!
+		/// for more details on that, check out [the 3D Asset guide]({{site.url}}/Pages/Guides/Working-with-3D-Assets.html)!
 		/// 
 		/// But here's the quick list of where you can get a Model to begin
 		/// with:
@@ -207,7 +207,7 @@ class GuideDrawing : ITest
 		/// debugging, and generally quite practical for many other purposes as
 		/// well! StereoKit has the [`Lines`]({{site.url}}/Pages/StereoKit/Lines.html)
 		/// class to assist with this, and is pretty straightforward to use. 
-		/// There's a few variations, but at it's simplest, it's a few points,
+		/// There's a few variations, but at its simplest, it's a few points,
 		/// a color, and a thickness.
 		Lines.Add(
 			new Vec3(2, 2, 0),
@@ -268,7 +268,7 @@ class GuideDrawing : ITest
 		/// ```csharp
 		/// // Creating a sprite from a Tex
 		/// Tex logo = Tex.FromFile("StereoKitWide.png");
-		/// tex.AddressMode = TexAddress.Clamp;
+		/// logo.AddressMode = TexAddress.Clamp;
 		/// 
 		/// Sprite sprite = Sprite.FromTex(logo);
 		/// ```
@@ -284,7 +284,7 @@ class GuideDrawing : ITest
 		/// // In initialization, create a Material like this:
 		/// 
 		/// Tex logo = Tex.FromFile("StereoKitWide.png");
-		/// tex.AddressMode = TexAddress.Clamp;
+		/// logo.AddressMode = TexAddress.Clamp;
 		/// 
 		/// Material spriteMaterial = Material.Unlit.Copy();
 		/// spriteMaterial.Transparency = Transparency.Blend;
@@ -303,8 +303,9 @@ class GuideDrawing : ITest
 		/// tricks to be learned, but this is a great start! There's treasures
 		/// in the documentation, so hunt around in there for more samples. You
 		/// may also be interested in the [Materials guide]({{site.url}}/Pages/Guides/Working-with-Materials.html)
-		/// for advanced rendering code, or the [Model guide](https://github.com/StereoKit/StereoKit/blob/master/Examples/StereoKitTest/Demos/DemoNodes.cs) 
-		/// (coming soon), for managing your visible content!
+		/// for advanced rendering code, or the [3D Assets guide]({{site.url}}/Pages/Guides/Working-with-3D-Assets.html)
+		/// and the [Model nodes demo](https://github.com/StereoKit/StereoKit/blob/master/Examples/StereoKitTest/Demos/DemoNodes.cs)
+		/// for managing your visible content!
 		/// 
 		/// If you'd like to see all the code for this document,
 		/// [check it out here!](https://github.com/StereoKit/StereoKit/blob/master/Examples/StereoKitTest/Guides/GuideDrawing.cs)

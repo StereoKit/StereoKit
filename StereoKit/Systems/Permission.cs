@@ -26,10 +26,13 @@ namespace StereoKit
 	/// </summary>
 	public static class Permission
 	{
-		/// <summary>Retreives the current state of a particular permission.
+		/// <summary>Retrieves the current state of a particular permission.
 		/// This is a fast check, so it's fine to call frequently.</summary>
 		/// <param name="permission">The permission you're interested in.</param>
-		/// <returns>Check `PermissionState` for details.</returns>
+		/// <returns>A positive state means you're clear to use the feature.
+		/// Platforms without permissions always report Granted, and on
+		/// Android a permission with no known string for the current runtime
+		/// reports Unknown. See `PermissionState` for the rest.</returns>
 		public static PermissionState State(PermissionType permission)
 			=> NativeAPI.permission_state(permission);
 
@@ -43,27 +46,27 @@ namespace StereoKit
 		/// There's no way to know for certain in advance, since the answer
 		/// depends on what the user has already agreed to.</summary>
 		/// <param name="permission">The permission you're interested in.</param>
-		/// <returns>True if the permission requires user interaction, false
-		/// otherwise.</returns>
+		/// <returns>True if requesting it may show the user a popup. Always
+		/// false on platforms without permissions.</returns>
 		public static bool IsInteractive(PermissionType permission)
 			=> NativeAPI.permission_is_interactive(permission);
 
 		/// <summary>This sends off a request to the OS for one or more
-		/// permissions! If a permission IsInteractive, then this will bring
-		/// up a popup that the user may need to interact with. Otherwise, this
-		/// will silently approve the permission. This means that the
-		/// permission may take an arbitrary amount of time before it's
-		/// approved, or declined.
+		/// permissions! It doesn't block, so watch `Permission.State` to see
+		/// when each one is approved or declined. If a permission
+		/// `Permission.IsInteractive`, the user may get a popup, and that can
+		/// take an arbitrary amount of time. Otherwise, it's usually approved
+		/// silently.
 		///
 		/// Requesting multiple permissions in a single call is preferable to
 		/// chaining individual requests yourself, since the OS gets to present
 		/// them together and you avoid the risk of a follow-up request getting
 		/// dropped while an earlier popup is still up.
 		///
-		/// Any permissions that aren't known on the current platform are
-		/// skipped with a warning. If your app is an Android Service, this
-		/// function will do nothing.
-		/// </summary>
+		/// On Android, permissions that aren't known for the current runtime
+		/// are skipped with a warning, and if your app is a Service, this only
+		/// logs a warning. On platforms without permissions, this does
+		/// nothing.</summary>
 		/// <param name="permissions">The permission(s) to request.</param>
 		public static void Request(params PermissionType[] permissions)
 			=> NativeAPI.permission_request(permissions, permissions.Length);

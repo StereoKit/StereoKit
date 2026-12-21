@@ -483,7 +483,7 @@ void text_step_position(char32_t ch, const font_char_t* char_info, const C* next
 ///////////////////////////////////////////
 
 template<typename C, bool (*char_decode_b_T)(const C *, const C **, char32_t *)>
-inline vec2 text_char_at_g(const C *text, text_style_t style_id, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align) {
+inline vec2 text_char_at_g(const C *text, text_style_t style_id, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align) {
 	if (text == nullptr) return {};
 	vec2 size = opt_size == nullptr
 		? text_size_layout_g<C, char_decode_b_T>(text, style_id)
@@ -499,6 +499,8 @@ inline vec2 text_char_at_g(const C *text, text_style_t style_id, int32_t char_in
 		float scale = fminf(scale_xy.x, scale_xy.y)*0.999f;
 		if (fit & text_fit_squeeze)
 			scale = fminf(1, scale);
+		// Text squeezed into a zero sized box has no layout, dividing by it below gives NaNs.
+		if (!(scale > 0)) return vec2{};
 
 		// Apply the scale to the transform matrix
 		//XMMATRIX scale_m = XMMatrixScaling(scale, scale, 1);
@@ -553,8 +555,8 @@ inline vec2 text_char_at_g(const C *text, text_style_t style_id, int32_t char_in
 	return pos;
 }
 
-vec2 text_char_at   (const char*     text_utf8,  text_style_t style, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align) { return text_char_at_g<char,     utf8_decode_fast_b >(text_utf8,  style, char_index, opt_size, fit, position, align); }
-vec2 text_char_at_16(const char16_t* text_utf16, text_style_t style, int32_t char_index, vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align) { return text_char_at_g<char16_t, utf16_decode_fast_b>(text_utf16, style, char_index, opt_size, fit, position, align); }
+vec2 text_char_at   (const char*     text_utf8,  text_style_t style, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align) { return text_char_at_g<char,     utf8_decode_fast_b >(text_utf8,  style, char_index, opt_size, fit, position, align); }
+vec2 text_char_at_16(const char16_t* text_utf16, text_style_t style, int32_t char_index, const vec2 *opt_size, text_fit_ fit, pivot_ position, align_ align) { return text_char_at_g<char16_t, utf16_decode_fast_b>(text_utf16, style, char_index, opt_size, fit, position, align); }
 
 ///////////////////////////////////////////
 
@@ -683,6 +685,8 @@ float text_add_in_g(const C* text, const matrix& transform, vec2 size, text_fit_
 		float scale = fminf(scale_xy.x, scale_xy.y)*0.999f;
 		if (fit & text_fit_squeeze)
 			scale = fminf(1, scale);
+		// Text squeezed into a zero sized box is invisible, dividing by it below gives NaNs.
+		if (!(scale > 0)) return 0;
 
 		// Apply the scale to the transform matrix
 		XMMATRIX scale_m = XMMatrixTranslation(-off_x, -off_y, -off_z) * XMMatrixScaling(scale, scale, 1) * XMMatrixTranslation(off_x, off_y, off_z);

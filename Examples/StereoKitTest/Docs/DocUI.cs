@@ -21,6 +21,9 @@ class DocUI : ITest
 		ShowWindowRadio     ();
 		ShowWindowEnabled   ();
 		ShowWindowTextScroll();
+		ShowWindowIds       ();
+		ShowWindowSized     ();
+		ShowWindowImg       ();
 
 		Tests.Screenshot("UI/ButtonWindow.jpg",    1, 500, 400, 50, V.XYZ(.0f,-0.02f,-.2f), V.XYZ(.0f,-0.02f,0));
 		Tests.Screenshot("UI/ToggleWindow.jpg",    1, 500, 400, 50, V.XYZ(.3f,-0.04f,-.2f), V.XYZ(.3f,-0.04f,0));
@@ -30,6 +33,9 @@ class DocUI : ITest
 		Tests.Screenshot("UI/RadioWindow.jpg",     1, 500, 500, 55, V.XYZ(1.5f,-0.06f,-.2f), V.XYZ(1.5f,-0.06f,0));
 		Tests.Screenshot("UI/EnabledWindow.jpg",   1, 500, 500, 55, V.XYZ(1.8f,-0.07f,-.2f), V.XYZ(1.8f,-0.07f,0));
 		Tests.Screenshot("UI/TextScroll.jpg",      1, 500, 500, 55, V.XYZ(2.1f,-0.05f,-.2f), V.XYZ(2.1f,-0.05f,0));
+		Tests.Screenshot("UI/PushIdWindow.jpg",    1, 500, 400, 50, V.XYZ(2.4f,-0.05f,-.2f), V.XYZ(2.4f,-0.05f,0));
+		Tests.Screenshot("UI/SizedWindow.jpg",     1, 500, 400, 50, V.XYZ(2.7f,-0.04f,-.2f), V.XYZ(2.7f,-0.04f,0));
+		Tests.Screenshot("UI/ButtonImgWindow.jpg", 1, 500, 400, 50, V.XYZ(3.0f,-0.02f,-.2f), V.XYZ(3.0f,-0.02f,0));
 	}
 
 	/// :CodeSample: UI UI.Button UI.WindowBegin UI.WindowEnd
@@ -38,8 +44,8 @@ class DocUI : ITest
 	/// ![A window with a button]({{site.screen_url}}/UI/ButtonWindow.jpg)
 	/// 
 	/// This is a complete window with a simple button on it! `UI.Button`
-	/// returns true only for the very first frame the button is pressed, so
-	/// using the `if(UI.Button())` pattern works very well for executing
+	/// returns true only on the frame the button is released after a press,
+	/// so using the `if(UI.Button())` pattern works very well for executing
 	/// code on button press!
 	/// 
 	Pose windowPoseButton = new Pose(0, 0, 0, Quat.Identity);
@@ -146,7 +152,7 @@ class DocUI : ITest
 	/// separately, the UI element will update to match.
 	/// 
 	/// `UI.Input` will return true on frames where the text has _just_
-	/// changed.
+	/// changed, and also when the user submits it with Enter.
 	/// 
 	Pose   windowPoseInput = new Pose(1.2f, 0, 0, Quat.Identity);
 	string inputState      = "Initial text";
@@ -239,7 +245,7 @@ class DocUI : ITest
 	/// chunks of text! Here's a simple example that allows you to scroll some
 	/// Lorem Ipsum text vertically.
 	/// 
-	/// ![A window with a scrolling text box]({{site.screen_url}}/UI/TextScrollWindow.jpg)
+	/// ![A window with a scrolling text box]({{site.screen_url}}/UI/TextScroll.jpg)
 	Pose windowPoseScroll = new Pose(2.1f, 0, 0, Quat.Identity);
 	Vec2 scroll           = V.XY(0,0.1f);
 	void ShowWindowTextScroll()
@@ -249,6 +255,143 @@ class DocUI : ITest
 		UI.Text(loremIpsum, ref scroll, UIScroll.Vertical, 0.1f);
 
 		UI.WindowEnd();
+	}
+	/// :End:
+	/// :CodeSample: UI.PushId UI.PopId
+	/// ### Ids for repeated elements
+	/// A button's text is also its id, so a list where every item has a
+	/// "Delete" button would have them all share one id! Wrapping each item
+	/// in `UI.PushId` and `UI.PopId` mixes the item's index into the ids
+	/// inside it, so every button gets its own, even with the same label.
+	/// 
+	/// ![A window with a list of items, each with a Delete button]({{site.screen_url}}/UI/PushIdWindow.jpg)
+	/// 
+	Pose     windowPoseIds = new Pose(2.4f, 0, 0, Quat.Identity);
+	string[] fruits        = { "Apple", "Banana", "Cherry" };
+	void ShowWindowIds()
+	{
+		UI.WindowBegin("Window Ids", ref windowPoseIds);
+
+		for (int i = 0; i < fruits.Length; i++)
+		{
+			UI.PushId(i);
+			if (UI.Button("Delete"))
+				Log.Info($"Delete {fruits[i]}");
+			UI.SameLine();
+			UI.Label(fruits[i]);
+			UI.PopId();
+		}
+
+		UI.WindowEnd();
+	}
+	/// :End:
+
+	/// :CodeSample: UI.WindowBegin UIWin
+	/// ### Window size and style
+	/// Windows size themselves to fit their content by default, but you can
+	/// also give them a size in meters! A zero on either axis still
+	/// auto-sizes, so this window is 20cm wide with a height that fits its
+	/// content. `UIWin.Body` drops the header, so the title is just an id.
+	/// 
+	/// ![A window with a fixed width and no header]({{site.screen_url}}/UI/SizedWindow.jpg)
+	/// 
+	Pose windowPoseSized = new Pose(2.7f, 0, 0, Quat.Identity);
+	void ShowWindowSized()
+	{
+		UI.WindowBegin("Window Sized", ref windowPoseSized, new Vec2(0.2f, 0), UIWin.Body);
+
+		UI.Label("A 20cm wide window");
+		UI.HSeparator();
+		UI.Text("Long text wraps to fit the window's width, rather than making it wider.");
+
+		UI.WindowEnd();
+	}
+	/// :End:
+
+	/// :CodeSample: UI.ButtonImg UIBtnLayout
+	/// ### Buttons with images
+	/// `UI.ButtonImg` pairs an image with the button's text, and
+	/// `UIBtnLayout` picks where the image goes. `UIBtnLayout.CenterNoText`
+	/// makes an image-only button, but the text is still its id, so keep it
+	/// unique!
+	/// 
+	/// ![A window with image buttons]({{site.screen_url}}/UI/ButtonImgWindow.jpg)
+	/// 
+	Pose windowPoseImg = new Pose(3.0f, 0, 0, Quat.Identity);
+	int  page          = 1;
+	void ShowWindowImg()
+	{
+		UI.WindowBegin("Window Image Buttons", ref windowPoseImg);
+
+		if (UI.ButtonImg("Back", Sprite.ArrowLeft, UIBtnLayout.CenterNoText))
+			page -= 1;
+		UI.SameLine();
+		UI.Label($"Page {page}");
+		UI.SameLine();
+		if (UI.ButtonImg("Next", Sprite.ArrowRight, UIBtnLayout.Right))
+			page += 1;
+
+		UI.WindowEnd();
+	}
+	/// :End:
+}
+
+class DocUITheme : ITest
+{
+	Pose       windowPose = new Pose(0, 0, -0.5f, Quat.LookDir(0, 0, 1));
+	UISettings oldSettings;
+	Color[]    oldColors  = new Color[(int)UIColor.Max * 3];
+
+	public void Initialize()
+	{
+		// Theming is global, so keep what's there to restore afterwards.
+		oldSettings = UI.Settings;
+		for (int c = 0; c < (int)UIColor.Max; c++)
+			for (int s = 0; s < 3; s++)
+				oldColors[c * 3 + s] = UI.GetThemeColor((UIColor)c, (UIColorState)s);
+
+		ApplyTheme();
+		Tests.RunForFrames(2);
+	}
+
+	public void Shutdown()
+	{
+		UI.Settings = oldSettings;
+		for (int c = 0; c < (int)UIColor.Max; c++)
+			for (int s = 0; s < 3; s++)
+				UI.SetThemeColor((UIColor)c, (UIColorState)s, oldColors[c * 3 + s]);
+	}
+
+	public void Step()
+	{
+		UI.WindowBegin("Themed Window", ref windowPose);
+		UI.Button("Button");
+		bool toggle = true;
+		UI.Toggle("Toggle", ref toggle);
+		UI.WindowEnd();
+
+		Tests.Screenshot("UI/ThemeWindow.jpg", 1, 500, 400, 50, V.XYZ(0, -0.04f, -0.3f), V.XYZ(0, -0.04f, -0.5f));
+	}
+
+	/// :CodeSample: UI.ColorScheme UI.SetThemeColor UI.Settings UISettings UIColor
+	/// ### Theming the UI
+	/// `UI.ColorScheme` builds a whole palette from one color, and
+	/// `UI.SetThemeColor` lets you adjust individual categories after
+	/// that. Sizes live in `UI.Settings`, so it's best to change a copy of
+	/// the current settings rather than starting from a blank UISettings.
+	/// These are global, so set them up once rather than every frame!
+	/// 
+	/// ![A window with a custom theme]({{site.screen_url}}/UI/ThemeWindow.jpg)
+	/// 
+	static void ApplyTheme()
+	{
+		UI.ColorScheme = Color.HSV(0.55f, 0.5f, 0.75f);
+		UI.SetThemeColor(UIColor.Text, new Color(1, 0.95f, 0.8f));
+
+		UISettings settings = UI.Settings;
+		settings.padding  = 0.015f; // meters
+		settings.rounding = 0.004f;
+		UI.Settings = settings;
 	}
 	/// :End:
 }

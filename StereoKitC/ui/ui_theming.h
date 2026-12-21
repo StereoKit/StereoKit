@@ -20,6 +20,7 @@ extern const float skui_aura_radius;
 void     ui_theming_init     ();
 void     ui_theming_update   ();
 void     ui_theming_shutdown ();
+void     ui_theming_frame_end();
 
 vec2     ui_get_mesh_minsize (ui_vis_ element_visual);
 void     ui_draw_cube        (vec3 start, vec3 size, ui_color_ color, float focus);

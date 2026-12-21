@@ -629,6 +629,15 @@ color128 ui_get_theme_color(ui_color_ color_type) {
 // Style stack                           //
 ///////////////////////////////////////////
 
+void ui_theming_frame_end() {
+	ui_stack_settle(&skui_font_stack,      1, "UI text styles");
+	ui_stack_settle(&skui_tint_stack,      1, "UI tints");
+	ui_stack_settle(&skui_grab_aura_stack, 0, "UI grab auras");
+	skui_tint = skui_tint_stack.last();
+}
+
+///////////////////////////////////////////
+
 void ui_push_grab_aura(bool32_t enabled) {
 	skui_grab_aura_stack.add(enabled);
 }
@@ -900,7 +909,12 @@ uint32_t _lathe_corner_root_index(uint32_t corner, ui_corner_ rounded_corners, u
 ///////////////////////////////////////////
 
 void _ui_gen_quadrant_mesh(mesh_t *mesh, ui_corner_ rounded_corners, float corner_radius, uint32_t corner_resolution, bool32_t delete_flat_sides, bool32_t quadrantified, const ui_lathe_pt_t* lathe_pts, int32_t lathe_pt_count) {
-	float     angle_step = 90 / (float)(corner_resolution - 1);
+	// Curving a corner takes 2 or more slices, fewer just means sharp corners.
+	if (corner_resolution <= 1) {
+		rounded_corners   = ui_corner_none;
+		corner_resolution = 1;
+	}
+	float     angle_step = corner_resolution > 1 ? 90 / (float)(corner_resolution - 1) : 0;
 	uint32_t  lathe_step = 0;
 	for (size_t i = 0; i < lathe_pt_count; i++)
 		if (lathe_pts[i].pt.x != 0) lathe_step += 1;

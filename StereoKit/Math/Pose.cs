@@ -35,6 +35,16 @@ namespace StereoKit
 		/// vector/normalized. </summary>
 		public Ray Ray => new Ray(position, Forward);
 
+		/// <summary>The Pose that undoes this one. Where this Pose takes
+		/// things from its local space into the space it's in (usually world
+		/// space), the Inverse takes them from that space into this Pose's
+		/// local space. This is the Pose version of `ToMatrixInv`, and is
+		/// handy with things like `Frustum.Transformed`.</summary>
+		public Pose Inverse { get {
+			Quaternion inv = Quaternion.Inverse(orientation.q);
+			return new Pose(Vector3.Transform(-position.v, inv), inv);
+		} }
+
 		/// <summary>A default, empty pose. Positioned at zero, and using
 		/// Quat.Identity for orientation.</summary>
 		public static Pose Identity
@@ -87,7 +97,9 @@ namespace StereoKit
 		}
 
 		/// <summary>Converts this pose into a transform matrix, incorporating
-		/// a provided scale value.</summary>
+		/// a provided scale value. This takes points from the Pose's local
+		/// space out into the space the Pose is in, usually world space.
+		/// </summary>
 		/// <param name="scale">A scale vector! Vec3.One would be an identity
 		/// scale.</param>
 		/// <returns>A Matrix that transforms to the given pose.</returns>
@@ -96,7 +108,9 @@ namespace StereoKit
 			=> Matrix.TRS(position, orientation, scale);
 
 		/// <summary>Converts this pose into a transform matrix, incorporating
-		/// a provided scale value.</summary>
+		/// a provided scale value. This takes points from the Pose's local
+		/// space out into the space the Pose is in, usually world space.
+		/// </summary>
 		/// <param name="scale">A uniform scale factor! 1 would be an identity
 		/// scale.</param>
 		/// <returns>A Matrix that transforms to the given pose.</returns>
@@ -105,8 +119,10 @@ namespace StereoKit
 			=> Matrix.TRS(position, orientation, scale);
 
 		/// <summary>Converts this pose into the inverse of the Pose's
-		/// transform matrix. This can be used to transform points from the
-		/// space represented by the Pose into world space.</summary>
+		/// transform matrix. This takes points from the space the Pose is
+		/// in (usually world space) into the Pose's local space. A uniform
+		/// scale takes a cheaper path than one where x, y and z differ.
+		/// </summary>
 		/// <param name="scale">A scale vector! Vec3.One would be an identity
 		/// scale.</param>
 		/// <returns>A Matrix that transforms from the given pose.</returns>
@@ -115,13 +131,17 @@ namespace StereoKit
 		{
 			Quaternion invOrientation = Quaternion.Conjugate(orientation.q);
 			Vector3    invScale       = new Vector3( 1.0f / scale.v.X, 1.0f / scale.v.Y, 1.0f / scale.v.Z );
+			// Non-uniform scale doesn't commute with rotation, so its inverse has shear and isn't a TRS.
+			if (scale.v.X != scale.v.Y || scale.v.Y != scale.v.Z)
+				return Matrix.T(-position) * Matrix.R(invOrientation) * Matrix.S(invScale);
 			Vector3    invTransform   = Vector3.Transform((-position.v)*invScale, invOrientation);
 			return Matrix.TRS(invTransform, invOrientation, invScale);
 		}
 
 		/// <summary>Converts this pose into the inverse of the Pose's
-		/// transform matrix. This can be used to transform points from the
-		/// space represented by the Pose into world space.</summary>
+		/// transform matrix, incorporating a uniform scale value. This takes
+		/// points from the space the Pose is in (usually world space) into
+		/// the Pose's local space.</summary>
 		/// <param name="scale">A scale vector! Vec3.One would be an identity
 		/// scale.</param>
 		/// <returns>A Matrix that transforms from the given pose.</returns>
@@ -135,9 +155,9 @@ namespace StereoKit
 			return Matrix.TRS(invTransform, invOrientation, invScale);
 		}
 
-		/// <summary>Converts this pose into a transform matrix. This can be
-		/// used to transform points into the space represented by the Pose.
-		/// </summary>
+		/// <summary>Converts this pose into a transform matrix. This takes
+		/// points from the Pose's local space out into the space the Pose is
+		/// in, usually world space.</summary>
 		/// <returns>A Matrix that transforms to the given pose.</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public Matrix ToMatrix()
@@ -150,8 +170,8 @@ namespace StereoKit
 		}
 
 		/// <summary>Converts this pose into the inverse of the Pose's
-		/// transform matrix. This can be used to transform points from the
-		/// space represented by the Pose into world space.</summary>
+		/// transform matrix. This takes points from the space the Pose is
+		/// in (usually world space) into the Pose's local space.</summary>
 		/// <returns>A Matrix that transforms from the given pose.</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public Matrix ToMatrixInv()

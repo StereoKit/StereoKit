@@ -14,12 +14,13 @@ typedef enum ui_move_ {
 	user's head instead of just using the hand's rotation.*/
 	ui_move_face_user,
 	/*This element follows the hand's position only, completely discarding any
-	rotation information.*/
+	rotation information. This also never scales the element, even when a scale
+	value is provided.*/
 	ui_move_pos_only,
 	/*Do not allow user input to change the element's pose at all! You may also be
 	interested in UI.Push/PopSurface.*/
 	ui_move_none,
-	/*Behaves just like ui_move_exact, but opts out of uniform scaling. Use this
+	/*Behaves just like Exact, but opts out of uniform scaling. Use this
 	when a Handle is provided a scale value, but should only ever be translated
 	and rotated by multiple interactors, never scaled.*/
 	ui_move_exact_noscale,
@@ -62,11 +63,12 @@ used within the UI system.*/
 typedef enum ui_gesture_ {
 	/*Default zero state, no gesture at all.*/
 	ui_gesture_none       = 0,
-	/*A pinching action, calculated by taking the distance between the tip of the
-	thumb and the index finger.*/
+	/*A pinching action. This accepts interactors that send pinch events, like
+	StereoKit's default pinch and ray interactors.*/
 	ui_gesture_pinch      = 1 << 0,
-	/*A gripping or grasping motion meant to represent a full hand grab. This is
-	calculated using the distance between the root and the tip of the ring finger.*/
+	/*A gripping or grasping motion meant to represent a full hand grab. This
+	accepts interactors that send grip events, and none of StereoKit's default
+	interactors currently do, so this only responds to custom interactors.*/
 	ui_gesture_grip       = 1 << 1,
 	/*This is a bit flag combination of both Pinch and Grip.*/
 	ui_gesture_pinch_grip = ui_gesture_pinch | ui_gesture_grip,
@@ -75,7 +77,7 @@ SK_MakeFlag(ui_gesture_)
 
 /*Determines when this UI function returns true.*/
 typedef enum ui_notify_ {
-	/*This function returns true any time the values has changed!*/
+	/*This function returns true any time the value has changed!*/
 	ui_notify_change,
 	/*This function returns true when the user has finished interacting with it.
 	This does not guarantee the value has changed.*/
@@ -131,8 +133,7 @@ typedef enum ui_vis_ {
 	ui_vis_panel,
 	/*Refers to the text position indicator caret on text input elements.*/
 	ui_vis_caret,
-	/*Deprecated misspelling of `ui_vis_caret`, kept for backwards
-	compatibility.*/
+	/*Deprecated misspelling of `Caret`, kept for backwards compatibility.*/
 	ui_vis_carat = ui_vis_caret,
 	/*Refers to the grabbable area indicator outside a window.*/
 	ui_vis_aura,
@@ -151,7 +152,8 @@ typedef enum ui_color_ {
 	ui_color_background,
 	/*A normal UI element color, for elements like buttons and sliders.*/
 	ui_color_common,
-	/*Not really used anywhere at the moment, maybe for the UI.Panel.*/
+	/*A color that complements the common element color. UI.Panel elements use
+	this by default, and so does the text selection highlight in UI.Input.*/
 	ui_color_complement,
 	/*Text color! This should generally be really bright, and at the very least
 	contrast-ey.*/
@@ -191,14 +193,15 @@ remaining space.*/
 typedef enum ui_btn_layout_ {
 	/*Hide the image, and only show text.*/
 	ui_btn_layout_none,
-	/*Image to the left, text to the right. Image will take up no more than half
-	the width.*/
+	/*Image to the left, text to the right. The image is one line of text tall,
+	centered in a square the height of the button at its left edge.*/
 	ui_btn_layout_left,
-	/*Image to the right, text to the left. Image will take up no more than half
-	the width.*/
+	/*Image to the right, text to the left. The image is one line of text tall,
+	centered in a square the height of the button at its right edge.*/
 	ui_btn_layout_right,
-	/*Image will be centered in the button, and fill up the button as though it was
-	the only element. Text will cram itself under the padding below the image.*/
+	/*Image stacked above the text, with the pair centered in the button. If the
+	button is too short for both, the image and text shrink together so both
+	stay visible.*/
 	ui_btn_layout_center,
 	/*Same as `Center`, but omitting the text.*/
 	ui_btn_layout_center_no_text,
@@ -234,9 +237,9 @@ typedef enum ui_cut_ {
 /*For UI elements that can be oriented horizontally or vertically, this specifies
 that orientation.*/
 typedef enum ui_dir_ {
-	/*The element should be layed out along the horizontal axis.*/
+	/*The element should be laid out along the horizontal axis.*/
 	ui_dir_horizontal,
-	/*The element should be layed out along the vertical axis.*/
+	/*The element should be laid out along the vertical axis.*/
 	ui_dir_vertical,
 } ui_dir_;
 
@@ -321,9 +324,11 @@ typedef struct ui_settings_t {
 	float separator_scale;
 } ui_settings_t;
 
-/*Data about a UI slider element's current interaction state. Provided by the ui_slider_behavior function.*/
+/*Data about a UI slider element's current interaction state. Provided by the
+`UI.SliderBehavior` function.*/
 typedef struct ui_slider_data_t {
-	/*The center of the slider button in window-relative coordinates.*/
+	/*The center of the slider button, in the same hierarchy local meters as
+	the window relative position given to `UI.SliderBehavior`.*/
 	vec2          button_center;
 	/*How far the finger is pressing into the slider, in meters.*/
 	float         finger_offset;
@@ -410,11 +415,11 @@ SK_API void     ui_nextline      (void);
 SK_API void     ui_sameline      (void);
 SK_API float    ui_line_height   (void);
 
-SK_API void     ui_button_behavior      (vec3 window_relative_pos, vec2 size, id_hash_t id, float button_depth, float button_activation_depth, ui_btn_flag_ flags, sk_ref(float) out_finger_offset, sk_ref(button_state_) out_button_state, sk_ref(button_state_) out_focus_state, interactor_t* out_opt_interactor sk_default(nullptr));
+SK_API void     ui_button_behavior      (vec3 window_relative_pos, vec2 size, id_hash_t id, float button_depth, float button_activation_depth, ui_btn_flag_ flags, float* out_finger_offset, button_state_* out_button_state, button_state_* out_focus_state, interactor_t* opt_out_interactor sk_default(nullptr));
 SK_API void     ui_slider_behavior      (vec3 window_relative_pos, vec2 size, id_hash_t id, vec2* ref_value, vec2 min, vec2 max, vec2 button_size_visual, vec2 button_size_interact, ui_confirm_ confirm_method, ui_slider_data_t* out_slider_data);
 
-SK_API button_state_ ui_volume_at        (const char     *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *out_opt_interactor sk_default(nullptr), button_state_ *out_opt_focus_state sk_default(nullptr));
-SK_API button_state_ ui_volume_at_16     (const char16_t *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *out_opt_interactor sk_default(nullptr), button_state_ *out_opt_focus_state sk_default(nullptr));
+SK_API button_state_ ui_volume_at        (const char     *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *opt_out_interactor sk_default(nullptr), button_state_ *opt_out_focus_state sk_default(nullptr));
+SK_API button_state_ ui_volume_at_16     (const char16_t *id, bounds_t bounds, ui_confirm_ interact_type, interactor_t *opt_out_interactor sk_default(nullptr), button_state_ *opt_out_focus_state sk_default(nullptr));
 SK_API void          ui_block_at         (bounds_t bounds);
 
 SK_API void     ui_label             (const char*     text, vec2 size sk_default(vec2{}), bool32_t use_padding sk_default(true), align_ text_align sk_default(align_none));
@@ -435,26 +440,26 @@ SK_API bool32_t ui_button_round      (const char*     id,   sprite_t image, floa
 SK_API bool32_t ui_button_round_16   (const char16_t* id,   sprite_t image, float diameter sk_default(0));
 SK_API bool32_t ui_button_round_at   (const char*     id,   sprite_t image, vec3 window_relative_pos, float diameter);
 SK_API bool32_t ui_button_round_at_16(const char16_t* id,   sprite_t image, vec3 window_relative_pos, float diameter);
-SK_API bool32_t ui_toggle            (const char*     text, sk_ref(bool32_t) pressed, vec2 size sk_default(vec2{}), align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_16         (const char16_t* text, sk_ref(bool32_t) pressed, vec2 size sk_default(vec2{}), align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_at         (const char     *text, sk_ref(bool32_t) pressed, vec3 window_relative_pos, vec2 size, align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_at_16      (const char16_t *text, sk_ref(bool32_t) pressed, vec3 window_relative_pos, vec2 size, align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_img        (const char*     text, sk_ref(bool32_t) pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size sk_default(vec2{}), color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_img_16     (const char16_t* text, sk_ref(bool32_t) pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size sk_default(vec2{}), color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_img_at     (const char*     text, sk_ref(bool32_t) pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
-SK_API bool32_t ui_toggle_img_at_16  (const char16_t* text, sk_ref(bool32_t) pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
-SK_API bool32_t ui_hslider           (const char*     id,   sk_ref(float)  value, float  min, float  max, float  step sk_default(0), float width  sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_hslider_16        (const char16_t* id,   sk_ref(float)  value, float  min, float  max, float  step sk_default(0), float width  sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_hslider_at        (const char*     id,   sk_ref(float)  value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_hslider_at_16     (const char16_t* id,   sk_ref(float)  value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_vslider           (const char*     id,   sk_ref(float)  value, float  min, float  max, float  step sk_default(0), float height sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_vslider_16        (const char16_t* id,   sk_ref(float)  value, float  min, float  max, float  step sk_default(0), float height sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_vslider_at        (const char*     id,   sk_ref(float)  value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_vslider_at_16     (const char16_t* id,   sk_ref(float)  value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
-SK_API bool32_t ui_input             (const char*     id, char     *buffer, int32_t buffer_size, vec2 size sk_default(vec2_zero), text_context_ type sk_default(text_context_text));
-SK_API bool32_t ui_input_16          (const char16_t* id, char16_t *buffer, int32_t buffer_size, vec2 size sk_default(vec2_zero), text_context_ type sk_default(text_context_text));
-SK_API bool32_t ui_input_at          (const char*     id, char     *buffer, int32_t buffer_size, vec3 window_relative_pos, vec2 size, text_context_ type sk_default(text_context_text));
-SK_API bool32_t ui_input_at_16       (const char16_t* id, char16_t *buffer, int32_t buffer_size, vec3 window_relative_pos, vec2 size, text_context_ type sk_default(text_context_text));
+SK_API bool32_t ui_toggle            (const char*     text, bool32_t* ref_pressed, vec2 size sk_default(vec2{}), align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_16         (const char16_t* text, bool32_t* ref_pressed, vec2 size sk_default(vec2{}), align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_at         (const char     *text, bool32_t* ref_pressed, vec3 window_relative_pos, vec2 size, align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_at_16      (const char16_t *text, bool32_t* ref_pressed, vec3 window_relative_pos, vec2 size, align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_img        (const char*     text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size sk_default(vec2{}), color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_img_16     (const char16_t* text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size sk_default(vec2{}), color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_img_at     (const char*     text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
+SK_API bool32_t ui_toggle_img_at_16  (const char16_t* text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint sk_default(color128{ 1,1,1,1 }), align_ text_align sk_default(align_none));
+SK_API bool32_t ui_hslider           (const char*     id,   float*  ref_value, float  min, float  max, float  step sk_default(0), float width  sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_hslider_16        (const char16_t* id,   float*  ref_value, float  min, float  max, float  step sk_default(0), float width  sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_hslider_at        (const char*     id,   float*  ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_hslider_at_16     (const char16_t* id,   float*  ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_vslider           (const char*     id,   float*  ref_value, float  min, float  max, float  step sk_default(0), float height sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_vslider_16        (const char16_t* id,   float*  ref_value, float  min, float  max, float  step sk_default(0), float height sk_default(0), ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_vslider_at        (const char*     id,   float*  ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_vslider_at_16     (const char16_t* id,   float*  ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size,      ui_confirm_ confirm_method sk_default(ui_confirm_push), ui_notify_ notify_on sk_default(ui_notify_change));
+SK_API bool32_t ui_input             (const char*     id, char     *ref_buffer, int32_t buffer_size, vec2 size sk_default(vec2_zero), text_context_ type sk_default(text_context_text));
+SK_API bool32_t ui_input_16          (const char16_t* id, char16_t *ref_buffer, int32_t buffer_size, vec2 size sk_default(vec2_zero), text_context_ type sk_default(text_context_text));
+SK_API bool32_t ui_input_at          (const char*     id, char     *ref_buffer, int32_t buffer_size, vec3 window_relative_pos, vec2 size, text_context_ type sk_default(text_context_text));
+SK_API bool32_t ui_input_at_16       (const char16_t* id, char16_t *ref_buffer, int32_t buffer_size, vec3 window_relative_pos, vec2 size, text_context_ type sk_default(text_context_text));
 
 SK_API void     ui_image             (sprite_t image, vec2 size);
 SK_API void     ui_model             (model_t model, vec2 ui_size, float model_scale);
@@ -466,11 +471,11 @@ SK_API void     ui_hseparator        (void);
 SK_API void     ui_hspace            (float horizontal_space);
 SK_API void     ui_vspace            (float vertical_space);
 
-SK_API bool32_t ui_handle_begin      (const char     *text, sk_ref(pose_t) movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type sk_default(ui_move_exact), ui_gesture_ allowed_gestures sk_default(ui_gesture_pinch));
-SK_API bool32_t ui_handle_begin_16   (const char16_t *text, sk_ref(pose_t) movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type sk_default(ui_move_exact), ui_gesture_ allowed_gestures sk_default(ui_gesture_pinch));
+SK_API bool32_t ui_handle_begin      (const char     *text, pose_t* ref_movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type sk_default(ui_move_exact), ui_gesture_ allowed_gestures sk_default(ui_gesture_pinch));
+SK_API bool32_t ui_handle_begin_16   (const char16_t *text, pose_t* ref_movement, float* opt_ref_scale, bounds_t handle, bool32_t draw, ui_move_ move_type sk_default(ui_move_exact), ui_gesture_ allowed_gestures sk_default(ui_gesture_pinch));
 SK_API void     ui_handle_end        (void);
-SK_API void     ui_window_begin      (const char     *text, pose_t* opt_pose, vec2 size sk_default({ 0,0 }), ui_win_ window_type sk_default(ui_win_normal), ui_move_ move_type sk_default(ui_move_face_user));
-SK_API void     ui_window_begin_16   (const char16_t *text, pose_t* opt_pose, vec2 size sk_default({ 0,0 }), ui_win_ window_type sk_default(ui_win_normal), ui_move_ move_type sk_default(ui_move_face_user));
+SK_API void     ui_window_begin      (const char     *text, pose_t* opt_ref_pose, vec2 size sk_default({ 0,0 }), ui_win_ window_type sk_default(ui_win_normal), ui_move_ move_type sk_default(ui_move_face_user));
+SK_API void     ui_window_begin_16   (const char16_t *text, pose_t* opt_ref_pose, vec2 size sk_default({ 0,0 }), ui_win_ window_type sk_default(ui_win_normal), ui_move_ move_type sk_default(ui_move_face_user));
 SK_API void     ui_window_end        (void);
 SK_API void     ui_panel_at          (vec3 start, vec2 size, ui_pad_ padding sk_default(ui_pad_outside));
 SK_API void     ui_panel_begin       (ui_pad_ padding sk_default(ui_pad_outside));

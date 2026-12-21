@@ -632,7 +632,7 @@ void platform_read_file_async(const char* filename, platform_read_callback_t cal
 
 ///////////////////////////////////////////
 
-bool32_t platform_write_file(const char* filename, void* data, size_t size) {
+bool32_t platform_write_file(const char* filename, const void* data, size_t size) {
 	if (!ska_file_write(filename, data, size)) {
 		log_diagf("platform_write_file can't write %s", filename);
 		return false;

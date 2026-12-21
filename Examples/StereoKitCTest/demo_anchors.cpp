@@ -25,7 +25,7 @@ void demo_anchors_update() {
 	static bool32_t persist_anchors = (anchor_get_capabilities() & anchor_caps_storable) != 0;
 	ui_window_begin("Anchor Options", &window_pose);
 	ui_push_enabled((anchor_get_capabilities() & anchor_caps_storable) != 0);
-	ui_toggle("Persist New Anchors", persist_anchors);
+	ui_toggle("Persist New Anchors", &persist_anchors);
 	ui_pop_enabled();
 	if (ui_button("Clear Stored Anchors")) {
 		anchor_clear_stored();

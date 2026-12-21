@@ -4,9 +4,10 @@ namespace StereoKit
 {
 	/// <summary>A desktop OS window belonging to the app, like the one the
 	/// Simulator and Window app modes render into. There is no window
-	/// available in XR mode, so if you're working with this class, be prepared
-	/// to gate against `AppWindow` objects being null!</summary>
-	public class AppWindow
+	/// available in XR or Offscreen modes, so if you're working with this
+	/// class, be prepared to gate against `AppWindow.Main` being null!
+	/// </summary>
+	public unsafe class AppWindow
 	{
 		internal IntPtr _inst;
 		AppWindow(IntPtr inst) => _inst = inst;
@@ -25,14 +26,15 @@ namespace StereoKit
 		/// <summary>Is this window currently covering its whole display? This
 		/// is always the window's real state, so it also picks up fullscreen
 		/// changes the user made through the window manager. Use
-		/// RequestFullscreen to change it.</summary>
+		/// `AppWindow.RequestFullscreen` to change it.</summary>
 		public bool Fullscreen => NativeAPI.window_get_fullscreen(_inst);
 
 		/// <summary>The width of the window's drawable area, in physical
 		/// pixels. This is the size the swapchain renders at, and it changes
 		/// whenever the window is resized.</summary>
 		public int Width { get {
-			NativeAPI.window_get_size(_inst, out int width, out int height);
+			int width, height;
+			NativeAPI.window_get_size(_inst, &width, &height);
 			return width;
 		} }
 
@@ -40,7 +42,8 @@ namespace StereoKit
 		/// pixels. This is the size the swapchain renders at, and it changes
 		/// whenever the window is resized.</summary>
 		public int Height { get {
-			NativeAPI.window_get_size(_inst, out int width, out int height);
+			int width, height;
+			NativeAPI.window_get_size(_inst, &width, &height);
 			return height;
 		} }
 
@@ -48,7 +51,7 @@ namespace StereoKit
 		/// back to a normal window. This is only ever a request, and it's
 		/// never immediate! Window managers can refuse it, browsers wait for
 		/// a user gesture, and some platforms don't implement it at all. None
-		/// of those report back a refusal, so watch the Fullscreen property
+		/// of those report back a refusal, so watch `AppWindow.Fullscreen`
 		/// to see if and when it takes effect. Going fullscreen resizes the
 		/// window, so expect the render surface to follow along.</summary>
 		/// <param name="fullscreen">True to ask for fullscreen, false to ask

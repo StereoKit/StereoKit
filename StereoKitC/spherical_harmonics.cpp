@@ -68,7 +68,7 @@ spherical_harmonics_t sh_create(const sh_light_t* lights, int32_t light_count) {
 	spherical_harmonics_t result = {};
 	if (light_count <= 0) return result;
 	for (int32_t i = 0; i < light_count; i++) {
-		sh_add(result, vec3_normalize(lights[i].dir_to), { lights[i].color.r, lights[i].color.g, lights[i].color.b });
+		sh_add(&result, vec3_normalize(lights[i].dir_to), { lights[i].color.r, lights[i].color.g, lights[i].color.b });
 	}
 	// Lights average rather than sum, so a scene's overall brightness stays
 	// stable as lights are added.
@@ -100,9 +100,9 @@ float sh_delta(const spherical_harmonics_t &to, const spherical_harmonics_t &fro
 
 ///////////////////////////////////////////
 
-void sh_brightness(spherical_harmonics_t &harmonics, float scale) {
+void sh_brightness(spherical_harmonics_t* ref_harmonics, float scale) {
 	for (int32_t i = 0; i < 9; i++)
-		harmonics.coefficients[i] *= scale;
+		ref_harmonics->coefficients[i] *= scale;
 }
 
 ///////////////////////////////////////////
@@ -124,7 +124,7 @@ static const float SH_COSINE_A0 = 3.141592654f;
 static const float SH_COSINE_A1 = (2.0f * 3.141592654f) / 3.0f;
 static const float SH_COSINE_A2 = 3.141592654f * 0.25f;
 
-void sh_add(spherical_harmonics_t &to, vec3 light_dir, vec3 light_color) {
+void sh_add(spherical_harmonics_t* ref_harmonics, vec3 light_dir, vec3 light_color) {
 	light_dir = { -light_dir.x, -light_dir.y, light_dir.z };
 
 	// From DirectXMath's XMSHEvalDirectionalLight. See:
@@ -139,16 +139,16 @@ void sh_add(spherical_harmonics_t &to, vec3 light_dir, vec3 light_color) {
 	const float s2 = light_dir.x*s1 + light_dir.y*c1;
 	const float c2 = light_dir.x*c1 - light_dir.y*s1;
 
-	to.coefficients[0] += light_color * SH_BASIS_0;
-	to.coefficients[2] += light_color * SH_BASIS_1*light_dir.z;
-	to.coefficients[6] += light_color * (0.946174695757560080f*z2 + -0.315391565252520050f);
-	to.coefficients[1] += light_color * -SH_BASIS_1*s1;
-	to.coefficients[3] += light_color * -SH_BASIS_1*c1;
+	ref_harmonics->coefficients[0] += light_color * SH_BASIS_0;
+	ref_harmonics->coefficients[2] += light_color * SH_BASIS_1*light_dir.z;
+	ref_harmonics->coefficients[6] += light_color * (0.946174695757560080f*z2 + -0.315391565252520050f);
+	ref_harmonics->coefficients[1] += light_color * -SH_BASIS_1*s1;
+	ref_harmonics->coefficients[3] += light_color * -SH_BASIS_1*c1;
 	const float p_2_1 = -1.092548430592079200f*light_dir.z;
-	to.coefficients[5] += light_color * p_2_1*s1;
-	to.coefficients[7] += light_color * p_2_1*c1;
-	to.coefficients[4] += light_color * 0.546274215296039590f*s2;
-	to.coefficients[8] += light_color * 0.546274215296039590f*c2;
+	ref_harmonics->coefficients[5] += light_color * p_2_1*s1;
+	ref_harmonics->coefficients[7] += light_color * p_2_1*c1;
+	ref_harmonics->coefficients[4] += light_color * 0.546274215296039590f*s2;
+	ref_harmonics->coefficients[8] += light_color * 0.546274215296039590f*c2;
 }
 
 ///////////////////////////////////////////
@@ -254,7 +254,7 @@ sh_light_t sh_dominant_light(const spherical_harmonics_t &harmonics) {
 // Physically projected SH never clamps, but imported or runtime SH with an
 // oversized linear band can. Returns the light actually removed, which may
 // be dimmer than requested.
-sh_light_t sh_subtract_light(spherical_harmonics_t &harmonics, sh_light_t light) {
+sh_light_t sh_subtract_light(spherical_harmonics_t* ref_harmonics, sh_light_t light) {
 	// A zero direction can't be normalized, and describes no light at all.
 	if (vec3_magnitude_sq(light.dir_to) < 0.000001f)
 		return sh_light_t{ light.dir_to, { 0, 0, 0, 1 } };
@@ -262,14 +262,14 @@ sh_light_t sh_subtract_light(spherical_harmonics_t &harmonics, sh_light_t light)
 
 	// sh_add puts color * SH_PROJECT_NORM * Y0 into band 0.
 	const float to_dc = SH_PROJECT_NORM * SH_BASIS_0;
-	vec3 dc  = harmonics.coefficients[0];
+	vec3 dc  = ref_harmonics->coefficients[0];
 	vec3 col = {
 		fminf(fmaxf(0, light.color.r), fmaxf(0, dc.x) / to_dc),
 		fminf(fmaxf(0, light.color.g), fmaxf(0, dc.y) / to_dc),
 		fminf(fmaxf(0, light.color.b), fmaxf(0, dc.z) / to_dc) };
 
-	sh_add       (harmonics, light.dir_to, -col);
-	sh_window_fit(harmonics);
+	sh_add       ( ref_harmonics, light.dir_to, -col);
+	sh_window_fit(*ref_harmonics);
 
 	light.color = { col.x, col.y, col.z, 1 };
 	return light;

@@ -1,9 +1,9 @@
 /// :CodeDoc: Guides 0 Getting Started
 /// # Getting Started with StereoKit
 /// 
-/// The minimum prerequisite for StereoKit is the .NET SDK! You can use `dotnet --version` to check if this is already present.
+/// The minimum prerequisite for StereoKit is the .NET 10 SDK! You can use `dotnet --version` to check if this is already present.
 /// 
-/// If it is not, open up your Terminal, and run the following:
+/// If it is not, on Windows, open up your Terminal, and run the following:
 /// ```bash
 /// winget install Microsoft.DotNet.SDK.10
 /// # Restart the Terminal to refresh your Path variable
@@ -16,8 +16,10 @@
 /// wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh
 /// chmod +x ./dotnet-install.sh
 /// 
-/// ./dotnet-install.sh --version latest
+/// ./dotnet-install.sh --channel 10.0
 /// ```
+/// 
+/// On macOS, grab the .NET 10 SDK installer from [Microsoft's download page](https://dotnet.microsoft.com/download).
 /// 
 /// With the .NET SDK installed, setting up a StereoKit project is quite simple!
 /// 
@@ -37,6 +39,22 @@
 /// ```
 /// 
 /// > **Native code developers** can check out [this guide]({{site.url}}/Pages/Guides/Getting-Started-Native.html) for using StereoKit from C/C++.
+/// 
+/// ## Supported Platforms
+/// 
+/// StereoKit runs on these platforms and architectures, and the NuGet
+/// package ships binaries for all of them:
+/// 
+/// | Platform | x64 | ARM64 |
+/// |----------|-----|-------|
+/// | Windows  | X   | X     |
+/// | Linux    | X   | X     |
+/// | Android  | X   | X     |
+/// | macOS    |     | X     |
+/// 
+/// The StereoKit library itself targets .NET 8 (`net8.0`), so you can use it
+/// from any .NET 8 or newer project. The templates use .NET 10, which is why
+/// that's the SDK to install.
 /// 
 /// ## Tools and IDEs
 /// 
@@ -66,11 +84,15 @@
 /// connected to your machine.
 /// 
 /// From the command line, or VS Code, you have to run the Android flavored
-/// .csproj explicitly.
+/// .csproj explicitly. You'll also need .NET's Android workload installed,
+/// which only has to happen once.
 /// 
 /// ```bash
+/// # Once, to get Android support for .NET
+/// dotnet workload install android
+/// 
 /// # From the same folder as above
-/// dotnet run --project .\Projects\Android\SKProjectName.Android.csproj
+/// dotnet run --project ./Projects/Android/SKProjectName.Android.csproj
 /// ```
 /// 
 /// ## Minimum "Hello Cube" Application

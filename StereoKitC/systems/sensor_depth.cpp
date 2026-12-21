@@ -5,6 +5,7 @@
 
 #include "sensor.h"
 #include "sensor_depth.h"
+#include "render.h"
 
 #include "../xr_backends/openxr.h"
 #include "../xr_backends/extensions/ext_management.h"
@@ -113,15 +114,33 @@ bool32_t sensor_depth_set_capabilities(sensor_depth_caps_ flags) {
 ///////////////////////////////////////////
 
 tex_t sensor_depth_get_texture() {
+	tex_t result = nullptr;
 	switch (sensor_depth_sys) {
-	case sensor_depth_system_openxr_meta: return xr_ext_meta_environment_depth_get_texture();
-	default: return nullptr;
+	case sensor_depth_system_openxr_meta: result = xr_ext_meta_environment_depth_get_texture(); break;
+	default: break;
 	}
+	if (result) tex_addref(result);
+	return result;
+}
+
+///////////////////////////////////////////
+
+static void sensor_depth_to_world(sensor_depth_frame_t* ref_frame) {
+	for (int32_t i = 0; i < 2; i++)
+		ref_frame->views[i].pose = render_cam_final_transform(ref_frame->views[i].pose);
 }
 
 ///////////////////////////////////////////
 
 bool32_t sensor_depth_try_get_latest_frame(sensor_depth_frame_t* out_frame) {
+	if (!sensor_depth_try_get_session_frame(out_frame)) return false;
+	sensor_depth_to_world(out_frame);
+	return true;
+}
+
+///////////////////////////////////////////
+
+bool sensor_depth_try_get_session_frame(sensor_depth_frame_t* out_frame) {
 	if (out_frame == nullptr) return false;
 	switch (sensor_depth_sys) {
 	case sensor_depth_system_openxr_meta: return xr_ext_meta_environment_depth_try_get_latest(out_frame);
@@ -146,6 +165,7 @@ bool32_t sensor_depth_try_get_latest_data(sensor_depth_frame_t* out_frame, void*
 	if (!sensor_readback_get(&frame, sizeof(frame), out_data, out_data_size, 2, view_index))
 		return false;
 
+	sensor_depth_to_world(&frame);
 	*out_frame = frame;
 	return true;
 }

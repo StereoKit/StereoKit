@@ -68,7 +68,7 @@ public static class SKParser {
 
 	// sk_ref() macro: captures (1) type
 	static readonly Regex RefMacroRegex = new(
-		@"(?:const\s+)?sk_ref(?:_arr)?\s*\(\s*(\w+)\s*\)",
+		@"(?:const\s+)?sk_ref\s*\(\s*(\w+)\s*\)",
 		RegexOptions.Compiled);
 
 	// Bit shift expression: captures (1) base, (2) shift amount
@@ -384,18 +384,13 @@ public static class SKParser {
 			return ParseFunctionPointerParam(paramStr, funcPtrMatch, defaultValue);
 		}
 
-		// Handle sk_ref() and sk_ref_arr() macros
-		bool isRefArr = paramStr.Contains("sk_ref_arr");
-		bool isRef    = paramStr.Contains("sk_ref(") || isRefArr;
+		// Handle sk_ref() macros
+		bool isRef      = paramStr.Contains("sk_ref(");
 		bool isConstRef = isRef && paramStr.Contains("const");
 		var refMatch = RefMacroRegex.Match(paramStr);
 		if (refMatch.Success) {
 			string refType = refMatch.Groups[1].Value;
 			paramStr = RefMacroRegex.Replace(paramStr, refType + "*");
-			if (isRefArr) {
-				// sk_ref_arr adds another pointer level
-				paramStr = paramStr.Replace(refType + "*", refType + "**");
-			}
 		}
 
 		// Split type and name (name is the last word)
@@ -429,7 +424,6 @@ public static class SKParser {
 			NameFlagless = ExtractCleanName(name),
 			Type         = ParseType(typeStr),
 			DefaultValue = defaultValue,
-			IsRefArr     = isRefArr, // Track sk_ref_arr for double-pointer array returns
 		};
 
 		// Apply array size from name
@@ -439,7 +433,7 @@ public static class SKParser {
 		}
 
 		// Set PassType from sk_ref() macro (before ExtractParamSemantics which may override)
-		if (isRef && !isRefArr) {
+		if (isRef) {
 			param.PassType = isConstRef ? SKPassType.In : SKPassType.Ref;
 		}
 
@@ -513,13 +507,15 @@ public static class SKParser {
 		// Remove known prefixes: in_, out_, ref_, opt_, in_arr_, out_arr_
 		string clean = name;
 
-		// Remove leading prefixes
-		foreach (var prefix in new[] { "in_arr_", "out_arr_", "ref_arr_", "in_", "out_", "ref_", "opt_" }) {
+		// Remove leading prefixes, opt_ can sit on either side of the others (opt_ref_, out_opt_)
+		if (clean.StartsWith("opt_")) clean = clean[4..];
+		foreach (var prefix in new[] { "in_arr_", "out_arr_", "ref_arr_", "in_", "out_", "ref_" }) {
 			if (clean.StartsWith(prefix)) {
 				clean = clean[prefix.Length..];
 				break;
 			}
 		}
+		if (clean.StartsWith("opt_")) clean = clean[4..];
 
 		// Remove trailing suffixes
 		foreach (var suffix in new[] { "_utf8", "_utf16", "_ascii", "_ptr" }) {
@@ -568,10 +564,11 @@ public static class SKParser {
 			typeStr = typeStr[..^6].Trim();
 		}
 
-		// Count and remove pointer symbols
-		while (typeStr.EndsWith('*')) {
-			type.PointerLevel++;
-			typeStr = typeStr[..^1].Trim();
+		// Count and remove pointer symbols, and any const between levels (void* const*)
+		while (true) {
+			if      (typeStr.EndsWith('*'))                             { type.PointerLevel++; typeStr = typeStr[..^1].Trim(); }
+			else if (typeStr.EndsWith(" const") && type.PointerLevel > 0) { typeStr = typeStr[..^6].Trim(); }
+			else break;
 		}
 
 		// Handle array notation: type[N]

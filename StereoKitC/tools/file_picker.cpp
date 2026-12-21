@@ -464,7 +464,7 @@ void file_picker_update() {
 		ui_push_enabled(fp_list_mode
 			? fp_items.count >= scroll_rows
 			: fp_items.count >= scroll_rows * scroll_cols);
-		if (ui_vslider_at("scroll", fp_scroll_val, 0, (float)maxi(0,fp_items.count-3), 0, file_grid_start - vec3{ right,0,0 }, vec2{ max_width - right, size.y * scroll_rows + ui_get_gutter() * (scroll_rows-1) })) {
+		if (ui_vslider_at("scroll", &fp_scroll_val, 0, (float)maxi(0,fp_items.count-3), 0, file_grid_start - vec3{ right,0,0 }, vec2{ max_width - right, size.y * scroll_rows + ui_get_gutter() * (scroll_rows-1) })) {
 			fp_scroll_offset = fp_list_mode
 				? (int32_t)fp_scroll_val
 				: ((int32_t)fp_scroll_val / 3) * 3;

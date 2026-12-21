@@ -80,14 +80,14 @@ class Win32PerformanceCounterExt : IStepper
 }
 /// :End:
 
-/// :CodeSample: Backend.Vulkan Backend.Graphics BackendVulkanRequest IStepper
+/// :CodeSample: Backend.Vulkan Backend.Graphics BackendVulkanRequest Vulkan.Request Vulkan.ExtEnabled Vulkan.GetFunction IStepper
 /// ### Requesting Vulkan Extensions
 ///
 /// StereoKit renders with Vulkan, and `Backend.Vulkan` lets you opt into extra
 /// Vulkan instance/device extensions and device features that StereoKit
 /// wouldn't normally request. Register a `BackendVulkanRequest` _before_
-/// `SK.Initialize`, then after initialization check whether it enabled and
-/// resolve any functions it provides.
+/// `SK.Initialize`, then after initialization check whether it was enabled,
+/// and resolve any functions it provides.
 ///
 /// A good practical use is `VK_EXT_debug_utils`, which lets you attach
 /// human-readable names to Vulkan objects so they show up nicely in tools like

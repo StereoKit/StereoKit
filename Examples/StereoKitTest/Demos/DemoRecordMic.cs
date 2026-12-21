@@ -18,6 +18,7 @@ class DemoRecordMic : ITest
 	/// and use that to create a sound for playback.
 	///
 	/// ![Audio recording window]({{site.screen_url}}/RecordAudioSnippet.jpg)
+	Sound       micStream       = null;
 	Sound       recordedSound   = null;
 	List<float> recordedData    = new List<float>();
 	float[]     sampleBuffer    = null;
@@ -36,7 +37,7 @@ class DemoRecordMic : ITest
 			{
 				// Clear out our data, and start up the mic!
 				recordedData.Clear();
-				recording = Microphone.Start();
+				recording = Microphone.Start(out micStream);
 				if (!recording)
 					Log.Warn("Recording failed to start!");
 			}
@@ -51,11 +52,11 @@ class DemoRecordMic : ITest
 		// If the mic is recording, every frame we'll want to grab all the data
 		// from the Microphone's audio stream, and store it until we can make
 		// a complete sound from it.
-		if (Microphone.IsRecording)
+		if (Microphone.IsRecording && micStream != null)
 		{
-			if (sampleBuffer == null || sampleBuffer.Length < Microphone.Sound.UnreadSamples)
-				sampleBuffer = new float[Microphone.Sound.UnreadSamples];
-			int read = Microphone.Sound.ReadSamples(ref sampleBuffer);
+			if (sampleBuffer == null || sampleBuffer.Length < micStream.UnreadSamples)
+				sampleBuffer = new float[micStream.UnreadSamples];
+			int read = micStream.ReadSamples(ref sampleBuffer);
 			recordedData.AddRange(sampleBuffer[0..read]);
 		}
 

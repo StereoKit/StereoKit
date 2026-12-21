@@ -96,7 +96,10 @@ namespace StereoKit
 			/// you can use this to get and call functions from an extension
 			/// you've loaded. You can use `Marshal.GetDelegateForFunctionPointer`
 			/// to turn the result into a delegate that you can call.</summary>
-			/// <param name="functionName"></param>
+			/// <param name="functionName">The OpenXR function name, for
+			/// example "xrGetVisibilityMaskKHR". Only valid after
+			/// SK.Initialize, and the extension it belongs to must be enabled.
+			/// </param>
 			/// <returns>A function pointer, or null on failure. You can use 
 			/// `Marshal.GetDelegateForFunctionPointer` to turn this into a
 			/// delegate that you can call.</returns>
@@ -106,7 +109,10 @@ namespace StereoKit
 			/// you can use this to get and call functions from an extension
 			/// you've loaded. This uses `Marshal.GetDelegateForFunctionPointer`
 			/// to turn the result into a delegate that you can call.</summary>
-			/// <param name="functionName"></param>
+			/// <param name="functionName">The OpenXR function name, for
+			/// example "xrGetVisibilityMaskKHR". Only valid after
+			/// SK.Initialize, and the extension it belongs to must be enabled.
+			/// </param>
 			/// <returns>A delegate, or null on failure.</returns>
 			public static TDelegate GetFunction<TDelegate>(string functionName) {
 				IntPtr fn = NativeAPI.backend_openxr_get_function(functionName);
@@ -390,15 +396,14 @@ namespace StereoKit
 				=> NativeAPI.backend_vulkan_queue_unlock(queue);
 
 			/// <summary>Returns a sync file descriptor for the most recently
-			/// submitted frame's GPU work! Waiting on it (e.g. via
+			/// submitted frame's GPU work, on devices that support external
+			/// fence export. Waiting on it (for example via
 			/// EGL_ANDROID_native_fence_sync) guarantees all rendering
-			/// submitted up to the last frame end has completed. Call from
+			/// submitted up to the last frame end has completed. Call this from
 			/// StereoKit's main thread, once every frame. Export only starts
-			/// after the first call, so that call returns -1, and a frame
-			/// whose descriptor goes untaken stops the export until you call
-			/// again. The caller owns the descriptor and must close it. Only
-			/// functional on platforms and devices supporting external fence
-			/// export.</summary>
+			/// after the first call, so that one returns -1, and a frame whose
+			/// descriptor goes untaken stops the export until you call again.
+			/// You own the descriptor, so close it when you're done!</summary>
 			/// <returns>A sync file descriptor, or -1 when unsupported, when
 			/// there's none to take yet, or when that frame's GPU work had
 			/// already finished.</returns>
@@ -407,17 +412,17 @@ namespace StereoKit
 
 			/// <summary>Registers a request for Vulkan instance/device
 			/// extensions and device features. This MUST be called before
-			/// SK.Initialize. A request enables atomically: only when all of
-			/// its extensions are present, and every requested feature bit is
-			/// supported. If <see cref="BackendVulkanRequest.required"/> is true
-			/// and the request can't be satisfied, SK.Initialize will fail!
+			/// SK.Initialize. A request is all or nothing, so it's only enabled
+			/// when all of its extensions are present and every requested
+			/// feature bit is supported. If
+			/// <see cref="BackendVulkanRequest.required"/> is true and the
+			/// request can't be satisfied, SK.Initialize will fail!
 			/// After initialization, check the result with
 			/// <see cref="RequestEnabled"/> (by name) or <see cref="ExtEnabled"/>
 			/// (by extension name).</summary>
-			/// <param name="request">The extensions and features to request. Its
-			/// arrays and feature struct pointers only need to remain valid for
-			/// the duration of this call - StereoKit copies everything it needs.
-			/// </param>
+			/// <param name="request">The extensions and features to request.
+			/// The feature struct pointers only need to stay valid during this
+			/// call, since StereoKit copies everything it needs.</param>
 			public static void Request(BackendVulkanRequest request)
 			{
 				IntPtr nameStr = Marshal.StringToCoTaskMemUTF8(request.name);
@@ -554,7 +559,7 @@ namespace StereoKit
 	{
 		/// <summary>An optional name used as a handle for
 		/// <see cref="Backend.Vulkan.RequestEnabled"/>. null makes the request
-		/// anonymous - it still contributes its extensions and features, but
+		/// anonymous. It still contributes its extensions and features, but
 		/// can't be queried by name.</summary>
 		public string   name;
 		/// <summary>If true, SK.Initialize will fail should this request go

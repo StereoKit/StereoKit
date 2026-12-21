@@ -11,10 +11,13 @@ struct _compute_t {
 	shader_t          shader;
 	skr_compute_t     gpu_compute;
 
-	tex_t*            textures;
-	int32_t           texture_count;
-	compute_buffer_t* buffers;
-	int32_t           buffer_count;
+	// Single allocation that textures owns, laid out [textures][buffers][constants]
+	tex_t*             textures;
+	int32_t            texture_count;
+	compute_buffer_t*  buffers;        // Indexed by shader resource slot, like Material
+	int32_t            buffer_count;
+	material_buffer_t* constants;      // Per shader cbuffer slot, held by reference
+	int32_t            constant_count;
 
 	// Name-keyed [[vk::constant_id]] overrides, re-fed through every pipeline
 	// rebuild. Names point into the shader meta, which outlives the compute.

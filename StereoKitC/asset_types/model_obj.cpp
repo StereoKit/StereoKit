@@ -16,11 +16,23 @@ struct simple_load_t {
 
 ///////////////////////////////////////////
 
-int indexof(int iV, int iT, int iN, array_t<vec3> *verts, array_t<vec3> *norms, array_t<vec2> *uvs, hashmap_t<vert_t, vind_t> *indmap, array_t<vert_t> *mesh_verts) {
+// 1-based, or relative to the end when negative. -1 if missing or invalid.
+static int32_t obj_resolve(stref_t ind, int32_t count) {
+	if (ind.length == 0) return -1;
+	int32_t i = stref_to_i(ind);
+	if      (i > 0) i = i - 1;
+	else if (i < 0) i = count + i;
+	else            return -1;
+	return i >= 0 && i < count ? i : -1;
+}
+
+///////////////////////////////////////////
+
+static vind_t obj_vert_index(int32_t iV, int32_t iT, int32_t iN, array_t<vec3> *verts, array_t<vec3> *norms, array_t<vec2> *uvs, hashmap_t<vert_t, vind_t> *indmap, array_t<vert_t> *mesh_verts) {
 	vert_t v = vert_t{
-		iV <= verts->count ? verts->get(iV - 1) : vec3{0,0,0},
-		iN <= norms->count ? norms->get(iN - 1) : vec3{0,1,0},
-		iT <= uvs->count   ? uvs  ->get(iT - 1) : vec2{0,0},
+		verts->get(iV),
+		iN >= 0 ? norms->get(iN) : vec3{0,1,0},
+		iT >= 0 ? uvs  ->get(iT) : vec2{0,0},
 		{255,255,255,255} };
 
 	int32_t index = indmap->contains(v);
@@ -30,7 +42,7 @@ int indexof(int iV, int iT, int iN, array_t<vec3> *verts, array_t<vec3> *norms, 
 	} else {
 		index = indmap->items[index].value;
 	}
-	return (int)index;
+	return (vind_t)index;
 }
 
 ///////////////////////////////////////////
@@ -46,10 +58,11 @@ static mesh_t obj_load_mesh(const void *file_data, const char *filename, int32_t
 	array_t<vec2>   uvs   = {};
 	array_t<vert_t> verts = {};
 	array_t<vind_t> faces = {};
+	array_t<vind_t> face  = {};
 	hashmap_t<vert_t, vind_t> indmap = {};
+	int32_t         skipped_faces = 0;
 
 	vec3 in;
-	int inds[12] = {};
 
 	stref_t data = stref_make((const char *)file_data);
 	stref_t line = {};
@@ -76,43 +89,50 @@ static mesh_t obj_load_mesh(const void *file_data, const char *filename, int32_t
 			if (stref_nextword(line, word)) in.y = stref_to_f(word);
 			uvs.add(vec2{ in.x, in.y });
 		} else if (stref_equals(word, "f" )) {
-			int sides = 0;
-			for (; sides < 4; sides++) {
-				if (!stref_nextword(line, word))
-					break;
-				stref_t ind = {};
-				inds[sides * 3  ] = stref_nextword(word, ind, '/') && ind.length > 0 ? stref_to_i(ind) : 1;
-				inds[sides * 3+1] = stref_nextword(word, ind, '/') && ind.length > 0 ? stref_to_i(ind) : 1;
-				inds[sides * 3+2] = stref_nextword(word, ind, '/') && ind.length > 0 ? stref_to_i(ind) : 1;
+			// Fan triangulated, and a face with a missing position is skipped.
+			face.clear();
+			bool valid = true;
+			while (stref_nextword(line, word)) {
+				stref_t ind = {}, i_pos = {}, i_uv = {}, i_norm = {};
+				if (stref_nextword(word, ind, '/')) i_pos  = ind;
+				if (stref_nextword(word, ind, '/')) i_uv   = ind;
+				if (stref_nextword(word, ind, '/')) i_norm = ind;
+				int32_t pos = obj_resolve(i_pos, poss.count);
+				if (pos < 0) { valid = false; break; }
+				face.add(obj_vert_index(pos, obj_resolve(i_uv, uvs.count), obj_resolve(i_norm, norms.count), &poss, &norms, &uvs, &indmap, &verts));
 			}
-
-			vind_t id1 = (vind_t)indexof(inds[0], inds[1],  inds[2], &poss, &norms, &uvs, &indmap, &verts);
-			vind_t id2 = (vind_t)indexof(inds[3], inds[4],  inds[5], &poss, &norms, &uvs, &indmap, &verts);
-			vind_t id3 = (vind_t)indexof(inds[6], inds[7],  inds[8], &poss, &norms, &uvs, &indmap, &verts);
-			faces.add(id1);
-			faces.add(id2);
-			faces.add(id3);
-			if (sides == 4) {
-				vind_t id4 = (vind_t)indexof(inds[9], inds[10], inds[11], &poss, &norms, &uvs, &indmap, &verts);
-				faces.add(id1);
-				faces.add(id3);
-				faces.add(id4);
+			if (!valid || face.count < 3) {
+				skipped_faces += 1;
+				continue;
+			}
+			for (int32_t i = 2; i < face.count; i++) {
+				faces.add(face[0]);
+				faces.add(face[i-1]);
+				faces.add(face[i]);
 			}
 		}
+	}
+
+	if (skipped_faces > 0)
+		log_warnf("[%s] skipped %d bad OBJ faces", filename, skipped_faces);
+	if (faces.count == 0) {
+		verts.add(vert_t{ {}, {0,1,0}, {}, {255,255,255,255} });
+		faces.add(0); faces.add(0); faces.add(0);
 	}
 
 	if (norms.count <= 0)
 		mesh_calculate_normals(VERT_FORMAT_VERT, &verts[0], verts.count, &faces[0], faces.count);
 
 	mesh = mesh_create_fmt(storage.format, storage.automatic);
-	mesh_set_id  (mesh, id);
 	mesh_set_data_auto(mesh, &verts[0], verts.count, &faces[0], faces.count, mesh_data_calc_bounds, priority);
+	assets_claim_id((void**)&mesh, id);
 
 	poss  .free();
 	norms .free();
 	uvs   .free();
 	verts .free();
 	faces .free();
+	face  .free();
 	indmap.free();
 	return mesh;
 }

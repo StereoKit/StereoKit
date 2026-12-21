@@ -47,7 +47,7 @@ bool swatch_button(const char* id, vec2 c, vec2 size) {
 	float offset;
 	button_state_ state= button_state_inactive, focus=button_state_inactive;
 	ui_button_behavior(vec3{ c.x+size.x/2.0f, c.y+ size.y/2.0f, 0}, size, ui_stack_hash(id),
-		0, 0, ui_btn_flag_none, offset, state, focus);
+		0, 0, ui_btn_flag_none, &offset, &state, &focus);
 	return (state & button_state_just_inactive) != 0;
 }
 
@@ -55,11 +55,11 @@ bool swatch_button(const char* id, vec2 c, vec2 size) {
 
 void demo_lines_palette()
 {
-	ui_handle_begin("PaletteMenu", line_palette_pose, nullptr, model_get_bounds( line_palette_model ), false);
+	ui_handle_begin("PaletteMenu", &line_palette_pose, nullptr, model_get_bounds( line_palette_model ), false);
 	render_add_model(line_palette_model, matrix_identity);
 	ui_push_surface({ {}, quat_from_angles(90,0,0) });
 
-	ui_hslider_at("Size", line_size, 0.001f, 0.02f, 0, vec3{ 6,-1,0 } *cm2m, vec2{ 8, 2 } *cm2m);
+	ui_hslider_at("Size", &line_size, 0.001f, 0.02f, 0, vec3{ 6,-1,0 } *cm2m, vec2{ 8, 2 } *cm2m);
 	line_add(vec3{ 6, 1, -1 } *cm2m, vec3{ -2,1,-1 } *cm2m, line_color, line_color, line_size);
 	
 	if (swatch_button("White", vec2{4,  7} * cm2m, vec2{4,4} * cm2m))

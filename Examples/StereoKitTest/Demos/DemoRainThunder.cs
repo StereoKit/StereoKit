@@ -7,29 +7,28 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 
-/// <summary>The audio system's acceptance scene: a real-time rainstorm
-/// built entirely from the revamp's features. Individual drop transients
-/// are cheap fire-and-forget voices, the rain wash is a pair of generated
-/// ambisonic beds under a shaped-emitter far wash, and thunder is a
-/// polyline lightning bolt played as staggered, propagation-delayed
-/// instances whose rumble tails widen as they roll.
+/// <summary>The audio system's acceptance scene, a real-time rainstorm
+/// built entirely from the audio revamp's features. Drops are cheap
+/// fire-and-forget voices, the rain wash is a pair of generated ambisonic
+/// beds under a shaped far wash emitter, and thunder is a lightning bolt
+/// played as staggered, propagation delayed instances whose rumble tails
+/// widen as they roll.
 ///
-/// The synthesis is a demo-scale sketch of drop-population physics: pools
-/// of ground and puddle drop variants are pre-rendered, each from its own
-/// sampled diameter (a drop's contact time is ~d/v, so small fast drops
-/// tick bright and big drops thud dark, and *declared loudness* follows
-/// impact energy), spawned with Poisson timing across a wide ground disk
-/// so distance and statistics make the patter irregular. Puddle hits fire
-/// delayed bubble voices - deep plinks from big drops, a near-ultrasonic
-/// Minnaert fizz from small ones - and big drops shatter into a delayed
-/// splash crown of bright micro-droplet taps. The
-/// thunder boom is a train of overlapping N-wave pulses put through a
-/// steep lowpass - the pulse bodies without the high-frequency rasp,
-/// which is what distance leaves of a strike.</summary>
+/// The synthesis is a demo-scale sketch of drop physics. Pools of ground
+/// and puddle drops are pre-rendered from sampled diameters (contact time
+/// is about d/v, so small fast drops tick bright, big drops thud dark, and
+/// declared loudness follows impact energy). They spawn with Poisson
+/// timing across a wide ground disk, so distance and statistics make the
+/// patter irregular. Puddle hits add delayed bubble voices (deep plinks
+/// from big drops, a near-ultrasonic Minnaert fizz from small ones), and
+/// big drops shatter into a delayed crown of bright micro-droplet taps.
+/// The thunder boom is a train of overlapping N-wave pulses through a
+/// steep lowpass, since distance strips the high-frequency rasp and leaves
+/// only the pulse bodies.</summary>
 class DemoRainThunder : ITest
 {
 	string title       = "Rain & Thunder";
-	string description = "A real-time storm simulation exercising the audio system: fire-and-forget drop voices spawned by drop-size statistics, procedural ambisonic rain beds under a shaped-emitter far wash, and thunder that arrives along a lightning bolt with real propagation delay.\n\nEverything here is a declared real-world loudness - a drizzle droplet at ~40dB, thunder at 115dB - and the mix falls out of physics.";
+	string description = "A real-time storm simulation exercising the audio system: fire-and-forget drop voices spawned by drop-size statistics, procedural ambisonic rain beds under a shaped-emitter far wash, and thunder that arrives along a lightning bolt with real propagation delay.\n\nEverything here declares a real-world loudness, from a drizzle droplet at ~40dB to thunder at 115dB, and the mix falls out of physics.";
 
 	Pose   windowPose = (Demo.contentPose * Matrix.T(0, 0, 0)).Pose;
 	Random rand       = new Random(1);
@@ -481,10 +480,11 @@ class DemoRainThunder : ITest
 			washFar = Sound.FromSamples(buf);
 			/// :CodeSample: SoundPlay SoundPlay.shape SoundInst.SetShape
 			/// ### A shaped rain emitter
-			/// Shapes turn a looping sound into an extended source: the
+			/// Shapes turn a looping sound into an extended source! The
 			/// emitter follows the listener along the shape, widens as it
-			/// fills more of the view, and goes fully diffuse inside it - a
-			/// rain bed the listener stands inside surrounds them completely.
+			/// fills more of the view, and goes fully diffuse when the
+			/// listener is inside it. So a big rain bed around the listener
+			/// surrounds them completely.
 			washFarInst = washFar.Play(Vec3.Zero, new SoundPlay {
 				flags       = SoundFlags.Loop,
 				shape       = new Vec3[] { new Vec3(0, 0, 0) },
@@ -680,15 +680,12 @@ class DemoRainThunder : ITest
 
 		/// :CodeSample: Sound.Play SoundPlay SoundFlags SoundInst.Spread
 		/// ### Thunder along a lightning bolt
-		/// Sounds declare real-world loudness in decibels, and
-		/// SoundFlags.PropagationDelay delays each voice's onset by its
-		/// distance at the speed of sound - so a thunder boom and its
-		/// rumble arrive along the bolt just like the real thing. Energy
-		/// sets the pitch here: bigger strikes boom deeper.
-		// A jagged bolt across the sky: the boom fires from its nearest
-		// point, then rumble instances arrive progressively later from
-		// farther along it - each duller (distance is a low-pass filter)
-		// and wider than the last.
+		/// `SoundFlags.PropagationDelay` delays each voice's start by its
+		/// distance at the speed of sound, so a thunder boom and its rumble
+		/// arrive along the bolt just like the real thing! Energy sets the
+		/// pitch here, so bigger strikes boom deeper.
+		// The boom fires from the bolt's nearest point, then rumble instances
+		// arrive later from farther along it, each duller and wider.
 		float dist  = 80 + thunderDist * 1120;
 		float dir   = (float)(rand.NextDouble() * Math.PI * 2);
 		Vec3  near  = new Vec3(MathF.Cos(dir), 0, MathF.Sin(dir)) * dist + Vec3.Up * 90;

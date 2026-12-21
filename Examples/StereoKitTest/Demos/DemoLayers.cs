@@ -57,12 +57,10 @@ class DemoLayers : ITest
 		if (swapchain != null)
 		{
 			// Draw our scene to the swapchain, and submit it with our layer!
-			Color oldColor = Renderer.ClearColor;
-			Renderer.ClearColor = Color.White;
+			// DrawNow takes its own clear color, Renderer.ClearColor won't apply.
 			swapchain .Acquire();
-			renderList.DrawNow(swapchain.RenderTarget, Matrix.LookAt(Vec3.AngleXZ(Time.Totalf * 90), Vec3.Zero), Matrix.Orthographic(0.2f, 0.2f, 0.01f, 50));
+			renderList.DrawNow(swapchain.RenderTarget, Matrix.LookAt(Vec3.AngleXZ(Time.Totalf * 90), Vec3.Zero), Matrix.Orthographic(0.2f, 0.2f, 0.01f, 50), Color.BlackTransparent);
 			swapchain .Release();
-			Renderer.ClearColor = oldColor;
 			XrCompLayers.SubmitQuadLayer(previewPose, V.XY(size, size), swapchain.handle, new Rect(0, 0, swapchain.width, swapchain.height), 0, (int)sortOrder);
 		}
 		else

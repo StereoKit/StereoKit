@@ -3,8 +3,8 @@
 /// 
 /// The [regular getting started guide]({{site.url}}/Pages/Guides/Getting-Started.html)
 /// and the official templates now cater to Visual Studio Code, but if you're
-/// interested in setting up a StereoKit project for VS without using the
-/// templates, here's a quick rundown!
+/// interested in setting up a StereoKit project for VS Code (or any other
+/// editor) without using the templates, here's a quick rundown!
 /// 
 /// ![Creating a new StereoKit project in VS Code](/img/StereoKitDotnetWoah.gif)
 /// 
@@ -13,8 +13,9 @@
 /// make this experience simpler.
 /// 
 /// This requires having [the .NET **SDK**](https://dotnet.microsoft.com/en-us/download)
-/// installed on your machine. Some development setups may already have this
-/// installed, you can try running `dotnet --version` to double check!
+/// installed on your machine, version 8 or newer. Some development setups may
+/// already have this installed, you can try running `dotnet --version` to
+/// double check!
 /// 
 /// To create the project:
 /// ```shell
@@ -25,7 +26,8 @@
 /// dotnet add package StereoKit
 /// ```
 /// 
-/// Add some code to get started:
+/// Replace everything in the generated `Program.cs` with some code to get
+/// started:
 /// ```csharp
 /// using StereoKit;
 /// 

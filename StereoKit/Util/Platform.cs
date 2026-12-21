@@ -17,43 +17,52 @@ namespace StereoKit
 	/// cross-platform. You might be able to do many of these things with C#,
 	/// but you might not be able to do them in as portable a manner as these
 	/// methods do!</summary>
-	public static class Platform
+	public unsafe static class Platform
 	{
 		#region Keyboard
-		/// <summary>Force the use of StereoKit's built-in fallback keyboard
-		/// instead of the system keyboard. This may be great for testing or
-		/// look and feel matching, but the system keyboard should generally be
-		/// preferred for accessibility reasons.</summary>
+		/// <summary>Makes `Platform.KeyboardShow` always open StereoKit's
+		/// built-in soft keyboard instead of the OS's, and skips the checks
+		/// that normally keep it closed on flatscreen and after recent
+		/// physical keyboard use. Handy for testing! Defaults to false.
+		/// </summary>
 		public static bool ForceFallbackKeyboard
 		{
 			get => NativeAPI.platform_keyboard_get_force_fallback();
 			set => NativeAPI.platform_keyboard_set_force_fallback(value);
 		}
 
-		/// <summary>Check if a soft keyboard is currently visible. This may be
-		/// an OS provided keyboard or StereoKit's fallback keyboard, but will
-		/// not indicate the presence of a physical keyboard.</summary>
+		/// <summary>Is a soft keyboard currently open, either the OS's or
+		/// StereoKit's built-in one? This doesn't indicate the presence of a
+		/// physical keyboard.</summary>
 		public static bool KeyboardVisible
 			=> NativeAPI.platform_keyboard_visible();
 
 		/// <summary>Request or hide a soft keyboard for the user to type on.
-		/// StereoKit will surface OS provided soft keyboards where available,
-		/// and use a fallback keyboard when not. On systems with physical
-		/// keyboards, soft keyboards generally will not be shown if the user
-		/// has interacted with their physical keyboard recently.</summary>
-		/// <param name="show">Tells whether or not to open or close the soft
-		/// keyboard.</param>
-		/// <param name="inputType">Soft keyboards can change layout to
-		/// optimize for the type of text that's required. StereoKit will
-		/// request the soft keyboard layout that most closely represents the
-		/// TextContext provided.</param>
+		/// StereoKit shows the OS's soft keyboard where the platform provides
+		/// one, and its own built-in keyboard everywhere else. Showing is
+		/// skipped on flatscreen displays (including the Simulator), and for
+		/// 5 minutes after the user last pressed a key on a physical
+		/// keyboard, unless `Platform.ForceFallbackKeyboard` is on.</summary>
+		/// <param name="show">True to open the soft keyboard, false to close
+		/// it. Closing always works.</param>
+		/// <param name="inputType">Picks the keyboard layout that best fits
+		/// the text you need, like a number pad for `TextContext.Number`.
+		/// The OS's keyboard gets this as a hint, and
+		/// `Platform.KeyboardSetLayout` can replace the built-in keyboard's
+		/// layouts.</param>
 		public static void KeyboardShow(bool show, TextContext inputType = TextContext.Text)
 			=> NativeAPI.platform_keyboard_show(show, inputType);
 
-		/// <summary>Replace the default keyboard type with a custom layout.</summary>
-		/// <param name="keyboardType">Type of keyboard.</param>
-		/// <param name="keyboardLayout">Custom keyboard layout to replace the defualt layout.</param>
-		/// <returns>True if keyboard type was swapped with the provided layout.</returns>
+		/// <summary>Replaces the layout StereoKit's built-in soft keyboard
+		/// uses for one `TextContext`.</summary>
+		/// <param name="keyboardType">Which `TextContext`'s keyboard layout
+		/// to replace.</param>
+		/// <param name="keyboardLayout">One string per keyboard layer, in
+		/// StereoKit's keyboard layout format. `DemoTextInput` in the
+		/// StereoKit repository has an example.</param>
+		/// <returns>True if every layer parsed and the layout was replaced.
+		/// If any layer fails to parse, a warning is logged and the old
+		/// layout stays.</returns>
 		public static bool KeyboardSetLayout(TextContext keyboardType, string[] keyboardLayout)
 			=> NativeAPI.platform_keyboard_set_layout(keyboardType, keyboardLayout, keyboardLayout.Length);
 		#endregion
@@ -65,7 +74,7 @@ namespace StereoKit
 		static PickerCallback       _filePickerCallback;
 		private static void FilePickerCallback(IntPtr data, int confirmed, IntPtr file, int fileLength)
 		{
-			string filename = NativeHelper.FromUtf8(file, fileLength);
+			string filename = Marshal.PtrToStringUTF8(file);
 
 			if (confirmed > 0) {
 				_filePickerOnSelect?.Invoke(filename);
@@ -75,16 +84,15 @@ namespace StereoKit
 			_filePickerOnComplete?.Invoke(confirmed>0, filename);
 		}
 
-		/// <summary>Starts a file picker window! This will create a native
-		/// file picker window if one is available in the current setup, and
-		/// if it is not, it'll create a fallback filepicker build using
-		/// StereoKit's UI.
+		/// <summary>Starts a file picker window! This uses the OS's own file
+		/// picker wherever the platform has one, and a fallback picker built
+		/// from StereoKit's UI everywhere else. Neither one blocks, and the
+		/// result arrives through your callback once the user is done.
 		/// 
-		/// Flatscreen apps will show traditional file pickers, but some
-		/// platforms may have an OS provided file picker that works in MR.
-		/// Some pickers will block the system and return right away, but
-		/// others will stick around and let users continue to interact with
-		/// the app. </summary>
+		/// The OS picker is used even in XR. Windows, macOS, Linux (with
+		/// zenity or kdialog installed) and Android Activities all have one,
+		/// so on a PC-tethered headset the picker shows up on the desktop
+		/// monitor rather than in the headset.</summary>
 		/// <param name="mode">Are we trying to Open a file, or Save a file?
 		/// This changes the appearance and behavior of the picker to support
 		/// the specified action.</param>
@@ -105,16 +113,15 @@ namespace StereoKit
 			_filePickerOnComplete = null;
 			NativeAPI.platform_file_picker_sz(mode, IntPtr.Zero, _filePickerCallback, FileFilter.List(filters), filters.Length);
 		}
-		/// <summary>Starts a file picker window! This will create a native
-		/// file picker window if one is available in the current setup, and
-		/// if it is not, it'll create a fallback filepicker build using
-		/// StereoKit's UI.
+		/// <summary>Starts a file picker window! This uses the OS's own file
+		/// picker wherever the platform has one, and a fallback picker built
+		/// from StereoKit's UI everywhere else. Neither one blocks, and the
+		/// result arrives through your callback once the user is done.
 		/// 
-		/// Flatscreen apps will show traditional file pickers, but some
-		/// platforms may have an OS provided file picker that works in MR.
-		/// Some pickers will block the system and return right away, but
-		/// others will stick around and let users continue to interact with
-		/// the app. </summary>
+		/// The OS picker is used even in XR. Windows, macOS, Linux (with
+		/// zenity or kdialog installed) and Android Activities all have one,
+		/// so on a PC-tethered headset the picker shows up on the desktop
+		/// monitor rather than in the headset.</summary>
 		/// <param name="mode">Are we trying to Open a file, or Save a file?
 		/// This changes the appearance and behavior of the picker to support
 		/// the specified action.</param>
@@ -147,8 +154,9 @@ namespace StereoKit
 		/// <summary>Writes a UTF-8 text file to the filesystem, taking
 		/// advantage of any permissions that may have been granted by
 		/// Platform.FilePicker.</summary>
-		/// <param name="filename">Path to the new file. Not affected by
-		/// Assets folder path.</param>
+		/// <param name="filename">Path to the new file. Relative paths are
+		/// relative to the working directory, and _don't_ use the Assets
+		/// folder the way `Platform.ReadFile` does.</param>
 		/// <param name="data">A string to write to the file. This gets
 		/// converted to a UTF-8 encoding.</param>
 		/// <returns>True on success, False on failure.</returns>
@@ -158,8 +166,9 @@ namespace StereoKit
 		/// <summary>Writes an array of bytes to the filesystem, taking
 		/// advantage of any permissions that may have been granted by
 		/// Platform.FilePicker.</summary>
-		/// <param name="filename">Path to the new file. Not affected by
-		/// Assets folder path.</param>
+		/// <param name="filename">Path to the new file. Relative paths are
+		/// relative to the working directory, and _don't_ use the Assets
+		/// folder the way `Platform.ReadFile` does.</param>
 		/// <param name="data">An array of bytes to write to the file.</param>
 		/// <returns>True on success, False on failure.</returns>
 		public static bool WriteFile(string filename, byte[] data)
@@ -175,24 +184,37 @@ namespace StereoKit
 		/// <summary>Reads the entire contents of the file as a UTF-8 string,
 		/// taking advantage of any permissions that may have been granted by
 		/// Platform.FilePicker.</summary>
-		/// <param name="filename">Path to the file. Not affected by Assets
-		/// folder path.</param>
+		/// <param name="filename">Path to the file. On desktop,
+		/// relative paths are read from the Assets folder
+		/// (`SKSettings.assetsFolder`), first relative to the working
+		/// directory and then to the executable's folder. On Android, files
+		/// packaged in the APK come before the filesystem. Note that
+		/// `Platform.WriteFile` _doesn't_ use the Assets folder, so the same
+		/// relative path can point at different files!</param>
 		/// <param name="data">A UTF-8 decoded string representing the
 		/// contents of the file. Will be null on failure.</param>
 		/// <returns>True on success, False on failure.</returns>
 		public static bool ReadFile (string filename, out string data) {
 			data = null;
-			if (!NativeAPI.platform_read_file(filename, out IntPtr fileData, out UIntPtr length))
+			IntPtr  fileData;
+			UIntPtr length;
+			if (!NativeAPI.platform_read_file(filename, &fileData, &length))
 				return false;
 
-			data = NativeHelper.FromUtf8(fileData, (int)length);
+			data = Marshal.PtrToStringUTF8(fileData, (int)length);
 			return true;
 		}
 
 		/// <summary>Reads the entire contents of the file as a UTF-8 string,
 		/// taking advantage of any permissions that may have been granted by
 		/// Platform.FilePicker. Returns null on failure.</summary>
-		/// <param name="filename">Path to the file.</param>
+		/// <param name="filename">Path to the file. On desktop,
+		/// relative paths are read from the Assets folder
+		/// (`SKSettings.assetsFolder`), first relative to the working
+		/// directory and then to the executable's folder. On Android, files
+		/// packaged in the APK come before the filesystem. Note that
+		/// `Platform.WriteFile` _doesn't_ use the Assets folder, so the same
+		/// relative path can point at different files!</param>
 		/// <returns>A UTF-8 decoded string if successful, null if not.</returns>
 		public static string ReadFileText(string filename)
 		{
@@ -203,14 +225,22 @@ namespace StereoKit
 		/// <summary>Reads the entire contents of the file as a byte array,
 		/// taking advantage of any permissions that may have been granted by
 		/// Platform.FilePicker.</summary>
-		/// <param name="filename">Path to the file.</param>
+		/// <param name="filename">Path to the file. On desktop,
+		/// relative paths are read from the Assets folder
+		/// (`SKSettings.assetsFolder`), first relative to the working
+		/// directory and then to the executable's folder. On Android, files
+		/// packaged in the APK come before the filesystem. Note that
+		/// `Platform.WriteFile` _doesn't_ use the Assets folder, so the same
+		/// relative path can point at different files!</param>
 		/// <param name="data">A raw byte array representing the contents of
 		/// the file. Will be null on failure.</param>
 		/// <returns>True on success, False on failure.</returns>
 		public static bool ReadFile (string filename, out byte[] data)
 		{
 			data = null;
-			if (!NativeAPI.platform_read_file(filename, out IntPtr fileData, out UIntPtr length))
+			IntPtr  fileData;
+			UIntPtr length;
+			if (!NativeAPI.platform_read_file(filename, &fileData, &length))
 				return false;
 
 			data = new byte[(uint)length];
@@ -221,7 +251,13 @@ namespace StereoKit
 		/// <summary>Reads the entire contents of the file as a byte array,
 		/// taking advantage of any permissions that may have been granted by
 		/// Platform.FilePicker. Returns null on failure.</summary>
-		/// <param name="filename">Path to the file.</param>
+		/// <param name="filename">Path to the file. On desktop,
+		/// relative paths are read from the Assets folder
+		/// (`SKSettings.assetsFolder`), first relative to the working
+		/// directory and then to the executable's folder. On Android, files
+		/// packaged in the APK come before the filesystem. Note that
+		/// `Platform.WriteFile` _doesn't_ use the Assets folder, so the same
+		/// relative path can point at different files!</param>
 		/// <returns>A raw byte array if successful, null if not.</returns>
 		public static byte[] ReadFileBytes(string filename)
 		{

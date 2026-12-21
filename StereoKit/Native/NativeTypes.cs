@@ -2,6 +2,7 @@
 // directly :) Instead, modify the header file, and run the StereoKitAPIGen
 // project.
 
+using System;
 using System.Runtime.InteropServices;
 
 namespace StereoKit
@@ -21,31 +22,30 @@ namespace StereoKit
 		/// `World.FromSpatialNode`. This allows OpenXR to talk with certain windows
 		/// APIs, such as the QR code API that provides Graph Node GUIDs for the pose.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool spatialBridgePresent;
-		/// <summary>Can the device work with externally provided spatial anchors, like UWP's
-		/// `Windows.Perception.Spatial.SpatialAnchor`</summary>
-		[MarshalAs(UnmanagedType.Bool)] public bool perceptionBridgePresent;
 		/// <summary>Does the device we're on have eye tracking support present for input
 		/// purposes? This is _not_ an indicator that the user has given the
 		/// application permission to access this information. See `Input.Gaze` for how
 		/// to use this data.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool eyeTrackingPresent;
-		/// <summary>This tells if the app was successfully started as an overlay application.
-		/// If this is true, then expect this application to be composited with other
-		/// content below it!</summary>
+		/// <summary>Did the app start as an overlay application? False when overlay wasn't
+		/// requested in the settings, or the runtime doesn't support it.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool overlayApp;
-		/// <summary>Does this device support world occlusion of digital objects? If this is
-		/// true, then World.OcclusionEnabled can be set to true, and
-		/// World.OcclusionMaterial can be modified.</summary>
+		/// <summary>Does this device support mesh based world occlusion of digital objects?
+		/// Only the XR_MSFT_scene_understanding extension provides this. Check
+		/// `World.OcclusionCapabilities` instead, which covers depth based occlusion
+		/// too.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool worldOcclusionPresent;
 		/// <summary>Can this device get ray intersections from the environment? If this is
 		/// true, then World.RaycastEnabled can be set to true, and World.Raycast can
-		/// be used.</summary>
+		/// be used. Only the XR_MSFT_scene_understanding extension provides this.</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool worldRaycastPresent;
 	}
 
-	/// <summary>This describes the field of view of a display, in degrees.</summary>
+	/// <summary>This describes the field of view of a display, in degrees. Each edge is
+	/// an angle away from the forward direction, measured along that edge's own
+	/// axis, so left and bottom are usually negative.</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public partial struct FovInfo
+	public partial struct FOVInfo
 	{
 		/// <summary>The left edge of the field of view, in degrees.</summary>
 		public float left;
@@ -55,6 +55,17 @@ namespace StereoKit
 		public float top;
 		/// <summary>The bottom edge of the field of view, in degrees.</summary>
 		public float bottom;
+	}
+
+	/// <summary>A single perspective viewpoint, such as one eye of a display or a depth
+	/// sensor camera.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	public partial struct ViewInfo
+	{
+		/// <summary>Where this viewpoint is, in world space.</summary>
+		public Pose pose;
+		/// <summary>The field of view of this viewpoint, relative to its pose.</summary>
+		public FOVInfo fov;
 	}
 
 	/// <summary>A snapshot of how frames have been reaching the display recently, for
@@ -122,11 +133,11 @@ namespace StereoKit
 		public ulong deviceUsageBytes;
 	}
 
-	/// <summary>A perceptual description of the acoustic space sounds play in - an
-	/// environment rather than a literal room, so it covers halls through
-	/// forests. Spatial sounds feed a shared reverb whose level stays constant
-	/// with distance, so the direct-to-reverb balance naturally carries how far
-	/// away a sound is. A wet of 0 disables the system entirely at zero cost,
+	/// <summary>A perceptual description of the acoustic space sounds play in. It's an
+	/// environment rather than a literal room, so it covers everything from
+	/// halls to forests. Spatial sounds feed a shared reverb whose level stays
+	/// constant with distance, so the direct-to-reverb balance naturally carries
+	/// how far away a sound is. A wet of 0 disables the system entirely at zero cost,
 	/// and a zeroed struct is the off state. Language bindings provide preset
 	/// values for common spaces as starting points.</summary>
 	[StructLayout(LayoutKind.Sequential)]
@@ -135,9 +146,9 @@ namespace StereoKit
 		/// <summary>Reverb level, 0-1. 0 turns environmental acoustics off completely,
 		/// and is the default.</summary>
 		public float wet;
-		/// <summary>Decay time in seconds - how long the tail takes to fall 60dB at mid
-		/// frequencies. Rooms are ~0.4s, cathedrals a few seconds. Clamped to
-		/// 0.05-10.</summary>
+		/// <summary>Decay time in seconds, which is how long the tail takes to fall 60dB
+		/// at mid frequencies. Rooms are ~0.4s, cathedrals a few seconds. Clamped
+		/// to 0.05-10.</summary>
 		public float decay;
 		/// <summary>0-1, extra high frequency decay. Soft or leafy spaces are high,
 		/// tiled rooms are low.</summary>
@@ -150,29 +161,10 @@ namespace StereoKit
 		/// spaces like forests are high, bare rooms lower.</summary>
 		public float scatter;
 		/// <summary>0-1, level of the distinct early reflections off the space's
-		/// surfaces - the first bounces that glue a sound to the room. The
-		/// ground bounce keeps a minimum presence; walls and ceiling scale
-		/// fully with this, so outdoor spaces sit near 0.</summary>
+		/// surfaces, which are the first bounces that glue a sound to the room.
+		/// The ground bounce keeps a minimum presence, but walls and ceiling
+		/// scale fully with this, so outdoor spaces sit near 0.</summary>
 		public float reflect;
-	}
-
-	/// <summary>Pointer is an abstraction of a number of different input sources,
-	/// and a way to surface input events!</summary>
-	[StructLayout(LayoutKind.Sequential)]
-	public partial struct Pointer
-	{
-		/// <summary>What input source did this pointer come from? This is a bit-flag
-		/// that contains input family and capability information.</summary>
-		public InputSource source;
-		/// <summary>Is the pointer source being tracked right now?</summary>
-		public BtnState tracked;
-		/// <summary>What is the state of the input source's 'button', if it has one?</summary>
-		public BtnState state;
-		/// <summary>A ray in the direction of the pointer.</summary>
-		public Ray ray;
-		/// <summary>Orientation of the pointer! Since a Ray has no concept of 'up',
-		/// this can be used to retrieve more orientation information.</summary>
-		public Quat orientation;
 	}
 
 	/// <summary>This stores information about the mouse! What's its state, where's it
@@ -183,28 +175,20 @@ namespace StereoKit
 		/// <summary>Is the mouse available to use? Most MR systems likely won't have a mouse!</summary>
 		[MarshalAs(UnmanagedType.Bool)] public bool available;
 		/// <summary>Position of the mouse relative to the window it's in! This is the number
-		/// of pixels from the top left corner of the screen.</summary>
+		/// of render pixels from the top left corner of the window.</summary>
 		public Vec2 pos;
 		/// <summary>How much has the mouse moved during this frame? This is normally just the
 		/// change in `pos`, measured in pixels. In relative mouse mode `pos` is frozen
 		/// and this becomes the only source of motion, in the mouse's raw device units
 		/// rather than pixels.</summary>
 		public Vec2 posChange;
-		/// <summary>What's the current scroll value for the mouse's scroll wheel?</summary>
+		/// <summary>What's the current scroll value for the mouse's scroll wheel? This
+		/// accumulates 120 units per wheel notch, and touchpads can produce
+		/// fractional amounts.</summary>
 		public float scroll;
-		/// <summary>How much has the scroll wheel value changed during this frame?</summary>
+		/// <summary>How much has the scroll wheel value changed during this frame? One
+		/// wheel notch is 120 units.</summary>
 		public float scrollChange;
-	}
-
-	/// <summary>Per-eye view metadata for a sensor depth frame, providing the
-	/// camera pose and field of view used to capture that eye's depth.</summary>
-	[StructLayout(LayoutKind.Sequential)]
-	public partial struct SensorDepthView
-	{
-		/// <summary>The pose of this eye's depth camera in world space.</summary>
-		public Pose pose;
-		/// <summary>The field of view of this eye's depth camera, in degrees.</summary>
-		public FovInfo fov;
 	}
 
 	/// <summary>Per-frame metadata for sensor depth. Contains timestamps, dimensions,
@@ -228,7 +212,7 @@ namespace StereoKit
 		public float farZ;
 		/// <summary>Per-eye depth camera metadata. Index 0 is left, index 1 is right.</summary>
 		[MarshalAs(UnmanagedType.ByValArray, SizeConst = 2)]
-		public SensorDepthView[] views;
+		public ViewInfo[] views;
 	}
 
 	/// <summary>A point on a lathe for a mesh generation algorithm. This is the 'silhouette'
@@ -275,11 +259,13 @@ namespace StereoKit
 		public float separatorScale;
 	}
 
-	/// <summary>Data about a UI slider element's current interaction state. Provided by the ui_slider_behavior function.</summary>
+	/// <summary>Data about a UI slider element's current interaction state. Provided by the
+	/// `UI.SliderBehavior` function.</summary>
 	[StructLayout(LayoutKind.Sequential)]
 	public partial struct UISliderData
 	{
-		/// <summary>The center of the slider button in window-relative coordinates.</summary>
+		/// <summary>The center of the slider button, in the same hierarchy local meters as
+		/// the window relative position given to `UI.SliderBehavior`.</summary>
 		public Vec2 buttonCenter;
 		/// <summary>How far the finger is pressing into the slider, in meters.</summary>
 		public float fingerOffset;

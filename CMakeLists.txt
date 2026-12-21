@@ -197,7 +197,7 @@ endif()
 CPMAddPackage(
   NAME meshoptimizer
   GITHUB_REPOSITORY zeux/meshoptimizer
-  GIT_TAG           v0.20
+  GIT_TAG           v1.3
   GIT_SHALLOW       1
 )
 
@@ -244,7 +244,7 @@ if (NOT SK_LOCAL_SK_RENDERER)
   CPMAddPackage(
     NAME sk_renderer
     GITHUB_REPOSITORY StereoKit/sk_renderer
-    GIT_TAG v2026.12.15
+    GIT_TAG v2026.12.21
   )
 else()
   # For building directly with in-progress sk_renderer changes, point this to
@@ -419,6 +419,8 @@ target_sources(StereoKitC PRIVATE
 
 # Utils
 target_sources(StereoKitC PRIVATE
+  StereoKitC/utils/frustum.h
+  StereoKitC/utils/frustum.cpp
   StereoKitC/utils/sdf.h
   StereoKitC/utils/sdf.cpp
   StereoKitC/utils/random.h
@@ -713,6 +715,7 @@ target_link_libraries( StereoKitC
     ${WINDOWS_LIBS}
     ${CMAKE_DL_LIBS}
     meshoptimizer
+    sk_draco
     sk_ktx2
     sk_texenc
     zstd_decompress
@@ -775,6 +778,7 @@ target_link_options   (StereoKitC PUBLIC ${SK_LINKER_FLAGS})
 if (ANDROID)
   target_link_options(StereoKitC PRIVATE
     "-Wl,--exclude-libs,libsk_ktx2.a"
+    "-Wl,--exclude-libs,libsk_draco.a"
     "-Wl,--exclude-libs,libsk_texenc.a"
     "-Wl,--exclude-libs,libzstd_decompress.a"
     "-Wl,--exclude-libs,libmeshoptimizer.a")
@@ -1029,6 +1033,10 @@ if (SK_BUILD_TESTS AND NOT ANDROID AND NOT SK_BUILD_SHARED_LIBS)
     tools/tests/future_tests.cpp
     tools/tests/vert_tests.h
     tools/tests/vert_tests.cpp
+    tools/tests/frustum_tests.h
+    tools/tests/frustum_tests.cpp
+    tools/tests/robust_tests.h
+    tools/tests/robust_tests.cpp
   )
 
   # See the StereoKitCTest note: pin the standard so u8 literals stay char.

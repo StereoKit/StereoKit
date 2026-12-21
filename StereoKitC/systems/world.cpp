@@ -30,8 +30,8 @@ static uint32_t   depth_grid_h           = 0;
 static bool       depth_started_by_world = false;
 static bool       depth_enabled          = false;
 
-static matrix depth_build_vp(const sensor_depth_view_t *eye, float near_z, float far_z) {
-	// View matrix: transforms world -> depth eye space
+static matrix depth_build_vp(const view_info_t *eye, float near_z, float far_z) {
+	// View matrix: transforms session -> depth eye space
 	matrix view_mat = pose_matrix_inv(eye->pose);
 
 	// Projection matrix from asymmetric FOV tangents
@@ -135,26 +135,28 @@ static void depth_step() {
 		return;
 
 	sensor_depth_frame_t frame = {};
-	if (!sensor_depth_try_get_latest_frame(&frame))
-		return;
-
-	tex_t depth_tex = sensor_depth_get_texture();
-	if (depth_tex == nullptr)
+	if (!sensor_depth_try_get_session_frame(&frame))
 		return;
 
 	depth_ensure_grid(frame.width, frame.height);
 	if (depth_grid_mesh == nullptr)
 		return;
 
+	tex_t depth_tex = sensor_depth_get_texture();
+	if (depth_tex == nullptr)
+		return;
 	material_set_texture(depth_prepass_mat, "depth_tex", depth_tex);
+	tex_release(depth_tex);
 	material_set_vector4(depth_prepass_mat, "depth_dims", {
 		(float)frame.width, (float)frame.height,
 		1.0f / (float)frame.width, 1.0f / (float)frame.height });
 
+	// As a matrix, so a scaled camera root scales the depth too
+	matrix root       = render_get_cam_final();
 	matrix depth_vp_l = depth_build_vp(&frame.views[0], frame.near_z, frame.far_z);
 	matrix depth_vp_r = depth_build_vp(&frame.views[1], frame.near_z, frame.far_z);
-	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_l", matrix_invert(depth_vp_l));
-	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_r", matrix_invert(depth_vp_r));
+	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_l", matrix_invert(depth_vp_l) * root);
+	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_r", matrix_invert(depth_vp_r) * root);
 
 	render_add_mesh(depth_grid_mesh, depth_prepass_mat, matrix_identity, {1,1,1,1}, render_layer_0);
 }
@@ -490,26 +492,9 @@ void world_set_origin_offset(pose_t offset) {
 	case backend_xr_type_openxr:    openxr_set_origin_offset   (offset); break;
 #endif
 	case backend_xr_type_simulator: simulator_set_origin_offset(offset); break;
-	default: abort(); break;
+	default:                        render_set_sim_origin      (offset); break;
 	}
 	world_origin_offset = offset;
-}
-
-///////////////////////////////////////////
-
-// This function is for backwards compatibility.
-pose_t world_from_perception_anchor(void* perception_spatial_anchor) {
-	log_warnf("%s is no longer supported.", "world_from_perception_anchor");
-	return pose_identity;
-}
-
-///////////////////////////////////////////
-
-// This function is for backwards compatibility.
-bool32_t world_try_from_perception_anchor(void* perception_spatial_anchor, pose_t* out_pose) {
-	log_warnf("%s is no longer supported.", "world_try_from_perception_anchor");
-	*out_pose = pose_identity;
-	return false;
 }
 
 } // namespace sk

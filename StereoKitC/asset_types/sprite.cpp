@@ -31,12 +31,7 @@ bool         sprite_warning   = false;
 ///////////////////////////////////////////
 
 sprite_t sprite_find(const char* id) {
-	sprite_t result = (sprite_t)assets_find(id, asset_type_sprite);
-	if (result != nullptr) {
-		sprite_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (sprite_t)assets_find(id, asset_type_sprite);
 }
 
 ///////////////////////////////////////////
@@ -104,10 +99,11 @@ sprite_t sprite_create(tex_t image, sprite_type_ type, const char *atlas_id) {
 		snprintf(sprite_id, sizeof(sprite_id), "%s/sprite/atlas/%s", image_id, atlas_id);
 	}
 	// Check if the id already exists
-	sprite_t result;
-	if (assets_find_or_create(sprite_id, asset_type_sprite, (void**)&result) == asset_find_found)
+	sprite_t result = sprite_find(sprite_id);
+	if (result != nullptr)
 		return result;
 
+	result = (sprite_t)assets_allocate(asset_type_sprite);
 	tex_addref(image);
 
 	result->header.state = asset_state_loading;
@@ -155,6 +151,8 @@ sprite_t sprite_create(tex_t image, sprite_type_ type, const char *atlas_id) {
 
 		result->buffer_index = index;
 	}
+
+	if (!assets_claim_id((void**)&result, sprite_id)) return result;
 
 	// The sprite finalizes through a task gated on the image, so creation
 	// never stalls on the image's metadata parse.

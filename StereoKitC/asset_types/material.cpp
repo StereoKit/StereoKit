@@ -125,12 +125,7 @@ static double material_get_spec_constant(material_t material, int32_t meta_idx) 
 ///////////////////////////////////////////
 
 material_t material_find(const char *id) {
-	material_t result = (material_t)assets_find(id, asset_type_material);
-	if (result != nullptr) {
-		material_addref(result);
-		return result;
-	}
-	return result;
+	return (material_t)assets_find(id, asset_type_material);
 }
 
 ///////////////////////////////////////////
@@ -167,16 +162,22 @@ void material_alloc_resources(material_t material) {
 	int32_t count = (int32_t)meta->resource_count;
 	material->resource_count = count;
 
-	if (count > 0) {
-		size_t size = count * (sizeof(*material->textures) + sizeof(*material->texture_meta_hashes) + sizeof(*material->buffers));
-		material->textures            = (tex_t*)           sk_malloc(size);
-		material->texture_meta_hashes = (uint64_t*)        (material->textures + count);
-		material->buffers             = (compute_buffer_t*)(material->texture_meta_hashes + count);
+	int32_t constant_count = (int32_t)meta->buffer_count;
+	material->constant_count = constant_count;
+
+	size_t size = count          * (sizeof(*material->textures) + sizeof(*material->texture_meta_hashes) + sizeof(*material->buffers))
+	            + constant_count *  sizeof(*material->constants);
+	if (size > 0) {
+		material->textures            = (tex_t*)            sk_malloc(size);
+		material->texture_meta_hashes = (uint64_t*)         (material->textures + count);
+		material->buffers             = (compute_buffer_t*) (material->texture_meta_hashes + count);
+		material->constants           = (material_buffer_t*)(material->buffers + count);
 		memset(material->textures, 0, size);
 	} else {
 		material->textures            = nullptr;
 		material->texture_meta_hashes = nullptr;
 		material->buffers             = nullptr;
+		material->constants           = nullptr;
 	}
 }
 
@@ -337,12 +338,15 @@ material_t material_copy(material_t material) {
 		}
 	}
 
-	// Copy texture bindings from source material
 	for (int32_t i = 0; i < material->resource_count; i++) {
+		if (material->buffers[i] != nullptr) material_set_storage(result, meta->resources[i].name, material->buffers[i]);
 		if (material->textures[i] == nullptr) continue;
 		tex_addref(material->textures[i]);
 		result->textures[i] = material->textures[i];
 		material_bind_tex(result, i);
+	}
+	for (int32_t i = 0; i < material->constant_count; i++) {
+		if (material->constants[i] != nullptr) material_set_constant(result, meta->buffers[i].name, material->constants[i]);
 	}
 
 	return result;
@@ -385,6 +389,7 @@ void material_destroy(material_t material) {
 		if (material->textures[i] != nullptr) tex_release           (material->textures[i]);
 		if (material->buffers [i] != nullptr) compute_buffer_release(material->buffers [i]);
 	}
+	for (int32_t i = 0; i < material->constant_count; i++) material_buffer_release(material->constants[i]);
 	sk_free(material->textures);
 
 	skr_material_destroy(&material->gpu_mat);
@@ -433,32 +438,22 @@ void material_set_shader(material_t material, shader_t shader) {
 		}
 	}
 
-	// Store old textures with their name hashes (keep refs for now)
-	struct tex_copy_t { id_hash_t name_hash; tex_t tex; };
-	tex_copy_t *old_textures  = nullptr;
-	int32_t     old_tex_count = material->resource_count;
-	if (old_meta && old_tex_count > 0) {
-		old_textures = sk_malloc_t(tex_copy_t, old_tex_count);
-		for (int32_t i = 0; i < old_tex_count; i++) {
-			old_textures[i].name_hash = old_meta->resources[i].name_hash;
-			old_textures[i].tex       = material->textures[i]; // Transfer ref ownership
-		}
-	}
+	// The old slots and their refs stay alive until they're re-bound by name
+	void*              old_alloc          = material->textures;
+	tex_t*             old_textures       = material->textures;
+	compute_buffer_t*  old_buffers        = material->buffers;
+	int32_t            old_res_count      = material->resource_count;
+	material_buffer_t* old_constants      = material->constants;
+	int32_t            old_constant_count = material->constant_count;
 
-	// Release buffer refs (texture refs transferred to old_textures above)
-	for (int32_t i = 0; i < material->resource_count; i++) {
-		if (material->buffers[i] != nullptr)
-			compute_buffer_release(material->buffers[i]);
-	}
-	sk_free(material->textures);
 	material->textures            = nullptr;
 	material->texture_meta_hashes = nullptr;
 	material->buffers             = nullptr;
 	material->resource_count      = 0;
+	material->constants           = nullptr;
+	material->constant_count      = 0;
 
-	// Update shader and fully recreate the gpu material — unlike
-	// material_recreate_gpu (pipeline-only), changing shaders requires
-	// reallocating the param buffer and bind pool.
+	// A new shader needs a new param buffer and bind pool, not just a pipeline.
 	material->shader = shader;
 
 	// Prune spec overrides to constants present in the new shader, re-pointing
@@ -483,25 +478,32 @@ void material_set_shader(material_t material, shader_t shader) {
 		material->spec_override_count = kept_count;
 	}
 
-	skr_material_destroy(&material->gpu_mat);
+	// Destroy zeroes the pipeline state that build_info reads.
 	skr_material_info_t info = material_build_info(material);
+	skr_material_destroy(&material->gpu_mat);
 	skr_material_create(info, &material->gpu_mat);
 
 	// Allocate new texture array and set defaults
 	material_alloc_resources(material);
 	material_bind_defaults  (material);
 
-	// Re-bind matching textures from old shader
-	if (old_textures) {
-		for (int32_t i = 0; i < old_tex_count; i++) {
-			if (old_textures[i].tex != nullptr) {
-				// Try to find matching texture slot in new shader by name hash
-				material_set_texture_id(material, old_textures[i].name_hash, old_textures[i].tex);
-				tex_release(old_textures[i].tex);
-			}
+	// Re-bind textures and buffers the new shader also declares
+	for (int32_t i = 0; i < old_res_count; i++) {
+		if (old_textures[i] != nullptr) {
+			material_set_texture_id(material, old_meta->resources[i].name_hash, old_textures[i]);
+			tex_release(old_textures[i]);
 		}
-		sk_free(old_textures);
+		if (old_buffers[i] != nullptr) {
+			material_set_storage  (material, old_meta->resources[i].name, old_buffers[i]);
+			compute_buffer_release(old_buffers[i]);
+		}
 	}
+	for (int32_t i = 0; i < old_constant_count; i++) {
+		if (old_constants[i] == nullptr) continue;
+		material_set_constant  (material, old_meta->buffers[i].name, old_constants[i]);
+		material_buffer_release(old_constants[i]);
+	}
+	sk_free(old_alloc);
 
 	// Copy matching params to new shader
 	if (old_params) {
@@ -856,48 +858,31 @@ bool32_t material_set_texture(material_t material, const char *name, tex_t value
 ///////////////////////////////////////////
 
 bool32_t material_set_storage(material_t material, const char *name, compute_buffer_t buffer) {
-	const sksc_shader_meta_t *meta = &material->shader->gpu_shader.meta;
-	id_hash_t hash = hash_string(name);
+	int32_t slot = shader_meta_storage_slot(&material->shader->gpu_shader.meta, name);
+	if (slot < 0) return false;
 
-	for (uint32_t i = 0; i < meta->resource_count; i++) {
-		if (meta->resources[i].name_hash != hash) continue;
-
-		skr_register_ reg = (skr_register_)meta->resources[i].bind.register_type;
-		if (reg != skr_register_read_buffer && reg != skr_register_readwrite) {
-			log_warnf("'%s' is not a storage buffer.", name);
-			return false;
-		}
-
-		if (material->buffers[i] != buffer) {
-			if (buffer != nullptr) compute_buffer_addref (buffer);
-			if (material->buffers[i] != nullptr) compute_buffer_release(material->buffers[i]);
-			material->buffers[i] = buffer;
-		}
-		skr_material_set_buffer(&material->gpu_mat, name, buffer ? &buffer->gpu_buffer : nullptr);
-		return true;
+	if (material->buffers[slot] != buffer) {
+		if (buffer != nullptr) compute_buffer_addref(buffer);
+		compute_buffer_release(material->buffers[slot]);
+		material->buffers[slot] = buffer;
 	}
-	return false;
+	skr_material_set_buffer(&material->gpu_mat, name, buffer ? &buffer->gpu_buffer : nullptr);
+	return true;
 }
 
 ///////////////////////////////////////////
 
 bool32_t material_set_constant(material_t material, const char *name, material_buffer_t buffer) {
-	const sksc_shader_meta_t *meta = &material->shader->gpu_shader.meta;
-	id_hash_t hash = hash_string(name);
+	int32_t slot = shader_meta_constant_slot(&material->shader->gpu_shader.meta, name, buffer);
+	if (slot < 0) return false;
 
-	for (uint32_t i = 0; i < meta->buffer_count; i++) {
-		if (meta->buffers[i].name_hash != hash) continue;
-
-		skr_register_ reg = (skr_register_)meta->buffers[i].bind.register_type;
-		if (reg != skr_register_constant) {
-			log_warnf("'%s' is not a constant buffer.", name);
-			return false;
-		}
-
-		skr_material_set_buffer(&material->gpu_mat, name, buffer ? &buffer->buffer : nullptr);
-		return true;
+	if (material->constants[slot] != buffer) {
+		if (buffer != nullptr) material_buffer_addref(buffer);
+		material_buffer_release(material->constants[slot]);
+		material->constants[slot] = buffer;
 	}
-	return false;
+	skr_material_set_buffer(&material->gpu_mat, name, buffer ? &buffer->buffer : nullptr);
+	return true;
 }
 
 ///////////////////////////////////////////
@@ -1119,9 +1104,10 @@ int material_get_param_count(material_t material) {
 ///////////////////////////////////////////
 
 material_buffer_t material_buffer_create(int32_t size) {
-	skr_buffer_t buffer = {};
-	void*        data   = sk_calloc(size);
-	skr_err_     err    = skr_buffer_create(data, (uint32_t)size, 1, skr_buffer_type_constant, skr_use_dynamic, &buffer);
+	int32_t      gpu_size = material_buffer_gpu_size(size);
+	skr_buffer_t buffer   = {};
+	void*        data     = sk_calloc(gpu_size);
+	skr_err_     err      = skr_buffer_create(data, (uint32_t)gpu_size, 1, skr_buffer_type_constant, skr_use_dynamic, &buffer);
 	sk_free(data);
 	if (err != skr_err_success) {
 		log_err("Failed to create material buffer");

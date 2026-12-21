@@ -7,6 +7,8 @@
 #include "stereokit.h"
 #include "sk_memory.h"
 #include "xr_backends/openxr_view.h"
+#include "systems/render.h"
+#include "utils/frustum.h"
 
 namespace sk {
 
@@ -83,8 +85,73 @@ int32_t device_display_get_height() {
 
 ///////////////////////////////////////////
 
+// Views past the first two are insets inside them, like Varjo's quad views.
+static int32_t device_eye_count() {
+	return device_data.display_view_count < 2 ? device_data.display_view_count : 2;
+}
+
+///////////////////////////////////////////
+
 fov_info_t device_display_get_fov() {
-	return device_data.display_fov;
+	return views_fov_total(device_data.display_views, device_eye_count());
+}
+
+///////////////////////////////////////////
+
+fov_info_t device_display_get_fov_overlap() {
+	return views_fov_overlap(device_data.display_views, device_eye_count());
+}
+
+///////////////////////////////////////////
+
+int32_t device_display_view_count() {
+	return device_data.display_view_count;
+}
+
+///////////////////////////////////////////
+
+view_info_t device_display_get_view(int32_t index) {
+	if (index < 0 || index >= device_data.display_view_count)
+		return { pose_identity, {} };
+
+	pose_t      head = input_head();
+	view_info_t view = device_data.display_views[index];
+	view.pose.position    = head.position + head.orientation * view.pose.position;
+	view.pose.orientation = view.pose.orientation * head.orientation;
+	return view;
+}
+
+///////////////////////////////////////////
+
+static frustum_t device_display_frustum(bool overlap) {
+	if (device_data.display_view_count == 0) return {};
+
+	frustum_t local;
+	if (backend_xr_get_type() != backend_xr_type_openxr && render_get_projection() == projection_ortho) {
+		float aspect = device_data.display_height > 0 ? (float)device_data.display_width / device_data.display_height : 1;
+		float height = render_get_ortho_size();
+		vec2  clip   = render_get_ortho_clip();
+		local = frustum_ortho({ height * aspect, height }, clip.x, clip.y);
+	} else {
+		vec2 clip = render_get_clip();
+		local = overlap
+			? views_frustum_overlap(device_data.display_views, device_eye_count(), clip.x, clip.y)
+			: views_frustum_total  (device_data.display_views, device_eye_count(), clip.x, clip.y);
+	}
+	pose_t head = input_head();
+	return frustum_transform_pose(local, head);
+}
+
+///////////////////////////////////////////
+
+frustum_t device_display_get_frustum() {
+	return device_display_frustum(false);
+}
+
+///////////////////////////////////////////
+
+frustum_t device_display_get_frustum_overlap() {
+	return device_display_frustum(true);
 }
 
 ///////////////////////////////////////////

@@ -7,7 +7,9 @@ class TestMesh : ITest
 	Mesh meshAsync;
 	Mesh meshAsyncBounds;
 	Mesh meshGenerated;
+	Mesh meshSyncLater;
 	bool onLoadedFired   = false;
+	bool syncLaterFired  = false;
 	bool asyncChecked    = false;
 	int  framesSinceRequest = 0;
 	int  frameToLoaded      = -1;
@@ -36,10 +38,44 @@ class TestMesh : ITest
 
 		meshGenerated = Mesh.GenerateSphere(0.5f);
 
+		// Filled synchronously after subscribing, OnLoaded should still fire.
+		meshSyncLater = new Mesh();
+		meshSyncLater.OnLoaded += m => syncLaterFired = true;
+		meshSyncLater.SetData(MakeQuadVerts(), MakeQuadInds());
+
 		// Synchronous tests can run immediately
 		Tests.Test(TestEmptyMeshState);
 		Tests.Test(TestSyncUpload);
 		Tests.Test(TestGeneratedMeshState);
+		Tests.Test(TestCollisionAfterEdit);
+		Tests.Test(TestMemoryId);
+	}
+
+	// FromMemory's id is the cache key, like Model.FromMemory.
+	bool TestMemoryId()
+	{
+		byte[] svg   = System.Text.Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10'/></svg>");
+		Mesh   first = Mesh.FromMemory("test/mem_id.svg",  svg);
+		Mesh   again = Mesh.FromMemory("test/mem_id.svg",  svg);
+		Mesh   other = Mesh.FromMemory("test/mem_id2.svg", svg);
+		return first.Id == "test/mem_id.svg" && again.Id == first.Id && other.Id != first.Id;
+	}
+
+	bool TestCollisionAfterEdit()
+	{
+		Mesh mesh = new Mesh(MakeQuadVerts(), MakeQuadInds());
+		Ray  ray  = new Ray(V.XYZ(0, 0, -1), V.XYZ(0, 0, 1));
+		if (!mesh.Intersect(ray, out Vec3 at) || Vec3.Distance(at, V.XYZ(0, 0, 0)) > 0.001f)
+			return false;
+
+		// Collision data was built by the first intersect, moving the verts
+		// has to rebuild it.
+		Vertex[] moved = MakeQuadVerts();
+		for (int i = 0; i < moved.Length; i++) moved[i].pos.z = -0.5f;
+		mesh.SetVerts(moved);
+		if (!mesh.Intersect(ray, out at) || Vec3.Distance(at, V.XYZ(0, 0, -0.5f)) > 0.001f)
+			return false;
+		return true;
 	}
 
 	bool TestEmptyMeshState()
@@ -114,6 +150,7 @@ class TestMesh : ITest
 			Tests.Test(TestAsyncUpload);
 			Tests.Test(TestAsyncBounds);
 			Tests.Test(TestOnLoadedCallback);
+			Tests.Test(() => syncLaterFired);
 		}
 
 		float spacing = 0.15f;

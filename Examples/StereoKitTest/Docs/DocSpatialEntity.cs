@@ -13,7 +13,9 @@ class DocSpatialEntity : ITest
 	/// :CodeSample: SpatialEntity Spatial Spatial.Request Spatial.Disable SpatialEntity.With SpatialEntity.TryGetBounds2D SpatialCapability.PlaneTracking
 	/// ### Drawing detected planes
 	/// Request plane tracking once, and the device's walls, floors and
-	/// tables show up in the entity list as it finds them.
+	/// tables show up in the entity list as it finds them. On devices
+	/// without plane tracking, like the Simulator, the list just stays
+	/// empty, so this is safe to run anywhere.
 	public void StartPlanes()
 	{
 		Spatial.Request(SpatialCapability.PlaneTracking);
@@ -58,6 +60,9 @@ class DocSpatialEntity : ITest
 	/// ### Anchors that survive an app restart
 	/// Give an anchor a name, and `FindAnchor` gets it back in a later
 	/// session. Placing it again under the same name replaces the old one.
+	/// StereoKit keeps names in a file in the app's data folder, so if that
+	/// gets cleared, the names are gone too. Keep Guids yourself (see below)
+	/// if that matters for your app.
 	SpatialEntity anchor;
 
 	public void LoadAnchor()
@@ -111,6 +116,8 @@ class DocSpatialEntity : ITest
 
 	/// :CodeSample: SpatialEntity.Destroy SpatialEntity.Unpersist
 	/// ### Removing anchors
+	/// Here are three ways to get rid of an anchor, depending on how gone
+	/// you want it to be. You'll want just one of these, not all three!
 	static void RemoveAnchors(SpatialEntity anchor, Guid savedGuid)
 	{
 		// Gone for good, from this session, storage, and its name
@@ -126,6 +133,8 @@ class DocSpatialEntity : ITest
 
 	/// :CodeSample: SpatialEntity.MarkerText SpatialEntity.Pose SpatialEntity.Tracked SpatialEntity.New SpatialEntity.NewWith SpatialCapability.QRCode
 	/// ### Reading QR codes
+	/// QR codes show up as entities with a Marker component, and
+	/// `MarkerText` has the text they contain.
 	public void StartQRCodes()
 	{
 		Spatial.Request(SpatialCapability.QRCode);

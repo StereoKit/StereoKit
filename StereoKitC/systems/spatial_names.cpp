@@ -78,9 +78,8 @@ static void names_load() {
 	snprintf(local.path, sizeof(local.path), "%s" platform_path_separator "%s", folder, names_filename);
 	if (!ska_file_exists(local.path)) return;
 
-	char*  file = nullptr;
-	size_t size = 0;
-	if (!ska_file_read(local.path, (void**)&file, &size)) return;
+	char* file = nullptr;
+	if (!ska_file_read_text(local.path, &file)) return;
 
 	stref_t data = stref_make(file);
 	stref_t line = {};

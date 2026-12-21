@@ -80,6 +80,16 @@ static model_format_ model_get_format(const char *filename) {
 
 ///////////////////////////////////////////
 
+// Formats with a signature don't need an extension, the rest go by extension.
+static model_format_ model_get_format_mem(const char *id, const void *data, size_t data_size) {
+	const char *bytes = (const char *)data;
+	if (data_size >= 4 && memcmp(bytes, "glTF", 4) == 0)                                           return model_format_gltf;
+	if (data_size >= 4 && memcmp(bytes, "ply",  3) == 0 && (bytes[3] == '\n' || bytes[3] == '\r')) return model_format_ply;
+	return model_get_format(id);
+}
+
+///////////////////////////////////////////
+
 static asset_action_result_ model_load_file(asset_task_t *task, asset_header_t *, void *data) {
 	profiler_zone();
 	model_load_t *load = (model_load_t *)data;
@@ -178,12 +188,7 @@ const char* model_get_id(const model_t model) {
 ///////////////////////////////////////////
 
 model_t model_find(const char *id) {
-	model_t result = (model_t)assets_find(id, asset_type_model);
-	if (result != nullptr) {
-		model_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (model_t)assets_find(id, asset_type_model);
 }
 
 ///////////////////////////////////////////
@@ -210,7 +215,13 @@ model_t model_copy(model_t model) {
 		if (vis->mesh    ) mesh_addref    (vis->mesh);
 	}
 	for (int32_t i = 0; i < result->nodes.count; i++) {
-		result->nodes[i].name = string_copy(result->nodes[i].name);
+		model_node_t*       node = &result->nodes[i];
+		dictionary_t<char*> src  = node->info;
+		node->name = string_copy(node->name);
+		node->info = {};
+		for (int32_t e = 0; e < src.capacity; e++) {
+			if (src.items[e].hash != 0) node->info.set(src.items[e].key, string_copy(src.items[e].value));
+		}
 	}
 
 	// If the original Model is animating, we want to set this Model up with
@@ -241,20 +252,25 @@ model_t model_create_mesh(mesh_t mesh, material_t material) {
 
 ///////////////////////////////////////////
 
-model_t model_create_mem(const char *filename, const void *data, size_t data_size, shader_t shader, int32_t priority, tex_data_ tex_flags) {
+model_t model_create_mem(const char *unique_id, const void *data, size_t data_size, shader_t shader, int32_t priority, tex_data_ tex_flags) {
 	profiler_zone();
 
-	model_format_ format = model_get_format(filename);
+	model_t result = model_find(unique_id);
+	if (result != nullptr)
+		return result;
+
+	model_format_ format = model_get_format_mem(unique_id, data, data_size);
 	if (format == model_format_none) {
-		log_errf("Issue loading %s! Unrecognized file extension.", filename);
+		log_errf("Issue loading %s! Unrecognized file extension.", unique_id);
 		return nullptr;
 	}
 
-	model_t result = model_create();
+	result = model_create();
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, unique_id)) return result;
 
 	model_load_t *load = sk_malloc_zero_t(model_load_t, 1);
-	load->filename  = string_copy(filename);
+	load->filename  = string_copy(unique_id);
 	load->shader    = shader;
 	load->priority  = priority;
 	load->tex_flags = tex_flags;
@@ -263,8 +279,10 @@ model_t model_create_mem(const char *filename, const void *data, size_t data_siz
 	if (shader) shader_addref(shader);
 
 	load->file_size = data_size;
-	load->file_data = sk_malloc(data_size);
+	// Text formats parse up to a terminator, like file reads give them.
+	load->file_data = sk_malloc(data_size + 1);
 	memcpy(load->file_data, data, data_size);
+	((uint8_t*)load->file_data)[data_size] = 0;
 
 	static const asset_action_t actions[] = {
 		{ model_load_metadata, asset_affinity_heavy },
@@ -302,8 +320,8 @@ model_t model_create_file(const char *filename, shader_t shader, int32_t priorit
 	}
 
 	result = model_create();
-	model_set_id(result, filename);
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, filename)) return result;
 
 	model_load_t *load = sk_malloc_zero_t(model_load_t, 1);
 	load->filename  = string_copy(filename);
@@ -561,11 +579,11 @@ bool32_t model_ray_intersect_bvh(model_t model, ray_t model_space_ray, cull_ cul
 ///////////////////////////////////////////
 
 // Same as model_ray_intersect_bvh, but returns mesh, mesh transform and start index if intersection found
-bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, mesh_t *out_opt_mesh, matrix *out_opt_matrix, uint32_t* out_opt_start_inds) {
+bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, cull_ cull_mode, ray_t *out_pt, mesh_t *opt_out_mesh, matrix *opt_out_matrix, uint32_t* opt_out_start_inds) {
 	*out_pt = {};
-	if (out_opt_mesh      ) *out_opt_mesh       = nullptr;
-	if (out_opt_matrix    ) *out_opt_matrix     = {};
-	if (out_opt_start_inds) *out_opt_start_inds = 0;
+	if (opt_out_mesh      ) *opt_out_mesh       = nullptr;
+	if (opt_out_matrix    ) *opt_out_matrix     = {};
+	if (opt_out_start_inds) *opt_out_start_inds = 0;
 	if (model->header.state < asset_state_loaded && model->header.state > asset_state_none)
 		return false;
 
@@ -573,7 +591,8 @@ bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, 
 	if (!bounds_ray_intersect(model->bounds, model_space_ray, &bounds_at))
 		return false;
 
-	float closest = FLT_MAX;
+	float  closest      = FLT_MAX;
+	mesh_t closest_mesh = nullptr;
 	for (int32_t i = 0; i < model->nodes.count; i++) {
 		const model_node_t *n = &model->nodes[i];
 		if (!n->solid || n->visual == -1 || model->visuals[n->visual].mesh == nullptr)
@@ -587,13 +606,14 @@ bool32_t model_ray_intersect_bvh_detailed(model_t model, ray_t model_space_ray, 
 			float d = vec3_distance_sq(local_ray.pos, at.pos);
 			if (closest > d) {
 				closest = d;
-				if (out_opt_mesh      ) *out_opt_mesh       = model->visuals[n->visual].mesh;
-				if (out_opt_start_inds) *out_opt_start_inds = local_start_inds;
-				if (out_opt_matrix    ) *out_opt_matrix     = n->transform_model;
+				closest_mesh = model->visuals[n->visual].mesh;
+				if (opt_out_start_inds) *opt_out_start_inds = local_start_inds;
+				if (opt_out_matrix    ) *opt_out_matrix     = n->transform_model;
 				*out_pt = matrix_transform_ray(n->transform_model, at);
 			}
 		}
 	}
+	if (opt_out_mesh && closest_mesh) { mesh_addref(closest_mesh); *opt_out_mesh = closest_mesh; }
 	return closest != FLT_MAX;
 }
 
@@ -863,13 +883,24 @@ void model_node_set_visible(model_t model, model_node_id node, bool32_t visible)
 
 ///////////////////////////////////////////
 
+// A node with no visual gets one placed and shown like model_node_add_child's.
+static int32_t _model_node_add_visual(model_t model, model_node_id node) {
+	model_visual_t visual = {};
+	visual.node            = node;
+	visual.transform_model = model->nodes[node].transform_model;
+	visual.visible         = true;
+	int32_t vis = model->visuals.add(visual);
+	model->nodes[node].visual = vis;
+	return vis;
+}
+
+///////////////////////////////////////////
+
 void model_node_set_material(model_t model, model_node_id node, material_t material) {
 	int32_t vis = model->nodes[node].visual;
 	if (vis < 0) {
 		if (material == nullptr) return;
-
-		vis = model->visuals.add({});
-		model->nodes[node].visual = vis;
+		vis = _model_node_add_visual(model, node);
 	}
 	material_t prev_material = model->visuals[vis].material;
 	model->visuals[vis].material = material;
@@ -884,9 +915,7 @@ void model_node_set_mesh(model_t model, model_node_id node, mesh_t mesh) {
 	int32_t vis = model->nodes[node].visual;
 	if (vis < 0) {
 		if (mesh == nullptr) return;
-
-		vis = model->visuals.add({});
-		model->nodes[node].visual = vis;
+		vis = _model_node_add_visual(model, node);
 	}
 	mesh_t prev_mesh = model->visuals[vis].mesh;
 	model->visuals[vis].mesh = mesh;
@@ -1095,6 +1124,7 @@ float model_anim_active_time(model_t model) {
 		return 0;
 
 	float max_time = model->anim_data.anims[model->anim_inst.anim_id].duration;
+	if (!(max_time > 0)) return 0;
 	switch (model->anim_inst.mode) {
 	case anim_mode_manual: return fminf(                model->anim_inst.start_time, max_time);
 	case anim_mode_once:   return fminf(time_totalf() - model->anim_inst.start_time, max_time);
@@ -1108,7 +1138,9 @@ float model_anim_active_time(model_t model) {
 float model_anim_active_completion(model_t model) {
 	if (model->anim_inst.anim_id < 0)
 		return 0;
-	return model_anim_active_time(model) / model->anim_data.anims[model->anim_inst.anim_id].duration;
+	float duration = model->anim_data.anims[model->anim_inst.anim_id].duration;
+	if (!(duration > 0)) return 1;
+	return model_anim_active_time(model) / duration;
 }
 
 ///////////////////////////////////////////

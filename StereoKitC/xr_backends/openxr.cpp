@@ -701,6 +701,7 @@ void openxr_shutdown() {
 
 void openxr_step_begin() {
 	openxr_poll_events();
+	if (xr_has_session) openxr_step_time_predict();
 
 	// Poll sk_app events for keyboard, mouse, file dialogs, etc.
 	// OpenXR may not have a window, but can still receive input events
@@ -787,11 +788,23 @@ const char* openxr_state_name(XrSessionState state) {
 
 ///////////////////////////////////////////
 
+// A lost instance or session never comes back, so the app quits.
+bool openxr_check_lost(XrResult result) {
+	if (result != XR_ERROR_INSTANCE_LOST && result != XR_ERROR_SESSION_LOST) return false;
+	xr_has_session = false;
+	sk_set_app_focus(app_focus_hidden);
+	sk_quit(quit_reason_session_lost);
+	return true;
+}
+
+///////////////////////////////////////////
+
 bool openxr_poll_events() {
 	XrEventDataBuffer event_buffer = { XR_TYPE_EVENT_DATA_BUFFER };
-	bool result = true;
+	bool     result = true;
+	XrResult poll   = XR_SUCCESS;
 
-	while (xrPollEvent(xr_instance, &event_buffer) == XR_SUCCESS) {
+	while ((poll = xrPollEvent(xr_instance, &event_buffer)) == XR_SUCCESS) {
 		switch (event_buffer.type) {
 		case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: {
 			XrEventDataSessionStateChanged *changed = (XrEventDataSessionStateChanged*)&event_buffer;
@@ -805,7 +818,7 @@ bool openxr_poll_events() {
 			// Session state change is where we can begin and end sessions, as well as find quit messages!
 			switch (xr_session_state) {
 			// The runtime should never return unknown: https://www.khronos.org/registry/OpenXR/specs/1.0/man/html/XrSessionState.html
-			case XR_SESSION_STATE_UNKNOWN: abort(); break;
+			case XR_SESSION_STATE_UNKNOWN: break;
 			case XR_SESSION_STATE_IDLE:             break; // Wait till we get XR_SESSION_STATE_READY.
 			case XR_SESSION_STATE_READY: {
 				// Get the session started!
@@ -831,7 +844,7 @@ bool openxr_poll_events() {
 					// it to be available as soon as the session begins, for
 					// apps that are listening to sk_app_focus changing to
 					// determine if FoV is ready.
-					openxr_views_update_fov(xr_time);
+					openxr_views_update_head(xr_time);
 
 					// After session begins, we want to break out of the
 					// polling loop so we can call ext_management_evt_session_ready
@@ -842,7 +855,7 @@ bool openxr_poll_events() {
 			case XR_SESSION_STATE_SYNCHRONIZED: break; // We're connected to a session, but not visible to users yet.
 			case XR_SESSION_STATE_VISIBLE:      break; // We're visible to users, but not in focus or receiving input. Modal OS dialogs could be visible here.
 			case XR_SESSION_STATE_FOCUSED:      break; // We're visible and focused. This is the "normal" operating state of an app.
-			case XR_SESSION_STATE_STOPPING:     xrEndSession(xr_session); xr_has_session = false; result = false; break; // We should not render in this state. We may be minimized, suspended, or otherwise out of action for the moment.
+			case XR_SESSION_STATE_STOPPING:     xrEndSession(xr_session); xr_has_session = false; openxr_step_time_reset(); result = false; break; // We should not render in this state. We may be minimized, suspended, or otherwise out of action for the moment.
 			case XR_SESSION_STATE_EXITING:      sk_quit(quit_reason_user);                        result = false; break; // Runtime wants us to terminate the app, usually from a user's request.
 			case XR_SESSION_STATE_LOSS_PENDING: sk_quit(quit_reason_session_lost);                result = false; break; // The OpenXR runtime may have had some form of failure. It is theoretically possible to recover from this state by occasionally attempting to xrGetSystem, but we don't currently do this.
 			default: break;
@@ -878,6 +891,7 @@ bool openxr_poll_events() {
 
 		event_buffer = { XR_TYPE_EVENT_DATA_BUFFER };
 	}
+	if (openxr_check_lost(poll)) result = false;
 	return result;
 }
 

@@ -17,6 +17,7 @@ char32_t uint
 spatial_entity_t ulong
 # Hand-written API capitalizes acronyms, like Color.HSV and Renderer.SetFOV
 gpu_memory_t GPUMemory
+fov_info_t FOVInfo
 # Match the casing of TryGetBounds2D and friends
 spatial_component_bounds2d Bounds2D
 spatial_component_bounds3d Bounds3D
@@ -134,7 +135,7 @@ audio_env_t AudioEnvironment
 # Skip code generation for hand-written types (use @noimpl directive)
 # Math types with operators, constructors, helpers
 @noimpl vec2 vec3 vec4 color32 color128 quat matrix
-@noimpl pose_t bounds_t ray_t plane_t sphere_t
+@noimpl pose_t bounds_t ray_t plane_t sphere_t frustum_t
 
 # Complex structs in NativeTypes.cs with special handling
 @noimpl sk_settings_t rect_t sound_play_t
@@ -158,6 +159,8 @@ audio_env_t AudioEnvironment
 # sound_generate's callback is the batch delegate, and sound_create_mem takes
 # a raw byte blob - neither is inferable from the void*/fnptr signature.
 @noimpl sound_generate sound_create_mem
+# Its settings marshal through the internal sound_play_t, not the public SoundPlay.
+@noimpl sound_play
 # Hands back a pointer to registry-owned vertices, not a caller array
 @noimpl spatial_entity_get_polygon
 @noimpl spherical_harmonics_t hand_t controller_t file_filter_t
@@ -184,7 +187,7 @@ picker_callback PickerCallback
 @noimpl XRPollEventCallback XRPreSessionCreateCallback
 
 # Public API delegates that need XML documentation (hand-written in NativeTypes.cs)
-@noimpl AppStep AppShutdown AssetOnLoadCallback AudioGenerator InputEventCallback
+@noimpl AppStep AppShutdown AssetOnLoadCallback AudioGenerator
 # Marker dictionary names start with digits, which C# identifiers can't
 aruco_dict_4x4_50   Dict4x4_50
 aruco_dict_4x4_100  Dict4x4_100

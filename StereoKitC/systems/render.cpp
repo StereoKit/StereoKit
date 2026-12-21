@@ -387,9 +387,12 @@ projection_ render_get_projection() {
 void render_update_projection() {
 	if (!local.initialized) return;
 
-	// Both paths need the aspect ratio
-	float aspect = (float)device_display_get_width() / device_display_get_height();
+	// Offscreen has no display size
+	int32_t width  = device_display_get_width ();
+	int32_t height = device_display_get_height();
+	float   aspect = width > 0 && height > 0 ? (float)width / height : 1;
 
+	fov_info_t fov = {};
 	if (local.projection_type == projection_perspective) {
 		
 		math_fast_to_matrix(
@@ -400,18 +403,10 @@ void render_update_projection() {
 				local.clip_planes.y),
 			&local.default_camera_proj);
 
-		// Update the FoV data
-		backend_xr_type_ type = backend_xr_get_type();
-		if (type == backend_xr_type_none ||
-			type == backend_xr_type_simulator) {
-
-			fov_info_t fov;
-			fov.top    = local.fov * 0.5f;
-			fov.bottom = -fov.top;
-			fov.right  =  fov.top * aspect;
-			fov.left   = -fov.right;
-			device_data.display_fov = fov;
-		}
+		fov.top    = local.fov * 0.5f;
+		fov.bottom = -fov.top;
+		fov.right  = atanf(tanf(fov.top * deg2rad) * aspect) * rad2deg;
+		fov.left   = -fov.right;
 	} else {
 
 		math_fast_to_matrix(
@@ -421,6 +416,14 @@ void render_update_projection() {
 				local.ortho_near_clip,
 				local.ortho_far_clip),
 			&local.default_camera_proj);
+	}
+
+	// Without an XR runtime, the one view is the camera, which is the head
+	backend_xr_type_ type = backend_xr_get_type();
+	if (type == backend_xr_type_none ||
+		type == backend_xr_type_simulator) {
+		device_data.display_views[0]   = { pose_identity, fov };
+		device_data.display_view_count = 1;
 	}
 }
 
@@ -536,6 +539,12 @@ vec2 render_get_clip() {
 
 ///////////////////////////////////////////
 
+vec2 render_get_ortho_clip() {
+	return { local.ortho_near_clip, local.ortho_far_clip };
+}
+
+///////////////////////////////////////////
+
 matrix render_get_cam_root() {
 	return local.camera_root;
 }
@@ -574,7 +583,7 @@ void render_set_cam_root(const matrix &cam_root) {
 	local.camera_root           = cam_root;
 	local.camera_root_final     = local.sim_head * cam_root * local.sim_origin;
 	local.camera_root_final_rot = matrix_extract_rotation(local.camera_root_final);
-	matrix_inverse(local.camera_root_final, local.camera_root_final_inv);
+	matrix_inverse(local.camera_root_final, &local.camera_root_final_inv);
 }
 
 ///////////////////////////////////////////
@@ -1417,7 +1426,7 @@ void render_to(tex_t to_rendertarget, int32_t to_target_index, const matrix* cam
 	action.viewpoint.rendertarget_index = to_target_index;
 	action.viewpoint.view_count         = view_count;
 	for (int32_t i = 0; i < view_count; i++) {
-		matrix_inverse(cameras[i], action.viewpoint.cameras[i]);
+		matrix_inverse(cameras[i], &action.viewpoint.cameras[i]);
 		action.viewpoint.projections[i] = projections[i];
 	}
 	action.viewpoint.layer_filter      = s->layer_filter == 0 ? render_layer_all : s->layer_filter;
@@ -1451,12 +1460,7 @@ vec3 render_unproject_pt(vec3 normalized_screen_pt) {
 ///////////////////////////////////////////
 
 render_list_t render_list_find(const char* id) {
-	render_list_t result = (render_list_t)assets_find(id, asset_type_render_list);
-	if (result != nullptr) {
-		render_list_addref(result);
-		return result;
-	}
-	return nullptr;
+	return (render_list_t)assets_find(id, asset_type_render_list);
 }
 
 ///////////////////////////////////////////
@@ -1514,6 +1518,10 @@ void render_list_push(render_list_t list) {
 ///////////////////////////////////////////
 
 void render_list_pop() {
+	if (local.list_stack.count == 0) {
+		log_err("RenderList.Pop without a Push!");
+		return;
+	}
 	render_list_release(local.list_stack[local.list_stack.count-1]);
 	local.list_stack.pop();
 	local.list_active = local.list_stack.count > 0 

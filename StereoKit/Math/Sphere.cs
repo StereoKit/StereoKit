@@ -7,7 +7,7 @@ namespace StereoKit
 	/// and a radius, can be used for raycasting, collision, visibility, and
 	/// other things!</summary>
 	[StructLayout(LayoutKind.Sequential)]
-	public struct Sphere
+	public unsafe struct Sphere
 	{
 		/// <summary>Center of the sphere.</summary>
 		public Vec3  center;
@@ -34,17 +34,20 @@ namespace StereoKit
 		}
 
 		/// <summary>Intersects a ray with this sphere, and finds if they intersect, 
-		/// and if so, where that intersection is! This only finds the closest 
-		/// intersection point to the origin of the ray.</summary>
-		/// <param name="ray">A ray to intersect with.</param>
-		/// <param name="at">An out parameter that will hold the closest intersection 
-		/// point to the ray's origin. If there's not intersection, this will be (0,0,0).
+		/// and if so, where that intersection is! Only hits in front of the
+		/// ray's origin count.</summary>
+		/// <param name="ray">A ray to intersect with, in the same coordinate
+		/// space as the sphere. Its direction doesn't need to be normalized.
 		/// </param>
+		/// <param name="at">An out parameter that will hold the closest intersection 
+		/// point to the ray's origin. If there's no intersection, this will be (0,0,0).
+		/// If the ray starts inside the sphere, this is the ray's origin,
+		/// matching `Ray.Intersect(Bounds)`.</param>
 		/// <returns>True if intersection occurs, false if it doesn't. Refer to the 'at'
 		/// parameter for intersection information!</returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public bool Intersect(Ray ray, out Vec3 at)
-			=> NativeAPI.sphere_ray_intersect(this, ray, out at);
+			{ fixed (Vec3* p = &at) return NativeAPI.sphere_ray_intersect(this, ray, p); }
 
 		/// <summary>A fast check to see if the given point is contained in or on 
 		/// a sphere!</summary>

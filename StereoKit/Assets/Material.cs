@@ -51,7 +51,7 @@ namespace StereoKit
 		/// This represents the Color param 'color'.</summary>
 		ColorTint,
 		/// <summary>A multiplier for emission values sampled from the emission
-		/// texture. The default emission texture in SK shaders is white, and
+		/// texture. The default emission texture in SK shaders is black, and
 		/// the default value for this parameter is 0,0,0,0.
 		/// 
 		/// This represents the Color param 'emission_factor'.</summary>
@@ -77,7 +77,7 @@ namespace StereoKit
 		/// the UV coordinates of the mesh, so that the texture can repeat and
 		/// scroll. XY components are offset, and ZW components are scale.
 		/// 
-		/// This represents the float param 'tex_trans'.</summary>
+		/// This represents the float4 param 'tex_trans'.</summary>
 		TexTransform,
 		/// <summary>In clip shaders, this is the cutoff value below which
 		/// pixels are discarded. Typically, the diffuse/albedo's alpha
@@ -122,7 +122,7 @@ namespace StereoKit
 	/// Items drawn with the same Material can be batched together into a 
 	/// single, fast operation on the graphics card, so re-using materials 
 	/// can be extremely beneficial for performance!</summary>
-	public class Material : IAsset
+	public unsafe class Material : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -138,8 +138,9 @@ namespace StereoKit
 			set => NativeAPI.material_set_cull(_inst, value); }
 		/// <summary>Should this material draw only the edges/wires of the 
 		/// mesh? This can be useful for debugging, and even some kinds of
-		/// visualization work. Note that this may not work on some mobile
-		/// OpenGL systems like Quest.</summary>
+		/// visualization work. This is best-effort, GPUs without line fill
+		/// support draw the Mesh solid, and on the web it draws only some of
+		/// each triangle's edges.</summary>
 		public bool Wireframe {
 			get => NativeAPI.material_get_wireframe(_inst);
 			set => NativeAPI.material_set_wireframe(_inst, value); }
@@ -167,7 +168,8 @@ namespace StereoKit
 		/// instead of being clipped? This defaults to false, meaning depth
 		/// clipping is enabled. Setting this to true can be useful for
 		/// shadow map rendering, where near/far clip planes are really
-		/// critical, and out of clip objects are still useful to have.
+		/// critical, and out of clip objects are still useful to have. On
+		/// the web, this is ignored where the GPU doesn't support it.
 		/// </summary>
 		public bool DepthClamp {
 			get => NativeAPI.material_get_depth_clamp(_inst);
@@ -208,7 +210,7 @@ namespace StereoKit
 		/// This can be helpful for debugging, managing your assets, or finding
 		/// them later on!</summary>
 		public string Id { 
-			get => Marshal.PtrToStringAnsi(NativeAPI.material_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.material_get_id(_inst));
 			set => NativeAPI.material_set_id(_inst, value); }
 
 		/// <summary>Creates a material from a shader, and uses the shader's
@@ -234,8 +236,7 @@ namespace StereoKit
 		}
 		/// <summary>Loads a Shader asset and creates a Material using it. If
 		/// the shader fails to load, a warning will be added to the log, and
-		/// this Material will default to using an Unlit shader. Uses an
-		/// auto-generated id.</summary>
+		/// this Material will default to using an Unlit shader.</summary>
 		/// <param name="id">Set the material's id to this.</param>
 		/// <param name="shaderFilename">The filename of a Shader asset. If the
 		/// file is not present, the Shader will default to Unlit.</param>
@@ -305,11 +306,15 @@ namespace StereoKit
 		{
 			set
 			{
-				// TODO: v0.4 Remove this backwards compatibility code
 #pragma warning disable CS0618 // TexScale is obsolete, but still has to work
-				if (parameter == MatParamName.TexScale) this["tex_trans"] = new Vec4( 0, 0, (float)value, (float)value);
+				if (parameter == MatParamName.TexScale)
+				{
+					// Scale is tex_trans's zw, so the offset in xy stays
+					Vec4 trans = GetVector4("tex_trans");
+					this["tex_trans"] = new Vec4(trans.x, trans.y, (float)value, (float)value);
+				}
 #pragma warning restore CS0618
-				else                                    this[MaterialParamString(parameter)] = value;
+				else this[MaterialParamString(parameter)] = value;
 			}
 		}
 		private string MaterialParamString(MatParamName parameter)
@@ -334,15 +339,14 @@ namespace StereoKit
 		/// <summary>Gets an enumerable list of all parameter information on
 		/// the Material. This includes all global shader variables and
 		/// textures.</summary>
-		/// <returns>A pretty standard IEnumarable of MatParamInfo that can
+		/// <returns>A pretty standard IEnumerable of MatParamInfo that can
 		/// be used with foreach.</returns>
 		public IEnumerable<MatParamInfo> GetAllParamInfo()
 		{
 			int count = ParamCount;
 			for (int i = 0; i < count; i++)
 			{
-				NativeAPI.material_get_param_info(_inst, i, out IntPtr name, out MaterialParam type);
-				yield return new MatParamInfo(Marshal.PtrToStringAnsi(name), type);
+				yield return ParamInfo(i);
 			}
 		}
 
@@ -358,8 +362,15 @@ namespace StereoKit
 			if (index < 0 || index >= ParamCount)
 				throw new IndexOutOfRangeException();
 
-			NativeAPI.material_get_param_info(_inst, index, out IntPtr name, out MaterialParam type);
-			return new MatParamInfo(Marshal.PtrToStringAnsi(name), type);
+			return ParamInfo(index);
+		}
+
+		MatParamInfo ParamInfo(int index)
+		{
+			MaterialParam type;
+			IntPtr        name;
+			NativeAPI.material_get_param_info(_inst, index, &name, &type);
+			return new MatParamInfo(Marshal.PtrToStringUTF8(name), type);
 		}
 
 		/// <summary>Creates a new Material asset with the same shader and
@@ -370,10 +381,17 @@ namespace StereoKit
 		public Material Copy()
 			=> new Material(NativeAPI.material_copy(_inst));
 
-		/// <summary>Sets a shader parameter with the given name to the 
-		/// provided value. If no parameter is found, nothing happens, and
-		/// the value is not set!</summary>
-		/// <param name="name">Name of the shader parameter.</param>
+		/// <summary>Sets a shader parameter with the given name to the
+		/// provided value. If no parameter is found, nothing is set, and a
+		/// warning is logged.
+		///
+		/// If the shader declares a specialization constant with this name,
+		/// this sets that instead. That rebuilds the shader's pipeline, so
+		/// avoid changing it every frame, and only a shader's first 4 spec
+		/// constants can be set this way.</summary>
+		/// <param name="name">Name of the shader parameter. Names longer than
+		/// 31 characters get cut off by the shader compiler, so they can't
+		/// be found.</param>
 		/// <param name="value">New value for the parameter.</param>
 		public void SetFloat(string name, float value)
 			=> NativeAPI.material_set_float(_inst, name, value);
@@ -421,9 +439,16 @@ namespace StereoKit
 			=> NativeAPI.material_set_vector2(_inst, name, value);
 
 		/// <summary>Sets a shader parameter with the given name to the
-		/// provided value. If no parameter is found, nothing happens, and
-		/// the value is not set!</summary>
-		/// <param name="name">Name of the shader parameter.</param>
+		/// provided value. If no parameter is found, nothing is set, and a
+		/// warning is logged.
+		///
+		/// If the shader declares a specialization constant with this name,
+		/// this sets that instead. That rebuilds the shader's pipeline, so
+		/// avoid changing it every frame, and only a shader's first 4 spec
+		/// constants can be set this way.</summary>
+		/// <param name="name">Name of the shader parameter. Names longer than
+		/// 31 characters get cut off by the shader compiler, so they can't
+		/// be found.</param>
 		/// <param name="value">New value for the parameter.</param>
 		public void SetInt(string name, int value)
 			=> NativeAPI.material_set_int(_inst, name, value);
@@ -459,9 +484,16 @@ namespace StereoKit
 			=> NativeAPI.material_set_int4(_inst, name, value1, value2, value3, value4);
 
 		/// <summary>Sets a shader parameter with the given name to the
-		/// provided value. If no parameter is found, nothing happens, and
-		/// the value is not set!</summary>
-		/// <param name="name">Name of the shader parameter.</param>
+		/// provided value. If no parameter is found, nothing is set, and a
+		/// warning is logged.
+		///
+		/// If the shader declares a specialization constant with this name,
+		/// this sets that instead. That rebuilds the shader's pipeline, so
+		/// avoid changing it every frame, and only a shader's first 4 spec
+		/// constants can be set this way.</summary>
+		/// <param name="name">Name of the shader parameter. Names longer than
+		/// 31 characters get cut off by the shader compiler, so they can't
+		/// be found.</param>
 		/// <param name="value">New value for the parameter.</param>
 		public void SetUInt(string name, uint value)
 			=> NativeAPI.material_set_uint(_inst, name, value);
@@ -497,9 +529,16 @@ namespace StereoKit
 			=> NativeAPI.material_set_uint4(_inst, name, value1, value2, value3, value4);
 
 		/// <summary>Sets a shader parameter with the given name to the
-		/// provided value. If no parameter is found, nothing happens, and
-		/// the value is not set!</summary>
-		/// <param name="name">Name of the shader parameter.</param>
+		/// provided value. If no parameter is found, nothing is set, and a
+		/// warning is logged.
+		///
+		/// If the shader declares a specialization constant with this name,
+		/// this sets that instead. That rebuilds the shader's pipeline, so
+		/// avoid changing it every frame, and only a shader's first 4 spec
+		/// constants can be set this way.</summary>
+		/// <param name="name">Name of the shader parameter. Names longer than
+		/// 31 characters get cut off by the shader compiler, so they can't
+		/// be found.</param>
 		/// <param name="value">New value for the parameter.</param>
 		public void SetBool(string name, bool value)
 			=> NativeAPI.material_set_bool(_inst, name, value);
@@ -544,16 +583,20 @@ namespace StereoKit
 		/// </typeparam>
 		/// <param name="name">Name of the shader parameter in the HLSL.</param>
 		/// <param name="buffer">The buffer to assign, or null to clear.
-		/// </param>
-		/// <returns>True if a matching resource was found in the
-		/// shader.</returns>
+		/// The Material keeps its own reference to it.</param>
+		/// <returns>True if a matching cbuffer was found in the shader,
+		/// and the buffer is large enough to fill it.</returns>
 		public bool SetConstant<T>(string name, MaterialBuffer<T> buffer) where T: struct
 			=> NativeAPI.material_set_constant(_inst, name, buffer?._inst ?? IntPtr.Zero);
 
-		/// <summary>This allows you to set more complex shader data types such
-		/// as structs. Note the SK doesn't guard against setting data of the
-		/// wrong size here, so pay extra attention to the size of your data
-		/// here, and ensure it matched up with the shader!</summary>
+		/// <summary>This copies raw data into a shader parameter, which is
+		/// how you set an array like `float4 offsets[10]`. StereoKit doesn't
+		/// add cbuffer padding, so each array element needs to be a multiple
+		/// of 16 bytes (float4, int4, float4x4). Struct-typed parameters
+		/// aren't supported yet, and setting one does nothing. StereoKit
+		/// reads as many bytes as the shader parameter declares, so pay extra
+		/// attention to the size of your data, and ensure it matches up with
+		/// the shader!</summary>
 		/// <typeparam name="T">a struct that uses the 
 		/// `[StructLayout(LayoutKind.Sequential)]` attribute for proper
 		/// copying.</typeparam>
@@ -605,7 +648,8 @@ namespace StereoKit
 
 		/// <summary>Gets the value of a shader parameter with the given name.
 		/// If no parameter is found, a default value of '0' will be returned.
-		/// </summary>
+		/// If the shader declares a specialization constant with this name,
+		/// this returns that constant's current value.</summary>
 		/// <param name="name">Name of the shader parameter.</param>
 		/// <returns>The parameter's value, if present, otherwise 0.</returns>
 		public float GetFloat(string name) => NativeAPI.material_get_float(_inst, name);
@@ -644,14 +688,17 @@ namespace StereoKit
 
 		/// <summary>Gets the value of a shader parameter with the given name.
 		/// If no parameter is found, a default value of '0' will be returned.
-		/// </summary>
+		/// If the shader declares a specialization constant with this name,
+		/// this returns that constant's current value.</summary>
 		/// <param name="name">Name of the shader parameter.</param>
 		/// <returns>The parameter's value, if present, otherwise 0.</returns>
 		public int GetInt(string name) => NativeAPI.material_get_int(_inst, name);
 
 		/// <summary>Gets the value of a shader parameter with the given name.
 		/// If no parameter is found, a default value of 'false' will be
-		/// returned.</summary>
+		/// returned.
+		/// If the shader declares a specialization constant with this name,
+		/// this returns that constant's current value.</summary>
 		/// <param name="name">Name of the shader parameter.</param>
 		/// <returns>The parameter's value, if present, otherwise false.
 		/// </returns>
@@ -659,7 +706,8 @@ namespace StereoKit
 
 		/// <summary>Gets the value of a shader parameter with the given name.
 		/// If no parameter is found, a default value of '0' will be returned.
-		/// </summary>
+		/// If the shader declares a specialization constant with this name,
+		/// this returns that constant's current value.</summary>
 		/// <param name="name">Name of the shader parameter.</param>
 		/// <returns>The parameter's value, if present, otherwise 0.</returns>
 		public uint GetUInt(string name) => NativeAPI.material_get_uint(_inst, name);
@@ -675,7 +723,8 @@ namespace StereoKit
 		/// <summary>Gets the texture this Material has set for the shader
 		/// parameter with the given name. This is null if the parameter isn't
 		/// found, or if it's at the shader's default, where a global texture
-		/// may fill it instead. Use `HasParam` to tell those apart.</summary>
+		/// may fill it instead. `GetAllParamInfo` will tell you if the shader
+		/// has the parameter at all.</summary>
 		/// <param name="name">Name of the shader parameter.</param>
 		/// <returns>The texture this Material set, otherwise null.</returns>
 		public Tex GetTexture(string name) {
@@ -699,8 +748,7 @@ namespace StereoKit
 		/// <summary>Creates a new Material asset with the same shader and
 		/// properties! Draw calls with the new Material will not batch 
 		/// together with the source Material.</summary>
-		/// /// <param name="materialId">Which Material are you looking for?
-		/// </param>
+		/// <param name="materialId">The id of the Material to copy.</param>
 		/// <returns>A new Material asset with the same shader and 
 		/// properties. Returns null if no materials are found with the given
 		/// id.</returns>

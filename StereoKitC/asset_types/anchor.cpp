@@ -185,12 +185,7 @@ void anchor_destroy(anchor_t anchor) {
 ///////////////////////////////////////////
 
 anchor_t anchor_find(const char* id) {
-	anchor_t result = (anchor_t)assets_find(id, asset_type_anchor);
-	if (result != nullptr) {
-		anchor_addref(result);
-		return result;
-	}
-	return result;
+	return (anchor_t)assets_find(id, asset_type_anchor);
 }
 
 ///////////////////////////////////////////
@@ -285,12 +280,6 @@ const char *anchor_get_name(const anchor_t anchor) {
 
 button_state_ anchor_get_tracked(const anchor_t anchor) {
 	return anchor->tracked;
-}
-
-///////////////////////////////////////////
-
-bool32_t anchor_get_perception_anchor(const anchor_t anchor, void** perception_spatial_anchor) {
-	return false;
 }
 
 ///////////////////////////////////////////

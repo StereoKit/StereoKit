@@ -21,11 +21,6 @@ struct asset_job_t {
 	bool32_t(*asset_job)(void *data);
 };
 
-typedef enum asset_find_ {
-	asset_find_found,
-	asset_find_created,
-} asset_find_;
-
 struct asset_task_t;
 
 typedef enum asset_action_result_ {
@@ -74,27 +69,32 @@ struct asset_task_t {
 	uint64_t             time_working;     // stm ticks spent inside actions
 };
 
-void*       assets_find               (const char* id, asset_type_ type);
+void*       assets_find               (const char* id, asset_type_ type); // Returns an owned reference, or null
 void*       assets_find               (id_hash_t   id, asset_type_ type);
-asset_find_ assets_find_or_create     (const char* id, asset_type_ type, void** out_asset);
+bool        assets_exists             (id_hash_t   id, asset_type_ type);
+// Sets the id atomically, or swaps ref_asset for an owned ref to its holder and returns false.
+// Fill the asset in first, other threads can find it as soon as this returns.
+bool        assets_claim_id           (void** ref_asset, const char* id);
 void*       assets_allocate           (asset_type_ type);
 void        assets_destroy            (asset_header_t *asset);
 void        assets_set_id             (asset_header_t *header, const char *id);
 void        assets_set_id             (asset_header_t *header, uint64_t    id);
-void        assets_unique_name        (asset_type_ type, const char *root_name, char *dest, int dest_size);
 void        assets_addref             (asset_header_t *asset);
+bool        assets_try_addref         (asset_header_t *asset); // Fails once refs reach zero, so a dying asset stays dead
 void        assets_releaseref         (asset_header_t *asset);
 void        assets_safeswap_ref       (asset_header_t **asset_link, asset_header_t *asset);
 void        assets_shutdown_check     ();
 char*       assets_file               (const char *file_name);
 bool        assets_init               ();
 void        assets_step               ();
+void        assets_destroy_released   (); // Main thread only, at the end of the frame
 void        assets_stop_workers       ();
 void        assets_shutdown           ();
 void        assets_on_load            (asset_header_t *asset, void (*on_load)(asset_header_t *asset, void *context), void *context);
 void        assets_on_load_remove     (asset_header_t *asset, void (*on_load)(asset_header_t *asset, void *context));
 void        assets_on_load_remove_all (asset_header_t *asset);
 // For work that finishes an asset outside the task system.
+void        assets_set_loaded         (asset_header_t *asset);
 void        assets_notify_loaded      (asset_header_t *asset);
 bool        assets_on_asset_thread    ();
 

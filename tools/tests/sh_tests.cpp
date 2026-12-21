@@ -38,7 +38,7 @@ int sh_tests_run() {
 	// A light projected by sh_add should extract back out exactly: same
 	// direction, same color, no windowing involved.
 	spherical_harmonics_t sh = {};
-	sh_add(sh, dir, color);
+	sh_add(&sh, dir, color);
 	sh_light_t light = sh_dominant_light(sh);
 	SHT_CHECK(vec3_dot(light.dir_to, dir) > 0.9999f,        "dominant light direction round trips");
 	SHT_CHECK(fabsf(light.color.r - color.x) < 0.001f &&
@@ -47,7 +47,7 @@ int sh_tests_run() {
 
 	// Subtracting that light should zero the SH entirely.
 	spherical_harmonics_t remainder = sh;
-	sh_subtract_light(remainder, light);
+	sh_subtract_light(&remainder, light);
 	float residue = 0;
 	for (int32_t i = 0; i < 9; i++)
 		residue += fabsf(remainder.coefficients[i].x) + fabsf(remainder.coefficients[i].y) + fabsf(remainder.coefficients[i].z);
@@ -56,7 +56,7 @@ int sh_tests_run() {
 	// A scaled direction subtracts the same light as a normalized one.
 	spherical_harmonics_t remainder_scaled = sh;
 	sh_light_t            light_scaled     = { light.dir_to * 3.0f, light.color };
-	sh_subtract_light(remainder_scaled, light_scaled);
+	sh_subtract_light(&remainder_scaled, light_scaled);
 	float scaled_residue = 0;
 	for (int32_t i = 0; i < 9; i++)
 		scaled_residue += fabsf(remainder_scaled.coefficients[i].x) + fabsf(remainder_scaled.coefficients[i].y) + fabsf(remainder_scaled.coefficients[i].z);
@@ -73,10 +73,10 @@ int sh_tests_run() {
 	// The subtraction must clamp so band 0 stays non-negative, and report
 	// the smaller light it actually removed.
 	spherical_harmonics_t skewed = {};
-	sh_add(skewed, dir, color);
+	sh_add(&skewed, dir, color);
 	skewed.coefficients[0] = skewed.coefficients[0] * 0.25f;
 	spherical_harmonics_t clamped = skewed;
-	sh_light_t removed = sh_subtract_light(clamped, sh_dominant_light(skewed));
+	sh_light_t removed = sh_subtract_light(&clamped, sh_dominant_light(skewed));
 	SHT_CHECK(clamped.coefficients[0].x >= -0.0001f &&
 	          clamped.coefficients[0].y >= -0.0001f &&
 	          clamped.coefficients[0].z >= -0.0001f,        "a clamped subtraction keeps band 0 non-negative");
@@ -85,9 +85,9 @@ int sh_tests_run() {
 	// A light over a uniform base splits without disturbing the far side:
 	// irradiance opposite the light stays put, and facing it drops.
 	spherical_harmonics_t env = uniform;
-	sh_add(env, dir, color);
+	sh_add(&env, dir, color);
 	spherical_harmonics_t split = env;
-	sh_subtract_light(split, sh_dominant_light(env));
+	sh_subtract_light(&split, sh_dominant_light(env));
 	float away_before = sht_lum(sh_lookup(env,   -dir));
 	float away_after  = sht_lum(sh_lookup(split, -dir));
 	SHT_CHECK(fabsf(away_after - away_before) < away_before * 0.25f,     "a split preserves lighting opposite the light");

@@ -84,6 +84,7 @@ void ui_step() {
 	ui_theming_update();
 
 	ui_push_surface(pose_identity);
+	ui_layout_frame_begin();
 
 	skui_input_target_confirmed = false;
 }
@@ -93,18 +94,15 @@ void ui_step() {
 void ui_step_late() {
 	profiler_zone();
 
-	ui_pop_surface();
+	ui_layout_frame_end();
+	hierarchy_pop();
+	interaction_frame_end();
+	ui_theming_frame_end();
 
 	// If the active input target was not confirmed to exist, we should drop
 	// input focus.
 	if (skui_input_target_confirmed == false && skui_input_target != 0)
 		skui_input_target = 0;
-
-	//if (skui_layers                 .count != 0) log_errf("ui: Mismatching number of %s calls!", "Begin/End");
-	//if (skui_id_stack               .count != 1) log_errf("ui: Mismatching number of %s calls!", "id push/pop");
-	//if (skui_tint_stack             .count != 1) log_errf("ui: Mismatching number of %s calls!", "tint push/pop");
-	//if (skui_enabled_stack          .count != 1) log_errf("ui: Mismatching number of %s calls!", "enabled push/pop");
-	//if (skui_preserve_keyboard_stack.count != 1) log_errf("ui: Mismatching number of %s calls!", "preserve keyboard push/pop");
 }
 
 ///////////////////////////////////////////
@@ -337,7 +335,7 @@ bool32_t ui_button_img_at_g(const C* text, sprite_t image, ui_btn_layout_ image_
 	float         finger_offset;
 	button_state_ state, focus;
 	int32_t       interactor;
-	ui_button_behavior(window_relative_pos, size, id, 0, 0, ui_btn_flag_none, finger_offset, state, focus, &interactor);
+	ui_button_behavior(window_relative_pos, size, id, 0, 0, ui_btn_flag_none, &finger_offset, &state, &focus, &interactor);
 
 	float min_activation = 1 - (finger_offset / skui_settings.depth);
 	ui_draw_element(ui_vis_button, window_relative_pos, vec3{ size.x,size.y,finger_offset }, fmaxf(min_activation, ui_get_anim_focus(id, focus, state)));
@@ -389,7 +387,7 @@ bool32_t ui_toggle_img_at_g(const C* text, bool32_t& pressed, sprite_t toggle_of
 	float         finger_offset;
 	button_state_ state, focus;
 	int32_t       interactor;
-	ui_button_behavior(window_relative_pos, size, id, 0, 0, ui_btn_flag_none, finger_offset, state, focus, &interactor);
+	ui_button_behavior(window_relative_pos, size, id, 0, 0, ui_btn_flag_none, &finger_offset, &state, &focus, &interactor);
 
 	if (state & button_state_just_inactive) {
 		pressed = pressed ? false : true;
@@ -405,9 +403,9 @@ bool32_t ui_toggle_img_at_g(const C* text, bool32_t& pressed, sprite_t toggle_of
 
 	return state & button_state_just_inactive;
 }
-bool32_t ui_toggle_img_at   (const char*     text, bool32_t& pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_at_g<char    >(text, pressed, toggle_off, toggle_on, image_layout, window_relative_pos, size, image_tint, text_align); }
-bool32_t ui_toggle_img_at   (const char16_t* text, bool32_t& pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_at_g<char16_t>(text, pressed, toggle_off, toggle_on, image_layout, window_relative_pos, size, image_tint, text_align); }
-bool32_t ui_toggle_img_at_16(const char16_t* text, bool32_t& pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_at_g<char16_t>(text, pressed, toggle_off, toggle_on, image_layout, window_relative_pos, size, image_tint, text_align); };
+bool32_t ui_toggle_img_at   (const char*     text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_at_g<char    >(text, *ref_pressed, toggle_off, toggle_on, image_layout, window_relative_pos, size, image_tint, text_align); }
+bool32_t ui_toggle_img_at   (const char16_t* text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_at_g<char16_t>(text, *ref_pressed, toggle_off, toggle_on, image_layout, window_relative_pos, size, image_tint, text_align); }
+bool32_t ui_toggle_img_at_16(const char16_t* text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec3 window_relative_pos, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_at_g<char16_t>(text, *ref_pressed, toggle_off, toggle_on, image_layout, window_relative_pos, size, image_tint, text_align); };
 
 ///////////////////////////////////////////
 
@@ -419,21 +417,21 @@ bool32_t ui_toggle_img_g(const C* text, bool32_t& pressed, sprite_t toggle_off, 
 	if (auto_size) size = _ui_button_img_size(text, toggle_off, image_layout);
 
 	ui_layout_reserve_sz(size, auto_size, &final_pos, &final_size);
-	return ui_toggle_img_at(text, pressed, toggle_off, toggle_on, image_layout, final_pos, final_size, image_tint, text_align);
+	return ui_toggle_img_at(text, &pressed, toggle_off, toggle_on, image_layout, final_pos, final_size, image_tint, text_align);
 }
-bool32_t ui_toggle_img   (const char*     text, bool32_t& pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_g<char    >(text, pressed, toggle_off, toggle_on, image_layout, size, image_tint, text_align); }
-bool32_t ui_toggle_img_16(const char16_t* text, bool32_t& pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_g<char16_t>(text, pressed, toggle_off, toggle_on, image_layout, size, image_tint, text_align); }
+bool32_t ui_toggle_img   (const char*     text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_g<char    >(text, *ref_pressed, toggle_off, toggle_on, image_layout, size, image_tint, text_align); }
+bool32_t ui_toggle_img_16(const char16_t* text, bool32_t* ref_pressed, sprite_t toggle_off, sprite_t toggle_on, ui_btn_layout_ image_layout, vec2 size, color128 image_tint, align_ text_align) { return ui_toggle_img_g<char16_t>(text, *ref_pressed, toggle_off, toggle_on, image_layout, size, image_tint, text_align); }
 
 ///////////////////////////////////////////
 
-bool32_t ui_toggle_at   (const char     *text, bool32_t &pressed, vec3 window_relative_pos, vec2 size, align_ text_align) { return ui_toggle_img_at   (text, pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, window_relative_pos, size, color128{1,1,1,1}, text_align); }
-bool32_t ui_toggle_at   (const char16_t *text, bool32_t &pressed, vec3 window_relative_pos, vec2 size, align_ text_align) { return ui_toggle_img_at_16(text, pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, window_relative_pos, size, color128{1,1,1,1}, text_align); }
-bool32_t ui_toggle_at_16(const char16_t *text, bool32_t &pressed, vec3 window_relative_pos, vec2 size, align_ text_align) { return ui_toggle_img_at_16(text, pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, window_relative_pos, size, color128{1,1,1,1}, text_align); }
+bool32_t ui_toggle_at   (const char     *text, bool32_t* ref_pressed, vec3 window_relative_pos, vec2 size, align_ text_align) { return ui_toggle_img_at   (text, ref_pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, window_relative_pos, size, color128{1,1,1,1}, text_align); }
+bool32_t ui_toggle_at   (const char16_t *text, bool32_t* ref_pressed, vec3 window_relative_pos, vec2 size, align_ text_align) { return ui_toggle_img_at_16(text, ref_pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, window_relative_pos, size, color128{1,1,1,1}, text_align); }
+bool32_t ui_toggle_at_16(const char16_t *text, bool32_t* ref_pressed, vec3 window_relative_pos, vec2 size, align_ text_align) { return ui_toggle_img_at_16(text, ref_pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, window_relative_pos, size, color128{1,1,1,1}, text_align); }
 
 ///////////////////////////////////////////
 
-bool32_t ui_toggle   (const char     *text, bool32_t &pressed, vec2 size, align_ text_align) { return ui_toggle_img   (text, pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, size, color128{1,1,1,1}, text_align); }
-bool32_t ui_toggle_16(const char16_t *text, bool32_t &pressed, vec2 size, align_ text_align) { return ui_toggle_img_16(text, pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, size, color128{1,1,1,1}, text_align); }
+bool32_t ui_toggle   (const char     *text, bool32_t* ref_pressed, vec2 size, align_ text_align) { return ui_toggle_img   (text, ref_pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, size, color128{1,1,1,1}, text_align); }
+bool32_t ui_toggle_16(const char16_t *text, bool32_t* ref_pressed, vec2 size, align_ text_align) { return ui_toggle_img_16(text, ref_pressed, skui_toggle_off, skui_toggle_on, ui_btn_layout_left, size, color128{1,1,1,1}, text_align); }
 
 ///////////////////////////////////////////
 
@@ -443,7 +441,7 @@ bool32_t ui_button_round_at_g(const C *text, sprite_t image, vec3 window_relativ
 	float         finger_offset;
 	button_state_ state, focus;
 	int32_t       interactor;
-	ui_button_behavior(window_relative_pos, { diameter,diameter }, id, 0, 0, ui_btn_flag_none, finger_offset, state, focus, &interactor);
+	ui_button_behavior(window_relative_pos, { diameter,diameter }, id, 0, 0, ui_btn_flag_none, &finger_offset, &state, &focus, &interactor);
 
 	float min_activation = 1 - (finger_offset / skui_settings.depth);
 	ui_draw_element(ui_vis_button_round, window_relative_pos, { diameter, diameter, finger_offset }, fmaxf(min_activation, ui_get_anim_focus(id, focus, state)));
@@ -544,7 +542,7 @@ bool32_t ui_input_at_g(const C* id, C* buffer, int32_t buffer_size, vec3 window_
 	float         finger_offset;
 	int32_t       interactor;
 	button_state_ state, focus;
-	ui_button_behavior(window_relative_pos, size, id_hash, 0, 0, ui_btn_flag_none, finger_offset, state, focus, &interactor);
+	ui_button_behavior(window_relative_pos, size, id_hash, 0, 0, ui_btn_flag_none, &finger_offset, &state, &focus, &interactor);
 
 	if (state & button_state_just_inactive) {
 		platform_keyboard_show(true,type);
@@ -851,14 +849,14 @@ bool32_t ui_slider_at_g(ui_dir_ bar_direction, const C *id_text, float &value, f
 	if (notify_on == ui_notify_finalize) return slider.active_state & button_state_just_inactive;
 	else                                 return old_value != value;
 }
-bool32_t ui_hslider_at       (const char     *id_text, float  &value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char    >(ui_dir_horizontal, id_text, value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
-bool32_t ui_hslider_at       (const char16_t *id_text, float  &value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_horizontal, id_text, value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
-bool32_t ui_hslider_at_16    (const char16_t *id_text, float  &value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_horizontal, id_text, value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
+bool32_t ui_hslider_at       (const char     *id_text, float* ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char    >(ui_dir_horizontal, id_text, *ref_value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
+bool32_t ui_hslider_at       (const char16_t *id_text, float* ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_horizontal, id_text, *ref_value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
+bool32_t ui_hslider_at_16    (const char16_t *id_text, float* ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_horizontal, id_text, *ref_value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
 
 
-bool32_t ui_vslider_at       (const char     *id_text, float  &value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char    >(ui_dir_vertical, id_text, value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
-bool32_t ui_vslider_at       (const char16_t *id_text, float  &value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_vertical, id_text, value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
-bool32_t ui_vslider_at_16    (const char16_t *id_text, float  &value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_vertical, id_text, value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
+bool32_t ui_vslider_at       (const char     *id_text, float* ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char    >(ui_dir_vertical, id_text, *ref_value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
+bool32_t ui_vslider_at       (const char16_t *id_text, float* ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_vertical, id_text, *ref_value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
+bool32_t ui_vslider_at_16    (const char16_t *id_text, float* ref_value, float  min, float  max, float  step, vec3 window_relative_pos, vec2 size, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_at_g<char16_t>(ui_dir_vertical, id_text, *ref_value, min, max, step, window_relative_pos, size, confirm_method, notify_on); }
 
 
 ///////////////////////////////////////////
@@ -873,12 +871,12 @@ bool32_t ui_slider_g(ui_dir_ bar_direction, const C *name, float &value, float m
 	return ui_slider_at_g<C>(bar_direction, name, value, min, max, step, final_pos, final_size, confirm_method, notify_on);
 }
 
-bool32_t ui_hslider       (const char     *name, float  &value, float  min, float  max, float  step, float width,  ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char    >(ui_dir_horizontal, name, value, min, max, step, width, confirm_method, notify_on); }
-bool32_t ui_hslider_16    (const char16_t *name, float  &value, float  min, float  max, float  step, float width,  ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char16_t>(ui_dir_horizontal, name, value, min, max, step, width, confirm_method, notify_on); }
+bool32_t ui_hslider       (const char     *name, float* ref_value, float  min, float  max, float  step, float width,  ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char    >(ui_dir_horizontal, name, *ref_value, min, max, step, width, confirm_method, notify_on); }
+bool32_t ui_hslider_16    (const char16_t *name, float* ref_value, float  min, float  max, float  step, float width,  ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char16_t>(ui_dir_horizontal, name, *ref_value, min, max, step, width, confirm_method, notify_on); }
 
 
-bool32_t ui_vslider       (const char     *name, float  &value, float  min, float  max, float  step, float height, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char    >(ui_dir_vertical,  name, value, min, max, step, height, confirm_method, notify_on); }
-bool32_t ui_vslider_16    (const char16_t *name, float  &value, float  min, float  max, float  step, float height, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char16_t>(ui_dir_vertical,  name, value, min, max, step, height, confirm_method, notify_on); }
+bool32_t ui_vslider       (const char     *name, float* ref_value, float  min, float  max, float  step, float height, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char    >(ui_dir_vertical,  name, *ref_value, min, max, step, height, confirm_method, notify_on); }
+bool32_t ui_vslider_16    (const char16_t *name, float* ref_value, float  min, float  max, float  step, float height, ui_confirm_ confirm_method, ui_notify_ notify_on) { return ui_slider_g<char16_t>(ui_dir_vertical,  name, *ref_value, min, max, step, height, confirm_method, notify_on); }
 
 
 ///////////////////////////////////////////
@@ -905,8 +903,8 @@ bool32_t ui_text_at_g(const C* text, vec2* opt_ref_scroll, ui_scroll_ scroll_dir
 		if (show_horizontal) txt_bounds.y -= scroll_size;
 
 		ui_push_id(text);
-		if (show_vertical)   result = result || ui_vslider_at("vertical",   opt_ref_scroll->y, 0, fmaxf(0, txt_size.y-scroll_size),  0, window_relative_pos - vec3{ txt_bounds.x, 0, 0 }, vec2{scroll_size, txt_bounds.y}, ui_confirm_push, ui_notify_change);
-		if (show_horizontal) result = result || ui_hslider_at("horizontal", opt_ref_scroll->x, 0, fmaxf(0, txt_size.x-txt_bounds.x), 0, window_relative_pos - vec3{ 0, txt_bounds.y, 0 }, vec2{txt_bounds.x, scroll_size}, ui_confirm_push, ui_notify_change);
+		if (show_vertical)   result = result || ui_vslider_at("vertical",   &opt_ref_scroll->y, 0, fmaxf(0, txt_size.y-scroll_size),  0, window_relative_pos - vec3{ txt_bounds.x, 0, 0 }, vec2{scroll_size, txt_bounds.y}, ui_confirm_push, ui_notify_change);
+		if (show_horizontal) result = result || ui_hslider_at("horizontal", &opt_ref_scroll->x, 0, fmaxf(0, txt_size.x-txt_bounds.x), 0, window_relative_pos - vec3{ 0, txt_bounds.y, 0 }, vec2{txt_bounds.x, scroll_size}, ui_confirm_push, ui_notify_change);
 		ui_pop_id();
 
 		// Scrolling texts always need to clip, but it can be a small perf
@@ -1001,17 +999,21 @@ void ui_window_begin_g(const C *text, pose_t* opt_pose, vec2 window_size, ui_win
 	}
 	win->pose = *pose;
 }
-void ui_window_begin(const char *text, pose_t *opt_pose, vec2 window_size, ui_win_ window_type, ui_move_ move_type) {
-	ui_window_begin_g<char>(text, opt_pose, window_size, window_type, move_type);
+void ui_window_begin(const char *text, pose_t *opt_ref_pose, vec2 window_size, ui_win_ window_type, ui_move_ move_type) {
+	ui_window_begin_g<char>(text, opt_ref_pose, window_size, window_type, move_type);
 }
-void ui_window_begin_16(const char16_t *text, pose_t * opt_pose, vec2 window_size, ui_win_ window_type, ui_move_ move_type) {
-	ui_window_begin_g<char16_t>(text, opt_pose, window_size, window_type, move_type);
+void ui_window_begin_16(const char16_t *text, pose_t *opt_ref_pose, vec2 window_size, ui_win_ window_type, ui_move_ move_type) {
+	ui_window_begin_g<char16_t>(text, opt_ref_pose, window_size, window_type, move_type);
 }
 
 ///////////////////////////////////////////
 
 void ui_window_end() {
 	ui_window_id win_id      = ui_layout_curr_window();
+	if (win_id < 0) {
+		log_errf("Tried to pop too many %s! Do you have a push/pop mismatch?", "UI windows");
+		return;
+	}
 	ui_window_t* win         = ui_window_get(win_id);
 	float        line_height = ui_line_height();
 

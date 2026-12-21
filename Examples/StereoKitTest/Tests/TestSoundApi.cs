@@ -143,7 +143,7 @@ class TestSoundApi : ITest
 		Tests.Test(TestStreamFormats);
 		Tests.Test(TestAudioClass);
 
-		memSound = Sound.FromMemory(MakeWav(1, 2), "test/api_memwav");
+		memSound = Sound.FromMemory("test/api_memwav", MakeWav(1, 2));
 		Tests.Test(() => memSound != null);
 	}
 

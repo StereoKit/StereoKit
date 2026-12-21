@@ -15,12 +15,6 @@ class DemoHaptics : ITest
 	InputHaptic active   = InputHaptic.RController;
 	bool        procedural = false;
 
-	// Per-frame buffer used by the procedural mode. Reused across calls to
-	// avoid allocating during the inner loop.
-	float[] procBuffer    = new float[256];
-	Vec3    lastGripPos   = Vec3.Zero;
-	bool    haveLastPos   = false;
-
 	public void Initialize() { }
 	public void Shutdown()
 	{
@@ -122,16 +116,19 @@ class DemoHaptics : ITest
 		Demo.ShowSummary(title, description, new Bounds(new Vec3(0, -0.27f, 0), new Vec3(0.5f, 0.7f, 0)));
 	}
 
-	/// :CodeSample: Input.HapticPulse Input.HapticWaveform Input.HapticCaps Input.HapticPreferredRate Input.HapticStop
+	/// :CodeSample: Input.HapticPulse Input.HapticWaveform Input.HapticCaps Input.HapticPreferredRate
 	/// ### Driving haptics from controller velocity
-	/// This shows how to map a continuous physical signal (here, the
-	/// controller's grip-pose velocity) onto haptic output. There are two
-	/// paths: a simple per-frame `HapticPulse` that works on every device,
-	/// and a streaming `HapticWaveform` path that's used when
-	/// `XR_FB_haptic_pcm` is available.
+	/// This maps a continuous signal, the controller's grip velocity, onto
+	/// haptic output. When the controller can play PCM waveforms
+	/// (`XR_FB_haptic_pcm`), it streams one frame of samples at a time with
+	/// `HapticWaveform`. Otherwise, it falls back to a per-frame
+	/// `HapticPulse`, which works on any controller with an actuator.
+	float[] procBuffer  = new float[256]; // Reused, so the loop doesn't allocate
+	Vec3    lastGripPos = Vec3.Zero;
+	bool    haveLastPos = false;
+
 	void StepProcedural(InputHaptic output)
 	{
-		Handed   hand    = output == InputHaptic.LController ? Handed.Left : Handed.Right;
 		InputPose pose   = output == InputHaptic.LController ? InputPose.LGrip : InputPose.RGrip;
 		PoseState state  = Input.PoseState(pose);
 		if (!state.IsTracked()) { haveLastPos = false; return; }

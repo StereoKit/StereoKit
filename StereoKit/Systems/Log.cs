@@ -13,15 +13,13 @@ namespace StereoKit
 	/// 
 	/// | Dark | Bright | Description |
 	/// |------|--------|-------------|
-	/// | DARK | BRIGHT | DESCRIPTION |
 	/// | blk  | BLK    | Black       |
 	/// | red  | RED    | Red         |
 	/// | grn  | GRN    | Green       |
 	/// | ylw  | YLW    | Yellow      |
 	/// | blu  | BLU    | Blue        |
 	/// | mag  | MAG    | Magenta     |
-	/// | cyn  | cyn    | Cyan        |
-	/// | grn  | GRN    | Green       |
+	/// | cyn  | CYN    | Cyan        |
 	/// | wht  | WHT    | White       |
 	/// </summary>
 	public static class Log
@@ -55,8 +53,11 @@ namespace StereoKit
 
 		static Dictionary<LogCallback, LogCallbackData> callbacks = new Dictionary<LogCallback, LogCallbackData>();
 
-		/// <summary>What's the lowest level of severity logs to display on
-		/// the console? Default is LogLevel.Info.</summary>
+		/// <summary>What's the lowest level of severity logs to show? This
+		/// applies to the console and to `Log.Subscribe` callbacks alike.
+		/// Default is `LogLevel.Diagnostic`. `SK.Initialize` resets this to
+		/// `SKSettings.logFilter`, so set that instead if you want to filter
+		/// from startup.</summary>
 		public static LogLevel Filter { set{ SetFilter(value); } }
 		private static void SetFilter(LogLevel level)
 			=> NativeAPI.log_set_filter(level);
@@ -98,12 +99,15 @@ namespace StereoKit
 			=> NativeAPI.log_write(LogLevel.Error, text);
 
 
-		/// <summary>Allows you to listen in on log events! Any callback
-		/// subscribed here will be called when something is logged. This
-		/// does honor the Log.Filter, so filtered logs will not be received
-		/// here.</summary>
+		/// <summary>Allows you to listen in on log events! Callbacks run on
+		/// whichever thread wrote the log, which is often an asset loading
+		/// thread, so keep them thread-safe. This honors `Log.Filter`, so
+		/// filtered logs won't arrive here. `SK.Shutdown` clears native
+		/// subscriptions, but call `Log.Unsubscribe` yourself if you want to
+		/// subscribe the same callback again later.</summary>
 		/// <param name="onLog">The function to call when a log event occurs.
-		/// </param>
+		/// The text arrives with its color tags removed. Subscribing the
+		/// same callback twice throws.</param>
 		public static void Subscribe(LogCallback onLog)
 		{
 			callbacks.Add(onLog, (IntPtr context, LogLevel level, string text) => onLog(level, text)); // This prevents the callback from getting GCed
@@ -112,7 +116,8 @@ namespace StereoKit
 
 		/// <summary>If you subscribed to the log callback, you can
 		/// unsubscribe that callback here!</summary>
-		/// <param name="onLog">The subscribed callback to remove.</param>
+		/// <param name="onLog">The subscribed callback to remove. This
+		/// throws if it isn't currently subscribed.</param>
 		public static void Unsubscribe(LogCallback onLog)
 		{
 			NativeAPI.log_unsubscribe(callbacks[onLog], IntPtr.Zero);

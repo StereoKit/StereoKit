@@ -46,8 +46,8 @@ bool modelfmt_svg_meshes(model_t model, const char *filename, shader_t, int32_t 
 	mesh_t mesh = mesh_find(id);
 	if (mesh == nullptr) {
 		mesh = mesh_create_fmt(storage.format, storage.automatic);
-		mesh_set_id  (mesh, id);
 		mesh_set_data_auto(mesh, (vert_t*)data.verts, data.vert_count, (vind_t*)data.inds, data.ind_count, mesh_data_calc_bounds, priority);
+		assets_claim_id((void**)&mesh, id);
 	}
 	sk_free(data.verts);
 	sk_free(data.inds);

@@ -169,7 +169,7 @@ namespace StereoKit
 	/// <summary>A collection of functions for rendering and working with text.
 	/// These are a lower level access to text rendering than the UI text
 	/// functions, and are completely unaware of the UI code.</summary>
-	public static class Text
+	public unsafe static class Text
 	{
 		/// <summary>Create a text style for use with other text functions! A
 		/// text style is a font plus size/color/material parameters, and are
@@ -245,57 +245,99 @@ namespace StereoKit
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
 		/// <param name="text">What text should be drawn?</param>
-		/// <param name="transform">A Matrix representing the transform of the
-		/// text mesh! Try Matrix.TRS.</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
 		/// <param name="style">Style information for rendering, see
 		/// Text.MakeStyle or the TextStyle object.</param>
 		/// <param name="position">How should the text's bounding rectangle be
 		/// positioned relative to the transform?</param>
 		/// <param name="align">How should the text be aligned within the
 		/// text's bounding rectangle?</param>
-		/// <param name="offX">An additional offset on the X axis.</param>
-		/// <param name="offY">An additional offset on the Y axis.</param>
-		/// <param name="offZ">An additional offset on the Z axis.</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, TextStyle style, Pivot position = Pivot.Center, Align align = Align.Center, float offX=0, float offY=0, float offZ=0) 
-			=> NativeAPI.text_add_at_16(text, transform, style, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_at_16(text, &transform, style, position, align, offX, offY, offZ, Color.White);
 
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
 		/// <param name="text">What text should be drawn?</param>
-		/// <param name="transform">A Matrix representing the transform of the
-		/// text mesh! Try Matrix.TRS.</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
 		/// <param name="position">How should the text's bounding rectangle be
 		/// positioned relative to the transform?</param>
 		/// <param name="align">How should the text be aligned within the
 		/// text's bounding rectangle?</param>
-		/// <param name="offX">An additional offset on the X axis.</param>
-		/// <param name="offY">An additional offset on the Y axis.</param>
-		/// <param name="offZ">An additional offset on the Z axis.</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_at_16(text, transform, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_at_16(text, &transform, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
 
 		/// <inheritdoc cref="Add(string, Matrix, TextStyle, Pivot, Align, float, float, float)"/>
+		/// <param name="text">What text should be drawn?</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
+		/// <param name="style">Style information for rendering, see
+		/// Text.MakeStyle or the TextStyle object.</param>
 		/// <param name="vertexTintLinear">The vertex color of the text gets
 		/// multiplied by this color. This is a linear color value, not a gamma
 		/// corrected color value.</param>
+		/// <param name="position">How should the text's bounding rectangle be
+		/// positioned relative to the transform?</param>
+		/// <param name="align">How should the text be aligned within the text's
+		/// bounding rectangle?</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, TextStyle style, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_at_16(text, transform, style, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_at_16(text, &transform, style, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <inheritdoc cref="Add(string, Matrix, Pivot, Align, float, float, float)"/>
+		/// <param name="text">What text should be drawn?</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
 		/// <param name="vertexTintLinear">The vertex color of the text gets
 		/// multiplied by this color. This is a linear color value, not a gamma
 		/// corrected color value.</param>
+		/// <param name="position">How should the text's bounding rectangle be
+		/// positioned relative to the transform?</param>
+		/// <param name="align">How should the text be aligned within the text's
+		/// bounding rectangle?</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		public static void Add(string text, Matrix transform, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_at_16(text, transform, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_at_16(text, &transform, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
 		/// <param name="text">What text should be drawn?</param>
-		/// <param name="transform">A Matrix representing the transform of the
-		/// text mesh! Try Matrix.TRS.</param>
-		/// <param name="size">This is the Hierarchy space rectangle that the
-		/// text should try to fit inside of. This allows for text wrapping or
-		/// scaling based on the value provided to the 'fit' parameter.</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
+		/// <param name="size">The rectangle the text should try to fit inside
+		/// of, in the transform's local space. This allows for text wrapping or
+		/// scaling based on the value provided to the 'fit' parameter. A zero X
+		/// draws nothing. A zero Y uses the height of the text, unless fit
+		/// scales the text (Squeeze or Exact), in which case it also draws
+		/// nothing.</param>
 		/// <param name="fit">Describe how the text should behave when one of
 		/// its size dimensions conflicts with the provided 'size' parameter.
 		/// </param>
@@ -305,21 +347,28 @@ namespace StereoKit
 		/// positioned relative to the transform?</param>
 		/// <param name="align">How should the text be aligned within the
 		/// text's bounding rectangle?</param>
-		/// <param name="offX">An additional offset on the X axis.</param>
-		/// <param name="offY">An additional offset on the Y axis.</param>
-		/// <param name="offZ">An additional offset on the Z axis.</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		/// <returns>Returns the vertical space used by this text.</returns>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, TextStyle style, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, style, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, style, position, align, offX, offY, offZ, Color.White);
 
 		/// <summary>Renders text at the given location! Must be called every
 		/// frame you want this text to be visible.</summary>
 		/// <param name="text">What text should be drawn?</param>
-		/// <param name="transform">A Matrix representing the transform of the
-		/// text mesh! Try Matrix.TRS.</param>
-		/// <param name="size">This is the Hierarchy space rectangle that the
-		/// text should try to fit inside of. This allows for text wrapping or
-		/// scaling based on the value provided to the 'fit' parameter.</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
+		/// <param name="size">The rectangle the text should try to fit inside
+		/// of, in the transform's local space. This allows for text wrapping or
+		/// scaling based on the value provided to the 'fit' parameter. A zero X
+		/// draws nothing. A zero Y uses the height of the text, unless fit
+		/// scales the text (Squeeze or Exact), in which case it also draws
+		/// nothing.</param>
 		/// <param name="fit">Describe how the text should behave when one of
 		/// its size dimensions conflicts with the provided 'size' parameter.
 		/// </param>
@@ -327,26 +376,77 @@ namespace StereoKit
 		/// positioned relative to the transform?</param>
 		/// <param name="align">How should the text be aligned within the
 		/// text's bounding rectangle?</param>
-		/// <param name="offX">An additional offset on the X axis.</param>
-		/// <param name="offY">An additional offset on the Y axis.</param>
-		/// <param name="offZ">An additional offset on the Z axis.</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		/// <returns>Returns the vertical space used by this text.</returns>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, Color.White);
 
 		/// <inheritdoc cref="Add(string, Matrix, Vec2, TextFit, Pivot, Align, float, float, float)"/>
+		/// <param name="text">What text should be drawn?</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
+		/// <param name="size">The rectangle the text should try to fit inside
+		/// of, in the transform's local space. This allows for text wrapping or
+		/// scaling based on the value provided to the 'fit' parameter. A zero X
+		/// draws nothing. A zero Y uses the height of the text, unless fit
+		/// scales the text (Squeeze or Exact), in which case it also draws
+		/// nothing.</param>
+		/// <param name="fit">Describe how the text should behave when one of
+		/// its size dimensions conflicts with the provided 'size'
+		/// parameter.</param>
 		/// <param name="vertexTintLinear">The vertex color of the text gets
 		/// multiplied by this color. This is a linear color value, not a gamma
 		/// corrected color value.</param>
+		/// <param name="position">How should the text's bounding rectangle be
+		/// positioned relative to the transform?</param>
+		/// <param name="align">How should the text be aligned within the text's
+		/// bounding rectangle?</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, TextStyle.Default, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <inheritdoc cref="Add(string, Matrix, Vec2, TextFit, TextStyle, Pivot, Align, float, float, float)"/>
+		/// <param name="text">What text should be drawn?</param>
+		/// <param name="transform">Where the text goes, relative to the current
+		/// Hierarchy. Text lies on this transform's XY plane and faces its -Z
+		/// axis, so +X is the left side of the text. Try Matrix.TRS!</param>
+		/// <param name="size">The rectangle the text should try to fit inside
+		/// of, in the transform's local space. This allows for text wrapping or
+		/// scaling based on the value provided to the 'fit' parameter. A zero X
+		/// draws nothing. A zero Y uses the height of the text, unless fit
+		/// scales the text (Squeeze or Exact), in which case it also draws
+		/// nothing.</param>
+		/// <param name="fit">Describe how the text should behave when one of
+		/// its size dimensions conflicts with the provided 'size'
+		/// parameter.</param>
+		/// <param name="style">Style information for rendering, see
+		/// Text.MakeStyle or the TextStyle object.</param>
 		/// <param name="vertexTintLinear">The vertex color of the text gets
 		/// multiplied by this color. This is a linear color value, not a gamma
 		/// corrected color value.</param>
+		/// <param name="position">How should the text's bounding rectangle be
+		/// positioned relative to the transform?</param>
+		/// <param name="align">How should the text be aligned within the text's
+		/// bounding rectangle?</param>
+		/// <param name="offX">An additional offset on the X axis, in the
+		/// transform's local space.</param>
+		/// <param name="offY">An additional offset on the Y axis, in the
+		/// transform's local space.</param>
+		/// <param name="offZ">An additional offset on the Z axis, in the
+		/// transform's local space.</param>
 		public static float Add(string text, Matrix transform, Vec2 size, TextFit fit, TextStyle style, Color vertexTintLinear, Pivot position = Pivot.Center, Align align = Align.Center, float offX = 0, float offY = 0, float offZ = 0)
-			=> NativeAPI.text_add_in_16(text, transform, size, fit, style, position, align, offX, offY, offZ, vertexTintLinear);
+			=> NativeAPI.text_add_in_16(text, &transform, size, fit, style, position, align, offX, offY, offZ, vertexTintLinear);
 
 		/// <summary>Sometimes you just need to know how much room some text
 		/// takes up! This finds the size of the text in meters when using the
@@ -384,6 +484,8 @@ namespace StereoKit
 		/// constrained to a certain width? This will find it using the
 		/// indicated text style!</summary>
 		/// <param name="text">Text to measure the size of.</param>
+		/// <param name="style">The visual style of the text, see Text.MakeStyle
+		/// or the TextStyle object for more details.</param>
 		/// <param name="maxWidth">Width of the available space in meters.</param>
 		/// <returns>The size that this text will take up, in meters! Width
 		/// will be the same as maxWidth as long as the text takes more than
@@ -410,6 +512,8 @@ namespace StereoKit
 		/// size, so rendering using this as a clipping size will result in
 		/// ascenders and descenders getting clipped.</summary>
 		/// <param name="text">Text to measure the size of.</param>
+		/// <param name="style">The visual style of the text, see Text.MakeStyle
+		/// or the TextStyle object for more details.</param>
 		/// <param name="maxWidth">Width of the available space in meters.</param>
 		/// <returns>The layoutsize that this text will take up, in meters!
 		/// Width will be the same as maxWidth as long as the text takes more
@@ -432,6 +536,6 @@ namespace StereoKit
 		/// <returns>The sizeLayout modified to account for the size of the
 		/// most extreme glyphs.</returns>
 		public static Vec2 SizeRender(Vec2 sizeLayout, TextStyle style, out float yOffset)
-			=> NativeAPI.text_size_render(sizeLayout, style, out yOffset);
+			{ fixed (float* y = &yOffset) return NativeAPI.text_size_render(sizeLayout, style, y); }
 	}
 }

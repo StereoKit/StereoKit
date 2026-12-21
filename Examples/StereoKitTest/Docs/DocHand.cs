@@ -27,10 +27,58 @@ class DocHand : ITest
 		/// :End:
 	}
 
+	/// :CodeSample: Hand.IsJustPinched Hand.IsPinched Hand.pinchPt
+	/// ### Grabbing with a pinch
+	/// `Hand.pinchPt` is the most stable spot StereoKit can find for a pinch,
+	/// so it's a good point to grab from! This grabs the cube when a pinch
+	/// starts near it, and drags it along until the pinch lets go.
+	static Pose cubePose = new Pose(0, 0, -0.4f);
+	static bool cubeHeld = false;
+	static void PinchGrab()
+	{
+		Hand hand = Input.Hand(Handed.Right);
+		if (hand.IsJustPinched && Vec3.Distance(hand.pinchPt, cubePose.position) < 0.05f)
+			cubeHeld = true;
+		if (!hand.IsPinched)
+			cubeHeld = false;
+
+		if (cubeHeld)
+			cubePose.position = hand.pinchPt;
+		Mesh.Cube.Draw(Material.Default, cubePose.ToMatrix(0.05f));
+	}
+	/// :End:
+
+	/// :CodeSample: Input.HandSimPoseAdd Input.HandSimPoseRemove HandSimId
+	/// ### Custom simulated hand poses
+	/// When StereoKit simulates a hand from a mouse or controller, it picks a
+	/// hand shape based on which buttons are held. You can add your own!
+	/// Poses are 25 joints relative to the palm, so a simple way to make one
+	/// is to capture a real hand. Here, F1 captures the right hand, and from
+	/// then on, holding F2 shows that pose. When several poses match, the one
+	/// added last wins.
+	static HandSimId capturedPose = HandSimId.None;
+	static void CaptureHandPose()
+	{
+		Hand hand = Input.Hand(Handed.Right);
+		if (!hand.IsTracked || !Input.Key(Key.F1).IsJustActive()) return;
+
+		Matrix toPalm = hand.palm.ToMatrixInv();
+		Pose[] joints = new Pose[25];
+		for (int i = 0; i < joints.Length; i++)
+			joints[i] = toPalm.Transform(hand.fingers[i].Pose);
+
+		// Replace any earlier capture, instead of piling them up
+		Input.HandSimPoseRemove(capturedPose);
+		capturedPose = Input.HandSimPoseAdd(joints, ControllerKey.None, ControllerKey.None, Key.F2);
+	}
+	/// :End:
+
 	public void Initialize() { }
-	public void Shutdown() { }
+	public void Shutdown() => Input.HandSimPoseRemove(capturedPose);
 	public void Step() {
 		HandInBounds();
+		PinchGrab();
+		CaptureHandPose();
 
 		Hand hand = Input.Hand(Handed.Right);
 		hand.Visible = hand.IsGripped;

@@ -8,12 +8,13 @@ namespace StereoKit {
 	/// can persist across sessions, may provide additional stability beyond
 	/// the system's 6dof tracking, and are not physical objects!
 	/// 
-	/// This functionality is backed by extensions like the Microsoft Spatial
-	/// Anchor, or the Facebook Spatial Entity. If a proper anchoring system
-	/// isn't present on the device, StereoKit will fall back to a stage-
-	/// relative anchor. Stage-relative anchors may be a good solution for
-	/// devices with a consistent stage, but may be troublesome if the user
-	/// adjusts their stage frequently.
+	/// This is backed by OpenXR's spatial entity anchors where the runtime
+	/// has them, or by Microsoft's spatial anchor extension. **Without
+	/// either, `Anchor.FromPose` returns null**, so check
+	/// `Anchor.Capabilities` first! The only fallback is in the Simulator,
+	/// which uses stage-relative anchors so you can test anchor code on
+	/// your desktop. `SpatialEntity` can also make anchors, through the same
+	/// spatial entity extensions.
 	/// 
 	/// A conceptual guide to Anchors:
 	/// - A cloud anchor is an Anchor
@@ -21,7 +22,7 @@ namespace StereoKit {
 	/// - That spot around where your coffee usually sits can be an Anchor
 	/// - A semantically labeled floor plane is _not_ an Anchor (it's physical)
 	/// </summary>
-	public class Anchor : IAsset
+	public unsafe class Anchor : IAsset
 	{
 		internal IntPtr _inst;
 
@@ -31,7 +32,7 @@ namespace StereoKit {
 		/// unique Name for the anchor.</summary>
 		public string Id
 		{
-			get => NativeHelper.FromUtf8(NativeAPI.anchor_get_id(_inst));
+			get => Marshal.PtrToStringUTF8(NativeAPI.anchor_get_id(_inst));
 			set => NativeAPI.anchor_set_id(_inst, value);
 		}
 		/// <summary>The most recently identified Pose of the Anchor. While an
@@ -47,42 +48,10 @@ namespace StereoKit {
 		/// <summary>Will this Anchor persist across multiple app sessions? You
 		/// can use `TrySetPersistent` to change this value.</summary>
 		public bool Persistent => NativeAPI.anchor_get_persistent(_inst);
-		/// <summary>A unique system provided name identifying this anchor.
-		/// This will be the same across sessions for persistent Anchors.
-		/// </summary>
-		public string Name => NativeHelper.FromUtf8(NativeAPI.anchor_get_name(_inst));
-		
-		/// <summary>Tries to get the underlying perception spatial anchor 
-		/// for platforms using Microsoft spatial anchors.</summary>
-		/// <typeparam name="T">The type of the spatial anchor. Must be an instance 
-		/// of Windows.Perception.Spatial.SpatialAnchor.</typeparam>
-		/// <param name="spatialAnchor">The spatial anchor.</param>
-		/// <returns>True if the perception spatial anchor was successfully obtained, false otherwise.</returns>
-		public bool TryGetPerceptionAnchor<T>(out T spatialAnchor) where T : class
-		{
-			spatialAnchor = null;
-			if (!OperatingSystem.IsWindows()) return false;
-			bool result = NativeAPI.anchor_get_perception_anchor(_inst, out IntPtr pointer);
-			if (result)
-			{
-				spatialAnchor = Marshal.GetObjectForIUnknown(pointer) as T;
-			}
-			return result;
-		}
-
-		/// <summary>Tries to get the underlying perception spatial anchor as a COM pointer.
-		/// Use this when you need the raw IntPtr for interop or custom marshalling.</summary>
-		/// <param name="spatialAnchor">The raw COM pointer to the spatial anchor.</param>
-		/// <returns>True if the pointer was successfully obtained, false otherwise.</returns>
-		public bool TryGetPerceptionAnchor(out IntPtr spatialAnchor)
-		{
-			bool result = NativeAPI.anchor_get_perception_anchor(_inst, out spatialAnchor);
-			if (!result)
-			{
-				spatialAnchor = IntPtr.Zero;
-			}
-			return result;
-		}
+		/// <summary>A name StereoKit generates to identify this Anchor. It's
+		/// only stable across sessions once the Anchor is persisted, since
+		/// that's when StereoKit saves it.</summary>
+		public string Name => Marshal.PtrToStringUTF8(NativeAPI.anchor_get_name(_inst));
 		
 		internal Anchor(IntPtr anchor)
 		{
@@ -97,14 +66,17 @@ namespace StereoKit {
 				NativeAPI.assets_releaseref_threadsafe(_inst);
 		}
 
-		/// <summary>This will attempt to make or prevent this Anchor from
-		/// persisting across app sessions. You may want to check if the system
-		/// is capable of persisting anchors via Anchors.Capabilities, but it's
-		/// possible for this to fail on the OpenXR runtime's side as well.
-		/// </summary>
+		/// <summary>This requests that this Anchor start or stop persisting
+		/// across app sessions. With spatial entity anchors this is
+		/// asynchronous, so watch `Anchor.Persistent` for the outcome. You may
+		/// want to check `Anchor.Capabilities` for `AnchorCaps.Storable`
+		/// first, but it's possible for this to fail on the OpenXR runtime's
+		/// side as well.</summary>
 		/// <param name="persistent">Whether this should or shouldn't persist
 		/// across sessions.</param>
-		/// <returns>Success or failure of setting persistence.</returns>
+		/// <returns>True if the request was accepted, which isn't the same as
+		/// it succeeding. `Anchor.Persistent` catches up once the runtime
+		/// finishes.</returns>
 		public bool TrySetPersistent(bool persistent) => NativeAPI.anchor_try_set_persistent(_inst, persistent);
 
 		/// <summary>Removes this Anchor from the world. It's unpersisted if
@@ -115,7 +87,8 @@ namespace StereoKit {
 
 		/// <summary>This creates a new Anchor from a world space pose.</summary>
 		/// <param name="pose">A world space pose for the new Anchor.</param>
-		/// <returns>A new Anchor at the Pose provided. This Anchor is not
+		/// <returns>A new Anchor at the Pose provided, or null if there's no
+		/// anchoring system (see `Anchor.Capabilities`). This Anchor is not
 		/// guaranteed to be tracked, but will start at the Pose provided.
 		/// </returns>
 		public static Anchor FromPose(Pose pose)
@@ -125,15 +98,20 @@ namespace StereoKit {
 		}
 
 		/// <summary>This describes the anchoring capabilities of the current
-		/// XR anchoring backend. Some systems like a HoloLens can create
-		/// Anchors that provide stability, and can persist across multiple
-		/// sessions. Some like SteamVR might be able to make a persistent
-		/// Anchor that's relative to the stage, but doesn't provide any
-		/// stability benefits.</summary>
+		/// XR anchoring backend. If this is empty (no flags), there's no
+		/// anchoring system at all and `Anchor.FromPose` returns null. Spatial
+		/// entity and Microsoft anchors provide stability, and can persist
+		/// across sessions where the runtime allows it. The Simulator's
+		/// stage-relative anchors can persist, but don't add any stability.
+		/// </summary>
 		public static AnchorCaps Capabilities => NativeAPI.anchor_get_capabilities();
 
 		/// <summary>This will remove persistence from all Anchors the app
-		/// knows about, even if they aren't tracked.</summary>
+		/// knows about, even if they aren't tracked. With spatial entity
+		/// anchors, that means the ones named in StereoKit's local names file
+		/// (`spatial_anchor_names.txt` in the app's data folder). Persisted
+		/// anchors whose names were lost, like after the app's data was
+		/// cleared, can't be reached from here.</summary>
 		public static void ClearStored() => NativeAPI.anchor_clear_stored();
 
 		/// <summary>This is an enumeration of all Anchors that exist in

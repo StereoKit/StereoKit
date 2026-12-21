@@ -6,7 +6,6 @@ namespace sk {
 
 ///////////////////////////////////////////
 
-void                  sh_add                (spherical_harmonics_t &to, vec3 light_dir, vec3 light_color);
 void                  sh_windowing          (spherical_harmonics_t &harmonics, float window_width);
 void                  sh_window_fit         (spherical_harmonics_t &harmonics);
 void                  sh_window_fit_radiance(spherical_harmonics_t &harmonics);

@@ -388,7 +388,7 @@ void interact_mode_mouse_step(interact_mode_mouse_t *ref_mouse) {
 
 	const mouse_t* m = input_mouse();
 	ray_t ray;
-	bool  tracked = ray_from_mouse(m->pos, ray);
+	bool  tracked = ray_from_mouse(m->pos, &ray);
 
 	vec3 end = ray.pos + ray.dir * 100;
 	interactor_update(ref_mouse->interactor,
@@ -441,76 +441,6 @@ void interact_mode_eyes_step(interact_mode_eyes_t* ref_eyes) {
 		button_make_state(ref_eyes->active_prev, active_curr), state);
 
 	ref_eyes->active_prev = active_curr;
-}
-
-///////////////////////////////////////////
-
-///////////////////////////////////////////
-
-pointer_t input_pointer(int32_t index, input_source_ filter) {
-	switch (local.input_mode) {
-	case interact_mode_controllers: {
-		int32_t start = 0;
-		if      (filter & input_source_hand      ) start = 0;
-		else if (filter & input_source_hand_left ) start = 0;
-		else if (filter & input_source_hand_right) start = 1;
-		int32_t idx = index + start;
-		if (idx > 1) return {};
-
-		_interactor_t* actor = _interactor_get(local.controllers.far[idx]);
-		if (actor == nullptr) return {};
-		pointer_t result   = {};
-		result.orientation = actor->motion.orientation;
-		result.state       = actor->pinch_state;
-		result.tracked     = actor->tracked;
-		result.ray         = { actor->capsule_start_world, result.orientation * vec3_forward };
-		result.source      = idx == 0 ? input_source_hand_left : input_source_hand_right;
-		return result;
-	} break;
-	case interact_mode_hands: {
-		int32_t start = 0;
-		if      (filter & input_source_hand      ) start = 0;
-		else if (filter & input_source_hand_left ) start = 0;
-		else if (filter & input_source_hand_right) start = 1;
-		int32_t idx = index + start;
-		if (idx > 1) return {};
-
-		_interactor_t* actor = _interactor_get(local.hands.far[idx]);
-		if (actor == nullptr) return {};
-		pointer_t result   = {};
-		result.orientation = actor->motion.orientation;
-		result.state       = actor->pinch_state;
-		result.tracked     = actor->tracked;
-		result.ray         = { actor->capsule_start_world, result.orientation * vec3_forward };
-		result.source      = idx == 0 ? input_source_hand_left : input_source_hand_right;
-		return result;
-	} break;
-	case interact_mode_mouse: {
-		if (index > 0) return {};
-		_interactor_t* actor = _interactor_get(local.mouse.interactor);
-		if (actor == nullptr) return {};
-		pointer_t result   = {};
-		result.orientation = actor->motion.orientation;
-		result.state       = actor->pinch_state;
-		result.tracked     = actor->tracked;
-		result.ray         = { actor->capsule_start_world, result.orientation * vec3_forward };
-		result.source      = input_source_hand_right;
-		return result;
-	} break;
-	default: return{};
-	}
-}
-
-
-///////////////////////////////////////////
-
-int32_t input_pointer_count(input_source_ filter) {
-	switch (local.input_mode) {
-	case interact_mode_controllers: return 2;
-	case interact_mode_hands:       return 2;
-	case interact_mode_mouse:       return 1;
-	default: return 0;
-	}
 }
 
 }

@@ -28,9 +28,18 @@ size_t sample_count    = 0;
 
 ///////////////////////////////////////////
 
+void start_mic(const char *device_name) {
+	sound_t stream = nullptr;
+	if (mic_start(device_name, sound_sample_rate_default, &stream)) {
+		sound_release(mic_input);
+		mic_input = stream;
+	}
+}
+
+///////////////////////////////////////////
+
 void demo_mic_init() {
-	mic_start();
-	mic_input = mic_get_stream();
+	start_mic(nullptr);
 
 	mic_device_names.clear();
 	for (int32_t i = 0; i < mic_device_count(); i++) {
@@ -49,8 +58,7 @@ void demo_mic_init() {
 
 void switch_mic(string mic) {
 	mic_active = mic;
-	if (mic == "") mic_start(nullptr);
-	else           mic_start(mic.c_str());
+	start_mic(mic == "" ? nullptr : mic.c_str());
 }
 
 ///////////////////////////////////////////
@@ -59,17 +67,17 @@ void demo_mic_update() {
 	// Let the user pick a microphone from the list of available devices
 	ui_window_begin("Available Microphones:", &window_pose);
 	bool32_t toggle_val = mic_active == "";
-	if (ui_toggle("Default", toggle_val, vec2{0.25f,ui_line_height()}) && toggle_val)
+	if (ui_toggle("Default", &toggle_val, vec2{0.25f,ui_line_height()}) && toggle_val)
 		switch_mic("");
 	for (size_t i = 0; i < mic_device_names.size(); i++) {
 		toggle_val = mic_active == mic_device_names[i];
-		if (ui_toggle(mic_device_names[i].c_str(), toggle_val, vec2{0.25f,ui_line_height()}) && toggle_val)
+		if (ui_toggle(mic_device_names[i].c_str(), &toggle_val, vec2{0.25f,ui_line_height()}) && toggle_val)
 			switch_mic(mic_device_names[i]);
 	}
 	ui_window_end();
 
 	// Show a mic intensity bubble
-	if (mic_is_recording()) {
+	if (mic_is_recording() && mic_input != nullptr) {
 		// Allocate a buffer to hold the audio samples from the mic
 		size_t unread = sound_unread_samples(mic_input);
 		if (unread > sample_capacity) {
@@ -105,6 +113,7 @@ void demo_mic_update() {
 
 void demo_mic_shutdown() {
 	sound_release(mic_input);
+	mic_input = nullptr;
 	mic_stop();
 
 	sprite_release  (mic_sprite);

@@ -299,8 +299,10 @@ bool32_t render_pipeline_surface_resize(pipeline_surface_id surface_id, int32_t 
 static void render_pipeline_surface_update_present(pipeline_surface_id surface_id, skr_tex_t* swapchain_tex) {
 	pipeline_surface_t* surface = &local.surfaces[surface_id];
 
+	// A format mismatch needs the blit too, which converts it.
 	skr_vec3i_t size = skr_tex_get_size(swapchain_tex);
-	surface->present_active = size.x != surface->width || size.y != surface->height || surface->viewport_scale < 1;
+	surface->present_active = size.x != surface->width || size.y != surface->height || surface->viewport_scale < 1
+		|| skr_tex_get_format(swapchain_tex) != (skr_tex_fmt_)surface->color;
 	if (surface->present_active == false) return;
 
 	if (surface->present_mat == nullptr)

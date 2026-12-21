@@ -8,13 +8,13 @@ using StereoKit;
 class DocSK : ITest
 {
 	static void QuitLifecycle() {
-		// :CodeSample: SK.Quit QuitReason SK.QuitReason
-		// ### Quitting and Reasons
-		//
-		// `SK.Quit` allows you to exit the application, with an optionally
-		// provided reason! You can check the `SK.QuitReason` to see if
-		// StereoKit's reason for exiting was benign, like a User request, or
-		// if something more severe happened like an OpenXR runtime crash!
+		/// :CodeSample: SK.Quit QuitReason SK.QuitReason
+		/// ### Quitting and Reasons
+		///
+		/// `SK.Quit` allows you to exit the application, with an optionally
+		/// provided reason! You can check the `SK.QuitReason` to see if
+		/// StereoKit's reason for exiting was benign, like a User request, or
+		/// if something more severe happened like an OpenXR runtime crash!
 		if (!SK.Initialize())
 			return;
 
@@ -25,7 +25,7 @@ class DocSK : ITest
 		});
 
 		Log.Info($"{SK.QuitReason}");
-		// :End:
+		/// :End:
 	}
 
 	// Our sample is lifetime code, so we unfortunately can't run it in this

@@ -19,9 +19,11 @@ class DocSpecConstants : ITest
 	/// shader pipeline. Setting one to a new value rebuilds that pipeline (a
 	/// heavier operation than a uniform write), so prefer setting them at
 	/// load time rather than every frame. Re-setting the same value is free.
-	/// Two materials sharing one shader with different spec-constant values are
-	/// distinct pipeline variants — handy for feature toggles or loop/array
-	/// sizes the driver can then fold at compile time.
+	/// Only the first 4 spec constants in a shader can be set this way.
+	///
+	/// Two materials sharing one shader with different spec constant values
+	/// are distinct pipeline variants. That's handy for feature toggles, or
+	/// for loop and array sizes the driver can then fold at compile time!
 	Material variantA;
 	Material variantB;
 	public void Initialize()

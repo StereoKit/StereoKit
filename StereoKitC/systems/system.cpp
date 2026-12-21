@@ -9,6 +9,7 @@
 #include "../libraries/profiler.h"
 #include "../stereokit.h"
 #include "../sk_memory.h"
+#include "../asset_types/assets.h"
 
 namespace sk {
 
@@ -202,6 +203,8 @@ void systems_shutdown() {
 		uint64_t start = stm_now();
 
 		sys->func_shutdown();
+		// Later systems may own what these assets reference, like a swapchain.
+		assets_destroy_released();
 
 		// end timing
 		sys->profile_shutdown_duration = stm_since(start);

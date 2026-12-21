@@ -55,8 +55,9 @@ array_t<asset_header_t *>      assets = {};
 ft_mutex_t                     assets_lock = {};
 uint64_t                       assets_auto_id = 0; // atomic, never reused within a session
 bool32_t                       assets_alive = false; // refcounting live, outlasts the workers
-array_t<asset_header_t *>      assets_multithread_destroy = {};
-ft_mutex_t                     assets_multithread_destroy_lock = {};
+array_t<asset_header_t *>      assets_destroy_queue = {};
+array_t<asset_header_t *>      assets_destroy_batch = {}; // Swapped with the queue each pass, so capacity is reused
+ft_mutex_t                     assets_destroy_lock = {};
 ft_mutex_t                     assets_job_lock = {};
 array_t<asset_job_t *>         assets_blocking_jobs = {};
 int32_t                        assets_blocking_count   = 0; // atomic mirror of the job count
@@ -134,7 +135,7 @@ void *assets_find(id_hash_t id, asset_type_ type) {
 	void* result = nullptr;
 	ft_mutex_lock(assets_lock);
 	for (int32_t i = 0; i < assets.count; i++) {
-		if (assets[i]->id == id && assets[i]->type == type && assets[i]->refs > 0) {
+		if (assets[i]->id == id && assets[i]->type == type && assets_try_addref(assets[i])) {
 			result = assets[i];
 			break;
 		}
@@ -145,43 +146,43 @@ void *assets_find(id_hash_t id, asset_type_ type) {
 
 ///////////////////////////////////////////
 
-asset_find_ assets_find_or_create(const char* id, asset_type_ type, void** out_asset) {
-	if (!assets_session_check()) { *out_asset = nullptr; return asset_find_created; }
-
-	id_hash_t   hash   = hash_string(id);
-	asset_find_ result = asset_find_created;
+bool assets_exists(id_hash_t id, asset_type_ type) {
+	bool result = false;
 	ft_mutex_lock(assets_lock);
-	for (int32_t i = 0; i < assets.count; i++) {
-		if (assets[i]->id == hash && assets[i]->type == type && assets[i]->refs > 0) {
-			result     = asset_find_found;
-			assets_addref(assets[i]);
-			*out_asset = assets[i];
-			break;
-		}
-	}
-	if (result == asset_find_created) {
-		asset_header_t* header = assets_allocate_no_add(type, nullptr);
-		header->id      = hash;
-		header->id_text = string_copy(id);
-		assets.add(header);
-
-		*out_asset = header;
-	}
+	for (int32_t i = 0; i < assets.count && !result; i++)
+		result = assets[i]->id == id && assets[i]->type == type && atomic_load_i32(&assets[i]->refs) > 0;
 	ft_mutex_unlock(assets_lock);
 	return result;
 }
 
 ///////////////////////////////////////////
 
-void assets_unique_name(asset_type_ type, const char *root_name, char *dest, int dest_size) {
-	snprintf(dest, dest_size, "%s", root_name);
-	id_hash_t id    = hash_string(dest);
-	int       count = 1;
-	while (assets_find(dest, type) != nullptr) {
-		snprintf(dest, dest_size, "%s%d", root_name, count);
-		id = hash_string(dest);
-		count += 1;
+bool assets_claim_id(void** ref_asset, const char* id) {
+	asset_header_t* asset = (asset_header_t*)*ref_asset;
+	id_hash_t       hash  = hash_string(id);
+	char*           text  = string_copy(id);
+	asset_header_t* owner = nullptr;
+
+	ft_mutex_lock(assets_lock);
+	for (int32_t i = 0; i < assets.count; i++) {
+		if (assets[i] != asset && assets[i]->id == hash && assets[i]->type == asset->type && assets_try_addref(assets[i])) {
+			owner = assets[i];
+			break;
+		}
 	}
+	if (owner == nullptr) {
+		char* old_text = asset->id_text;
+		asset->id      = hash;
+		asset->id_text = text;
+		text           = old_text;
+	}
+	ft_mutex_unlock(assets_lock);
+
+	sk_free(text);
+	if (owner == nullptr) return true;
+	assets_releaseref(asset);
+	*ref_asset = owner;
+	return false;
 }
 
 ///////////////////////////////////////////
@@ -270,11 +271,11 @@ void assets_set_id(asset_header_t *header, const char *id) {
 
 void assets_set_id(asset_header_t *header, id_hash_t id) {
 #if defined(SK_DEBUG)
-	asset_header_t *other = (asset_header_t *)assets_find(id, header->type);
-	if (other != nullptr) {
+	bool exists = assets_exists(id, header->type);
+	if (exists) {
 		log_errf("Attempted to assign a pre-existing id to an asset! '%s'", header->id_text);
 	}
-	assert(other == nullptr);
+	assert(!exists);
 #endif
 	header->id = id;
 }
@@ -287,16 +288,31 @@ void assets_addref(asset_header_t *asset) {
 
 ///////////////////////////////////////////
 
+bool assets_try_addref(asset_header_t *asset) {
+	int32_t refs = atomic_load_i32(&asset->refs);
+	while (refs > 0) {
+		if (atomic_cas_i32(&asset->refs, refs, refs + 1)) return true;
+		refs = atomic_load_i32(&asset->refs);
+	}
+	return false;
+}
+
+///////////////////////////////////////////
+
 void assets_releaseref(asset_header_t *asset) {
 	// Check if we've shut down the asset system and have already destroyed any
 	// lingering assets (or haven't started the asset system yet).
 	if (assets_alive == false)
 		return;
 
-	// Manage the reference count
-	if (atomic_decrement(&asset->refs) == 0) {
-		assets_destroy(asset);
-	} else if (asset->refs < 0) {
+	// The last release queues the asset, so it's destroyed at the end of the
+	// frame, after anything drawing it has rendered.
+	int32_t refs = atomic_decrement(&asset->refs);
+	if (refs == 0) {
+		ft_mutex_lock(assets_destroy_lock);
+		assets_destroy_queue.add(asset);
+		ft_mutex_unlock(assets_destroy_lock);
+	} else if (refs < 0) {
 		log_errf("Released too many references to asset[%d]%s%s",
 			asset->type, 
 			asset->id_text!=nullptr?": "          :"",
@@ -308,25 +324,7 @@ void assets_releaseref(asset_header_t *asset) {
 ///////////////////////////////////////////
 
 void assets_releaseref_threadsafe(void *asset) {
-	asset_header_t *asset_header = (asset_header_t *)asset;
-
-	// Check if we've shut down the asset system and have already destroyed any
-	// lingering assets (or haven't started the asset system yet).
-	if (assets_alive == false)
-		return;
-
-	// Manage the reference count
-	if (atomic_decrement(&asset_header->refs) == 0) {
-		ft_mutex_lock(assets_multithread_destroy_lock);
-		assets_multithread_destroy.add(asset_header);
-		ft_mutex_unlock(assets_multithread_destroy_lock);
-	} else if (asset_header->refs < 0) {
-		log_errf("Released too many references to asset[%d]%s%s",
-			asset_header->type, 
-			asset_header->id_text!=nullptr?": "                 :"",
-			asset_header->id_text!=nullptr?asset_header->id_text:"");
-		abort();
-	}
+	assets_releaseref((asset_header_t*)asset);
 }
 
 ///////////////////////////////////////////
@@ -506,7 +504,7 @@ bool assets_init() {
 	profiler_zone();
 
 	assets_lock                     = ft_mutex_create();
-	assets_multithread_destroy_lock = ft_mutex_create();
+	assets_destroy_lock             = ft_mutex_create();
 	assets_job_lock                 = ft_mutex_create();
 	asset_thread_task_mtx           = ft_mutex_create();
 	asset_thread_wait_mtx           = ft_mutex_create();
@@ -533,7 +531,7 @@ bool assets_init() {
 
 ///////////////////////////////////////////
 
-// Only meaningful on single-threaded builds, where assets_step is the only
+// Only meaningful on single-threaded builds, where assets_pump is the only
 // place tasks step.
 static bool assets_step_did_work = false;
 // Blocking pumps pass their own unbounded budget instead.
@@ -569,9 +567,8 @@ static void assets_step_tasks(double budget_ms) {
 	assets_step_did_work = advanced;
 }
 
-void assets_step() {
-	profiler_zone();
-
+// Safe from any thread, so blocking calls use this alone.
+static void assets_pump() {
 	assets_step_tasks(assets_step_budget_ms);
 
 	// Wake-up backstop for dependency state that advances outside the task
@@ -583,18 +580,36 @@ void assets_step() {
 		assets_backstop_time = backstop_now;
 		assets_wake_workers();
 	}
+}
 
-	// destroy objects where the request came from another thread
-	ft_mutex_lock(assets_multithread_destroy_lock);
-	for (int32_t i = 0; i < assets_multithread_destroy.count; i++) {
-		assets_destroy(assets_multithread_destroy[i]);
+///////////////////////////////////////////
+
+void assets_destroy_released() {
+	if (assets_alive == false) return;
+
+	// Destroys release what they hold (a model's meshes), so drain until empty.
+	while (true) {
+		ft_mutex_lock(assets_destroy_lock);
+		array_t<asset_header_t*> empty = assets_destroy_batch;
+		assets_destroy_batch = assets_destroy_queue;
+		assets_destroy_queue = empty;
+		ft_mutex_unlock(assets_destroy_lock);
+		if (assets_destroy_batch.count == 0) break;
+
+		// A revived and re-released asset can be queued twice, sorting groups them
+		assets_destroy_batch.sort();
+		for (int32_t i = 0; i < assets_destroy_batch.count; i++) {
+			if (i > 0 && assets_destroy_batch[i] == assets_destroy_batch[i-1]) continue;
+			assets_destroy(assets_destroy_batch[i]);
+		}
+		assets_destroy_batch.clear();
 	}
-	assets_multithread_destroy.clear();
-	ft_mutex_unlock(assets_multithread_destroy_lock);
+}
 
-	// Update any on_load event callbacks. They run from a local copy so a
-	// callback can add or remove others, and because blocking loads step this
-	// from more than one thread.
+///////////////////////////////////////////
+
+static void assets_dispatch_loaded() {
+	// Callbacks run from a local copy, so a callback can add or remove others.
 	array_t<asset_load_callback_t> call_list = {};
 	assets_load_event_acquire();
 	for (int32_t i = 0; i < assets_load_events.count; i++) {
@@ -608,6 +623,16 @@ void assets_step() {
 	assets_load_event_release();
 	call_list.each([](const asset_load_callback_t &c) { c.on_load(c.asset, c.context); });
 	call_list.free();
+}
+
+///////////////////////////////////////////
+
+void assets_step() {
+	profiler_zone();
+
+	assets_pump();
+	assets_destroy_released();
+	assets_dispatch_loaded();
 
 #if defined(SK_DEBUG_MEM)
 	if (input_key(key_p) & button_state_just_active) {
@@ -627,7 +652,7 @@ void assets_stop_workers() {
 	assets_wake_workers();
 	bool any_running = true;
 	while (any_running) {
-		assets_step();
+		assets_pump();
 		ft_yield();
 
 		any_running = false;
@@ -674,6 +699,9 @@ void assets_shutdown() {
 	while (atomic_load_i32(&assets_blocking_waiters) > 0)
 		ft_yield();
 
+	// Tasks release their assets as they finish, so the leak check needs those gone.
+	assets_destroy_released();
+
 #if defined(SK_DEBUG_MEM)
 	assets_shutdown_check();
 #endif
@@ -694,9 +722,10 @@ void assets_shutdown() {
 	asset_active_tasks.free();
 	asset_parked_tasks.free();
 
-	assets_multithread_destroy.free();
-	assets_blocking_jobs      .free();
-	ft_mutex_destroy(&assets_multithread_destroy_lock);
+	assets_destroy_queue.free();
+	assets_destroy_batch.free();
+	assets_blocking_jobs.free();
+	ft_mutex_destroy(&assets_destroy_lock);
 	ft_mutex_destroy(&assets_job_lock);
 	ft_mutex_destroy(&asset_thread_wait_mtx);
 	ft_mutex_destroy(&assets_lock);
@@ -780,16 +809,22 @@ int32_t assets_count() {
 ///////////////////////////////////////////
 
 asset_t assets_get_index(int32_t index) {
-	if (index < 0 || index >= assets.count) return nullptr;
-	assets_addref(assets[index]);
-	return assets[index];
+	asset_header_t* result = nullptr;
+	ft_mutex_lock(assets_lock);
+	if (index >= 0 && index < assets.count && assets_try_addref(assets[index]))
+		result = assets[index];
+	ft_mutex_unlock(assets_lock);
+	return result;
 }
 
 ///////////////////////////////////////////
 
 asset_type_ assets_get_type(int32_t index) {
-	if (index < 0 || index >= assets.count) return asset_type_none;
-	return assets[index]->type;
+	asset_type_ result = asset_type_none;
+	ft_mutex_lock(assets_lock);
+	if (index >= 0 && index < assets.count) result = assets[index]->type;
+	ft_mutex_unlock(assets_lock);
+	return result;
 }
 
 ///////////////////////////////////////////
@@ -821,6 +856,7 @@ void asset_addref(asset_t asset) {
 ///////////////////////////////////////////
 
 void asset_release(asset_t asset) {
+	if (asset == nullptr) return;
 	assets_releaseref((asset_header_t*)asset);
 }
 
@@ -1115,6 +1151,18 @@ asset_read_ assets_task_read_file(asset_task_t *task, const char *filename, asse
 
 ///////////////////////////////////////////
 
+// The asset this thread's current task is loading, its completion notifies.
+static thread_local asset_header_t *assets_task_asset = nullptr;
+
+void assets_set_loaded(asset_header_t *asset) {
+	asset_state_ before = asset->state;
+	asset->state = asset_state_loaded;
+	if (before < asset_state_loaded && asset != assets_task_asset)
+		assets_notify_loaded(asset);
+}
+
+///////////////////////////////////////////
+
 void assets_notify_loaded(asset_header_t *asset) {
 	assets_load_event_acquire();
 	assets_load_events.add(asset);
@@ -1167,9 +1215,12 @@ asset_step_ asset_step_task(int32_t affinity_mask) {
 	// An errored dependency skips the action and takes the failure path.
 	// on_failure owns the resulting state: a refresh may want to stay loaded.
 	uint64_t             start  = stm_now();
+	asset_header_t *outer_task_asset = assets_task_asset;
+	assets_task_asset = task->asset;
 	asset_action_result_ result = task->dep_failed
 		? asset_action_fail
 		: task->actions[task->action_curr].fn(task, task->asset, task->load_data);
+	assets_task_asset = outer_task_asset;
 	task->time_working += stm_since(start);
 
 	if (result == asset_action_wait) {
@@ -1220,7 +1271,10 @@ static bool32_t assets_run_blocking_job(void* data) {
 
 	while (task->action_curr < task->action_count) {
 		uint64_t             start  = stm_now();
+		asset_header_t *outer_task_asset = assets_task_asset;
+		assets_task_asset = task->asset;
 		asset_action_result_ result = task->actions[task->action_curr].fn(task, task->asset, task->load_data);
+		assets_task_asset = outer_task_asset;
 		task->time_working += stm_since(start);
 		if (result == asset_action_wait) {
 			// Web work resolves after this stack unwinds, so the queue finishes it
@@ -1357,7 +1411,7 @@ void assets_block_until(asset_t asset, asset_state_ state) {
 	while (curr < state && curr >= 0) {
 		// Spin the GPU thread so the asset thread doesn't freeze up while
 		// we're waiting on it.
-		assets_step();
+		assets_pump();
 		curr = assets_content_state(header);
 
 #if defined(SK_OS_WEB)
@@ -1387,7 +1441,7 @@ void assets_block_for_priority(int32_t priority) {
 	while (curr_priority <= priority && curr_priority != INT_MAX) {
 		// Spin the GPU thread so the asset thread doesn't freeze up while
 		// we're waiting on it.
-		assets_step();
+		assets_pump();
 		curr_priority = assets_current_task_priority();
 
 #if defined(SK_OS_WEB)
@@ -1399,10 +1453,6 @@ void assets_block_for_priority(int32_t priority) {
 		}
 #endif
 	}
-
-	// The last task queues its on_load event after the final step above, so
-	// without this, blocking returns with the callback still pending.
-	assets_step();
 }
 
 } // namespace sk

@@ -182,7 +182,7 @@ bool defaults_init() {
 
 	// Cubemap
 	spherical_harmonics_t lighting = sk_default_lighting;
-	sh_brightness(lighting, 0.75f);
+	sh_brightness(&lighting, 0.75f);
 	// The default SH is irradiance, and tex_gen_cubemap_sh draws radiance.
 	sh_irradiance_to_radiance(lighting);
 	sk_default_cubemap = tex_gen_cubemap_sh(lighting, 16, 0.3f);

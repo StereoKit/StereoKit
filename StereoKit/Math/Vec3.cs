@@ -187,7 +187,7 @@ namespace StereoKit
 		/// vectors are Unit vectors (magnitude/length of 1), then the result
 		/// will be 1 if the vectors are the same, -1 if they're opposite,
 		/// and a gradient in-between with 0 being perpendicular. See
-		/// [Freya Holmer's excellent visualization](https://twitter.com/FreyaHolmer/status/1200807790580768768)
+		/// [Freya Holmer's excellent visualization](https://www.youtube.com/watch?v=2PrSUK1VrKA)
 		/// of this concept</summary>
 		/// <param name="a">First vector.</param>
 		/// <param name="b">Second vector.</param>
@@ -267,8 +267,9 @@ namespace StereoKit
 		/// <summary>Creates a vector that points out at the given 2D angle!
 		/// This creates the vector on the XZ plane, and allows you to
 		/// specify a constant y value.</summary>
-		/// <param name="angleDeg">Angle in degrees, starting from (1,0) at
-		/// 0, and continuing to (0,1) at 90.</param>
+		/// <param name="angleDeg">Angle in degrees, starting from +X at 0,
+		/// and continuing to +Z at 90. +Z points back toward the viewer, so
+		/// seen from above this turns clockwise.</param>
 		/// <param name="y">A constant value you can assign to the resulting
 		/// vector's y component.</param>
 		/// <returns>A Vector pointing at the given angle! If y is zero, this
