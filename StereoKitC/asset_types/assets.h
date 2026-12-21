@@ -21,11 +21,6 @@ struct asset_job_t {
 	bool32_t(*asset_job)(void *data);
 };
 
-typedef enum asset_find_ {
-	asset_find_found,
-	asset_find_created,
-} asset_find_;
-
 struct asset_task_t;
 
 typedef enum asset_action_result_ {
@@ -77,12 +72,13 @@ struct asset_task_t {
 void*       assets_find               (const char* id, asset_type_ type); // Returns an owned reference, or null
 void*       assets_find               (id_hash_t   id, asset_type_ type);
 bool        assets_exists             (id_hash_t   id, asset_type_ type);
-asset_find_ assets_find_or_create     (const char* id, asset_type_ type, void** out_asset);
+// Sets the id atomically, or swaps ref_asset for an owned ref to its holder and returns false.
+// Fill the asset in first, other threads can find it as soon as this returns.
+bool        assets_claim_id           (void** ref_asset, const char* id);
 void*       assets_allocate           (asset_type_ type);
 void        assets_destroy            (asset_header_t *asset);
 void        assets_set_id             (asset_header_t *header, const char *id);
 void        assets_set_id             (asset_header_t *header, uint64_t    id);
-void        assets_unique_name        (asset_type_ type, const char *root_name, char *dest, int dest_size);
 void        assets_addref             (asset_header_t *asset);
 bool        assets_try_addref         (asset_header_t *asset); // Fails once refs reach zero, so a dying asset stays dead
 void        assets_releaseref         (asset_header_t *asset);

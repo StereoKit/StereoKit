@@ -113,6 +113,7 @@ void demo_mic_update() {
 
 void demo_mic_shutdown() {
 	sound_release(mic_input);
+	mic_input = nullptr;
 	mic_stop();
 
 	sprite_release  (mic_sprite);

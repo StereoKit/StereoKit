@@ -15,5 +15,6 @@ typedef enum sensor_depth_system_ {
 } sensor_depth_system_;
 
 void sensor_depth_register();
+bool sensor_depth_try_get_session_frame(sensor_depth_frame_t* out_frame); // Poses are relative to the camera root, not the world
 
 }

@@ -891,8 +891,8 @@ tex_t tex_create_file_type(const char *file, tex_type_ type, tex_data_ flags, in
 		return result;
 
 	result = tex_create(type);
-	tex_set_id(result, file);
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, file)) return result;
 
 	tex_load_t *load_data = tex_load_create(result, flags, 1);
 	load_data->file_names    = sk_malloc_t(char *, 1);
@@ -916,7 +916,7 @@ tex_t tex_create_file(const char *file, tex_data_ flags, int32_t priority) {
 
 ///////////////////////////////////////////
 
-tex_t tex_create_mem_type(tex_type_ type, const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
+static tex_t tex_create_mem_type(const char *opt_id, tex_type_ type, const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
 	tex_t result = tex_create(type);
 
 	tex_load_t *load_data = tex_load_create(result, flags, 1);
@@ -936,12 +936,18 @@ tex_t tex_create_mem_type(tex_type_ type, const void *data, size_t data_size, te
 		load_data->error = asset_state_error_unsupported;
 		tex_load_on_failure(&result->header, load_data);
 		tex_load_free      (&result->header, load_data);
+		if (opt_id != nullptr) assets_claim_id((void**)&result, opt_id);
 		return result;
 	}
 	load_data->color_format = format;
 	tex_write_begin(result);
 	tex_load_meta  (result, load_data, load_data->color_width, load_data->color_height, load_data->color_array_count);
 	tex_write_end  (result);
+
+	if (opt_id != nullptr && !assets_claim_id((void**)&result, opt_id)) {
+		tex_load_free(nullptr, load_data);
+		return result;
+	}
 
 	static const asset_action_t actions[] = {
 		{ tex_load_arr_parse, asset_affinity_heavy },
@@ -955,15 +961,10 @@ tex_t tex_create_mem_type(tex_type_ type, const void *data, size_t data_size, te
 ///////////////////////////////////////////
 
 tex_t tex_create_mem(const char *opt_unique_id_utf8, const void *data, size_t data_size, tex_data_ flags, int32_t priority) {
-	if (opt_unique_id_utf8 == nullptr)
-		return tex_create_mem_type(tex_type_image, data, data_size, flags, priority);
-
-	tex_t result = tex_find(opt_unique_id_utf8);
-	if (result != nullptr)
-		return result;
-	result = tex_create_mem_type(tex_type_image, data, data_size, flags, priority);
-	tex_set_id(result, opt_unique_id_utf8);
-	return result;
+	tex_t result = opt_unique_id_utf8 != nullptr ? tex_find(opt_unique_id_utf8) : nullptr;
+	return result != nullptr
+		? result
+		: tex_create_mem_type(opt_unique_id_utf8, tex_type_image, data, data_size, flags, priority);
 }
 
 ///////////////////////////////////////////
@@ -1052,8 +1053,8 @@ tex_t _tex_create_file_arr(tex_type_ type, const char **files, int32_t file_coun
 	}
 
 	result = tex_create(type);
-	tex_set_id(result, file_id);
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, file_id)) return result;
 
 	tex_load_t *load_data = tex_load_create(result, flags, file_count);
 	load_data->file_names = sk_malloc_t(char *, file_count);
@@ -1099,8 +1100,8 @@ tex_t tex_create_cubemap_file(const char *cubemap_file, tex_data_ flags, int32_t
 	// Skyboxes are raw radiance at mip 0, while mip chains belong to
 	// reflection cubemaps. Mips shipped in the file itself are still kept.
 	result = tex_create(tex_type_image_nomips | tex_type_cubemap);
-	tex_set_id(result, cubemap_id);
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, cubemap_id)) return result;
 
 	tex_load_t *load_data = tex_load_create(result, flags, 1);
 	load_data->file_names    = sk_malloc_t(char *, 1);
@@ -1385,8 +1386,9 @@ void tex_add_zbuffer(tex_t texture, tex_format_ format) {
 
 	if (texture->depth_buffer != nullptr) tex_release(texture->depth_buffer);
 
+	static int32_t zbuffer_count = 0;
 	char id[64];
-	assets_unique_name(asset_type_tex, "sk/tex/zbuffer/", id, sizeof(id));
+	snprintf(id, sizeof(id), "sk/tex/zbuffer/%d", atomic_increment(&zbuffer_count));
 	texture->depth_buffer = tex_create(tex_type_zbuffer, format);
 	tex_set_id       (texture->depth_buffer, id);
 	tex_set_size(texture->depth_buffer, texture->width, texture->height, 1, texture->gpu_tex.layer_count, msaa);

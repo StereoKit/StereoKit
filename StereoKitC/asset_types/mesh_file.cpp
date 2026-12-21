@@ -123,7 +123,6 @@ static void mesh_file_on_failure(asset_header_t* asset, void*) {
 ///////////////////////////////////////////
 
 static void mesh_file_add_task(mesh_t mesh, mesh_file_load_t* load, const asset_action_t* actions, int32_t action_count, int32_t priority, size_t complexity_bytes) {
-	mesh->header.state     = asset_state_loading;
 	load->mesh.calc_bounds = true;
 	load->mesh.vert_format = VERT_FORMAT_VERT;
 	vert_format_addref(VERT_FORMAT_VERT);
@@ -162,6 +161,10 @@ mesh_t mesh_create_mem_ex(const char* unique_id_utf8, const void* data, size_t d
 		return nullptr;
 	}
 
+	result = mesh_create();
+	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, unique_id_utf8)) return result;
+
 	mesh_file_load_t* load = sk_malloc_zero_t(mesh_file_load_t, 1);
 	load->format      = format;
 	load->svg_options = svg_options;
@@ -177,8 +180,6 @@ mesh_t mesh_create_mem_ex(const char* unique_id_utf8, const void* data, size_t d
 		{ mesh_load_process, asset_affinity_heavy },
 		{ mesh_load_upload },
 	};
-	result = mesh_create();
-	mesh_set_id(result, unique_id_utf8);
 	mesh_file_add_task(result, load, actions, _countof(actions), priority, data_size);
 	return result;
 }
@@ -198,6 +199,10 @@ mesh_t mesh_create_file_ex(const char* filename_utf8, int32_t priority, svg_opti
 	mesh_t result = mesh_find(id);
 	if (result != nullptr) return result;
 
+	result = mesh_create();
+	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, id)) return result;
+
 	mesh_file_load_t* load = sk_malloc_zero_t(mesh_file_load_t, 1);
 	load->format      = format;
 	load->svg_options = svg_options;
@@ -209,8 +214,6 @@ mesh_t mesh_create_file_ex(const char* filename_utf8, int32_t priority, svg_opti
 		{ mesh_load_process, asset_affinity_heavy },
 		{ mesh_load_upload },
 	};
-	result = mesh_create();
-	mesh_set_id(result, id);
 	mesh_file_add_task(result, load, actions, _countof(actions), priority, platform_file_size(filename_utf8));
 	return result;
 }

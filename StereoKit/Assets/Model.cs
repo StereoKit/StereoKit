@@ -423,6 +423,9 @@ namespace StereoKit
 		/// facing +Z faces StereoKit's forward (-Z). The other formats load
 		/// as-is. An .svg becomes a single flat, unlit, vertex colored node,
 		/// see the "Working with 3D Assets" guide for what's supported.
+		/// 
+		/// Loading the same file again returns the same shared Model, so use
+		/// `Copy` before making changes that shouldn't show up everywhere.
 		/// </summary>
 		/// <param name="file">Name of the file to load! This gets prefixed
 		/// with the StereoKit asset folder if no drive letter is specified

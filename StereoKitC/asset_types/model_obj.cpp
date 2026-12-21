@@ -124,8 +124,8 @@ static mesh_t obj_load_mesh(const void *file_data, const char *filename, int32_t
 		mesh_calculate_normals(VERT_FORMAT_VERT, &verts[0], verts.count, &faces[0], faces.count);
 
 	mesh = mesh_create_fmt(storage.format, storage.automatic);
-	mesh_set_id  (mesh, id);
 	mesh_set_data_auto(mesh, &verts[0], verts.count, &faces[0], faces.count, mesh_data_calc_bounds, priority);
+	assets_claim_id((void**)&mesh, id);
 
 	poss  .free();
 	norms .free();

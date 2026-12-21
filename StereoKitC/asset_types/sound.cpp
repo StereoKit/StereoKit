@@ -260,7 +260,10 @@ static sound_t sound_create_data(const char *id, void *data, size_t length) {
 	result->norm_gain    = 1;
 	result->sample_rate  = AU_SAMPLE_RATE;
 	result->header.state = asset_state_loading;
-	sound_set_id(result, id);
+	if (!assets_claim_id((void**)&result, id)) {
+		sk_free(data);
+		return result;
+	}
 
 	sound_load_t* load = sk_malloc_zero_t(sound_load_t, 1);
 	load->file_data = data;

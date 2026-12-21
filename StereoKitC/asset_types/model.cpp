@@ -266,8 +266,8 @@ model_t model_create_mem(const char *unique_id, const void *data, size_t data_si
 	}
 
 	result = model_create();
-	model_set_id(result, unique_id);
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, unique_id)) return result;
 
 	model_load_t *load = sk_malloc_zero_t(model_load_t, 1);
 	load->filename  = string_copy(unique_id);
@@ -320,8 +320,8 @@ model_t model_create_file(const char *filename, shader_t shader, int32_t priorit
 	}
 
 	result = model_create();
-	model_set_id(result, filename);
 	result->header.state = asset_state_loading;
+	if (!assets_claim_id((void**)&result, filename)) return result;
 
 	model_load_t *load = sk_malloc_zero_t(model_load_t, 1);
 	load->filename  = string_copy(filename);

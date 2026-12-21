@@ -363,10 +363,28 @@ static void gltf_draco_point_at(cgltf_accessor *ref_acc, cgltf_buffer_view *view
 
 ///////////////////////////////////////////
 
+// Identical primitives can share a compressed view and its accessors, so an earlier one may have decoded it
+static bool gltf_draco_is_decoded(const cgltf_primitive *p) {
+	const cgltf_draco_mesh_compression *dc = &p->draco_mesh_compression;
+	if (dc->buffer_view == nullptr || dc->buffer_view->data == nullptr) return false;
+	if (p->indices      == nullptr || p->indices->buffer_view != dc->buffer_view) return false;
+	for (cgltf_size a = 0; a < p->attributes_count; a++)
+		for (cgltf_size i = 0; i < dc->attributes_count; i++)
+			if (strcmp(dc->attributes[i].name, p->attributes[a].name) == 0 && p->attributes[a].data->buffer_view != dc->buffer_view)
+				return false;
+	return true;
+}
+
+///////////////////////////////////////////
+
 // Decodes into the compressed view, with the accessors pointed at it as plain data
 static bool gltf_draco_decode(cgltf_data *data, cgltf_primitive *p, draco_scratch_t *ref_scratch) {
 	cgltf_buffer_view    *view = p->draco_mesh_compression.buffer_view;
 	const cgltf_accessor *pos  = cgltf_find_accessor(p, cgltf_attribute_type_position, 0);
+	if (gltf_draco_is_decoded(p)) {
+		p->has_draco_mesh_compression = false;
+		return true;
+	}
 	if (view == nullptr || view->data != nullptr || p->indices == nullptr || p->indices->buffer_view != nullptr || pos == nullptr) return false;
 	const uint8_t *src = cgltf_buffer_view_data(view);
 	if (src == nullptr) return false;
@@ -720,7 +738,7 @@ mesh_t gltf_parsemesh(cgltf_mesh *mesh, int node_id, int primitive_id, const cha
 	if (storage.format <= VERT_FORMAT_PACKED_F16 && !gltf_material_is_lightmap(p->material)) {
 		result = gltf_parsemesh_packed(p, storage, warnings);
 		if (result != nullptr) {
-			mesh_set_id(result, id);
+			assets_claim_id((void**)&result, id);
 			return result;
 		}
 	}
@@ -880,7 +898,7 @@ mesh_t gltf_parsemesh(cgltf_mesh *mesh, int node_id, int primitive_id, const cha
 		}
 		sk_free(custom);
 	}
-	mesh_set_id  (result, id);
+	assets_claim_id((void**)&result, id);
 	sk_free(verts);
 	sk_free(inds );
 
@@ -1203,7 +1221,9 @@ material_t gltf_parsematerial(cgltf_data *data, cgltf_material *material, const 
 		if (material == nullptr) {
 			result = material_copy_id(default_id_material);
 		} else if (gltf_material_is_lightmap(material)) {
-			result = material_create(shader_find(default_id_shader_lightmap));
+			shader_t lightmap = shader_find(default_id_shader_lightmap);
+			result = material_create(lightmap);
+			shader_release(lightmap);
 		} else if (material->unlit || hacked_unlit) {
 			result = material->alpha_mode == cgltf_alpha_mode_mask
 				? material_copy_id(default_id_material_unlit_clip)
@@ -1221,12 +1241,12 @@ material_t gltf_parsematerial(cgltf_data *data, cgltf_material *material, const 
 	if (result == nullptr)
 		return nullptr;
 
-	material_set_id(result, id);
-
 	// If we don't actually have material information, ditch out here using
 	// the base material's defaults
-	if (material == nullptr)
+	if (material == nullptr) {
+		assets_claim_id((void**)&result, id);
 		return result;
+	}
 
 	if (material->has_pbr_specular_glossiness) {
 		gltf_add_warning(warnings, "StereoKit doesn't fully support specular/glossy PBR yet.");
@@ -1264,6 +1284,7 @@ material_t gltf_parsematerial(cgltf_data *data, cgltf_material *material, const 
 	if (material_has_param  (result, "emission_factor", material_param_vector4))
 		material_set_vector4(result, "emission_factor", { material->emissive_factor[0], material->emissive_factor[1], material->emissive_factor[2], 0 });
 
+	assets_claim_id((void**)&result, id);
 	return result;
 }
 

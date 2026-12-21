@@ -101,7 +101,7 @@ shader_t shader_create_file(const char *filename) {
 
 	result = loaded ? shader_create_mem(data, size) : nullptr;
 	if (result)
-		shader_set_id(result, filename);
+		assets_claim_id((void**)&result, filename);
 	return result;
 }
 

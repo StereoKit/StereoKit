@@ -31,7 +31,7 @@ static bool       depth_started_by_world = false;
 static bool       depth_enabled          = false;
 
 static matrix depth_build_vp(const view_info_t *eye, float near_z, float far_z) {
-	// View matrix: transforms world -> depth eye space
+	// View matrix: transforms session -> depth eye space
 	matrix view_mat = pose_matrix_inv(eye->pose);
 
 	// Projection matrix from asymmetric FOV tangents
@@ -135,7 +135,7 @@ static void depth_step() {
 		return;
 
 	sensor_depth_frame_t frame = {};
-	if (!sensor_depth_try_get_latest_frame(&frame))
+	if (!sensor_depth_try_get_session_frame(&frame))
 		return;
 
 	depth_ensure_grid(frame.width, frame.height);
@@ -151,10 +151,12 @@ static void depth_step() {
 		(float)frame.width, (float)frame.height,
 		1.0f / (float)frame.width, 1.0f / (float)frame.height });
 
+	// As a matrix, so a scaled camera root scales the depth too
+	matrix root       = render_get_cam_final();
 	matrix depth_vp_l = depth_build_vp(&frame.views[0], frame.near_z, frame.far_z);
 	matrix depth_vp_r = depth_build_vp(&frame.views[1], frame.near_z, frame.far_z);
-	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_l", matrix_invert(depth_vp_l));
-	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_r", matrix_invert(depth_vp_r));
+	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_l", matrix_invert(depth_vp_l) * root);
+	material_set_matrix(depth_prepass_mat, "depth_view_proj_inv_r", matrix_invert(depth_vp_r) * root);
 
 	render_add_mesh(depth_grid_mesh, depth_prepass_mat, matrix_identity, {1,1,1,1}, render_layer_0);
 }

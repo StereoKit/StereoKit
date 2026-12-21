@@ -3,6 +3,7 @@
 // Copyright (c) 2026 Nick Klingensmith
 
 #include "frustum.h"
+#include "../device.h"
 
 #include <math.h>
 #include <float.h>
@@ -17,8 +18,6 @@ enum {
 	frustum_near,
 	frustum_far,
 };
-
-const int32_t views_max = 4;
 
 ///////////////////////////////////////////
 
@@ -185,9 +184,9 @@ frustum_t views_frustum_total(const view_info_t* views, int32_t count, float nea
 
 frustum_t views_frustum_overlap(const view_info_t* views, int32_t count, float near_plane, float far_plane) {
 	if (count <= 0) return {};
-	if (count > views_max) count = views_max;
+	if (count > device_display_view_max) count = device_display_view_max;
 
-	frustum_t view_frustums[views_max];
+	frustum_t view_frustums[device_display_view_max];
 	float     near_z = FLT_MAX;
 	float     far_z  = -FLT_MAX;
 	for (int32_t v = 0; v < count; v++) {

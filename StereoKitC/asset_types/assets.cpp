@@ -157,42 +157,32 @@ bool assets_exists(id_hash_t id, asset_type_ type) {
 
 ///////////////////////////////////////////
 
-asset_find_ assets_find_or_create(const char* id, asset_type_ type, void** out_asset) {
-	if (!assets_session_check()) { *out_asset = nullptr; return asset_find_created; }
+bool assets_claim_id(void** ref_asset, const char* id) {
+	asset_header_t* asset = (asset_header_t*)*ref_asset;
+	id_hash_t       hash  = hash_string(id);
+	char*           text  = string_copy(id);
+	asset_header_t* owner = nullptr;
 
-	id_hash_t   hash   = hash_string(id);
-	asset_find_ result = asset_find_created;
 	ft_mutex_lock(assets_lock);
 	for (int32_t i = 0; i < assets.count; i++) {
-		if (assets[i]->id == hash && assets[i]->type == type && assets_try_addref(assets[i])) {
-			result     = asset_find_found;
-			*out_asset = assets[i];
+		if (assets[i] != asset && assets[i]->id == hash && assets[i]->type == asset->type && assets_try_addref(assets[i])) {
+			owner = assets[i];
 			break;
 		}
 	}
-	if (result == asset_find_created) {
-		asset_header_t* header = assets_allocate_no_add(type, nullptr);
-		header->id      = hash;
-		header->id_text = string_copy(id);
-		assets.add(header);
-
-		*out_asset = header;
+	if (owner == nullptr) {
+		char* old_text = asset->id_text;
+		asset->id      = hash;
+		asset->id_text = text;
+		text           = old_text;
 	}
 	ft_mutex_unlock(assets_lock);
-	return result;
-}
 
-///////////////////////////////////////////
-
-void assets_unique_name(asset_type_ type, const char *root_name, char *dest, int dest_size) {
-	snprintf(dest, dest_size, "%s", root_name);
-	id_hash_t id    = hash_string(dest);
-	int       count = 1;
-	while (assets_exists(id, type)) {
-		snprintf(dest, dest_size, "%s%d", root_name, count);
-		id = hash_string(dest);
-		count += 1;
-	}
+	sk_free(text);
+	if (owner == nullptr) return true;
+	assets_releaseref(asset);
+	*ref_asset = owner;
+	return false;
 }
 
 ///////////////////////////////////////////

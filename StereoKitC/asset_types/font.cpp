@@ -346,7 +346,6 @@ font_t font_create_files(const char **files, int32_t file_count) {
 	if (result != nullptr)
 		return result;
 	result = (font_t)assets_allocate(asset_type_font);
-	assets_set_id(&result->header, file_id);
 
 	// Load relevant fonts
 	result->font_ids.resize(file_count);
@@ -361,6 +360,7 @@ font_t font_create_files(const char **files, int32_t file_count) {
 		return nullptr;
 	}
 
+	if (!assets_claim_id((void**)&result, file_id)) return result;
 	font_list.add(result);
 	return result;
 }
@@ -751,7 +751,6 @@ font_t font_create_family(const char* font_family) {
 	// as trailing - css-resolved family files first, then any remaining
 	// specials in their original order.
 	font_t result = (font_t)assets_allocate(asset_type_font);
-	assets_set_id(&result->header, file_id);
 
 	int32_t leading_end = tokens.count;
 	for (int32_t i = 0; i < tokens.count; i++) {
@@ -787,6 +786,7 @@ font_t font_create_family(const char* font_family) {
 		font_release(result);
 		return nullptr;
 	}
+	if (!assets_claim_id((void**)&result, file_id)) return result;
 	font_list.add(result);
 	return result;
 }

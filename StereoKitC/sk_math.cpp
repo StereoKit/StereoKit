@@ -570,7 +570,6 @@ bool32_t sphere_ray_intersect(sphere_t sphere, ray_t ray, vec3 *out_pt) {
 	// Like bounds_ray_intersect, a ray starting inside hits at its origin.
 	*out_pt = ray.pos + ray.dir * (t_near < 0 ? 0 : t_near);
 	return true;
-	//return vec2(-b - h, -b + h);
 }
 
 ///////////////////////////////////////////

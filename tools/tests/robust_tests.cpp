@@ -6,6 +6,8 @@
 
 #include <stereokit.h>
 #include <stereokit_ui.h>
+#include <libraries/atomic_util.h>
+#include <libraries/ferr_thread.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -212,6 +214,73 @@ static void rt_memory_ids() {
 
 ///////////////////////////////////////////
 
+static const int32_t RT_THREADS = 8;
+static const int32_t RT_ROUNDS  = 60;
+
+struct rt_race_t {
+	int32_t started;
+	int32_t finished;
+	int32_t round;
+	model_t models[RT_THREADS];
+	mesh_t  meshes[RT_THREADS];
+	tex_t   texs  [RT_THREADS];
+	sound_t sounds[RT_THREADS];
+};
+
+static const char rt_race_ply[] =
+	"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
+	"element face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n";
+static const uint8_t rt_race_wav[48] = { 'R','I','F','F', 40,0,0,0, 'W','A','V','E', 'f','m','t',' ', 16,0,0,0, 1,0, 1,0,
+	0x80,0xBB,0,0, 0x00,0x77,0x01,0, 2,0, 16,0, 'd','a','t','a', 4,0,0,0, 0,0,0,0 };
+static const uint8_t rt_race_tga[22] = { 0,0,2, 0,0,0,0,0, 0,0,0,0, 1,0,1,0, 32,8, 255,255,255,255 };
+
+static int32_t rt_race_thread(void* arg) {
+	rt_race_t* race = (rt_race_t*)arg;
+	int32_t    idx  = atomic_increment(&race->started) - 1;
+	while (atomic_load_i32_acq(&race->started) < RT_THREADS) {}
+
+	char id[64];
+	snprintf(id, sizeof(id), "rt_race_%d", race->round);
+	race->texs  [idx] = tex_create_mem  (id, rt_race_tga, sizeof(rt_race_tga));
+	race->sounds[idx] = sound_create_mem(id, rt_race_wav, sizeof(rt_race_wav));
+	race->models[idx] = model_create_mem(id, rt_race_ply, sizeof(rt_race_ply) - 1);
+	// The id the Model loader gives its own mesh, so this races the asset threads too
+	snprintf(id, sizeof(id), "rt_race_%d/mesh", race->round);
+	race->meshes[idx] = mesh_create_mem (id, rt_race_ply, sizeof(rt_race_ply) - 1);
+	atomic_increment(&race->finished);
+	return 0;
+}
+
+static void rt_same_id_threads() {
+	int32_t split = 0, split_mesh = 0, unloaded = 0;
+	for (int32_t r = 0; r < RT_ROUNDS; r++) {
+		rt_race_t race = {};
+		race.round = r;
+		for (int32_t t = 0; t < RT_THREADS; t++) ft_thread_create(rt_race_thread, &race);
+		while (atomic_load_i32_acq(&race.finished) < RT_THREADS) ft_yield();
+		rt_finish_loads();
+
+		mesh_t model_mesh = model_node_get_mesh(race.models[0], model_node_visual_index(race.models[0], 0));
+		if (model_mesh != race.meshes[0]) split_mesh += 1;
+		mesh_release(model_mesh);
+		for (int32_t t = 0; t < RT_THREADS; t++) {
+			if (race.models[t] != race.models[0] || race.meshes[t] != race.meshes[0] || race.texs[t] != race.texs[0] || race.sounds[t] != race.sounds[0]) split += 1;
+			if (model_asset_state(race.models[t]) != asset_state_loaded || mesh_asset_state (race.meshes[t]) != asset_state_loaded ||
+			    tex_asset_state  (race.texs  [t]) != asset_state_loaded || sound_asset_state(race.sounds[t]) != asset_state_loaded) unloaded += 1;
+			model_release(race.models[t]);
+			mesh_release (race.meshes[t]);
+			tex_release  (race.texs  [t]);
+			sound_release(race.sounds[t]);
+		}
+		sk_step(nullptr);
+	}
+	RT_CHECK(split      == 0, "threads loading the same id share one asset");
+	RT_CHECK(split_mesh == 0, "a Mesh and a Model loading the same file share the mesh");
+	RT_CHECK(unloaded   == 0, "assets loaded by racing threads all finish");
+}
+
+///////////////////////////////////////////
+
 static int32_t rt_ind_count(model_t model) {
 	if (model == nullptr || model_asset_state(model) < 0) return -1;
 	mesh_t  mesh  = model_node_get_mesh(model, model_node_visual_index(model, 0));
@@ -253,6 +322,16 @@ static void rt_draco() {
 	mesh_t mesh = model_node_visual_count(model) == 1 ? model_node_get_mesh(model, model_node_visual_index(model, 0)) : nullptr;
 	RT_CHECK(mesh != nullptr && mesh_get_ind_count(mesh) == 36 && mesh_get_vert_count(mesh) == 8, "a Draco mesh keeps its triangles and points");
 	mesh_release (mesh);
+	model_release(model);
+
+	// Exporters point identical primitives at one compressed view and its accessors.
+	static char shared[2560];
+	const char* single = rt_draco_gltf(79, 8, cube);
+	const char* meshes = strstr(single, "\"primitives\":[") + strlen("\"primitives\":[");
+	const char* end    = strstr(meshes, "]}],\"accessors\"");
+	snprintf(shared, sizeof(shared), "%.*s,%.*s%s", (int)(end - single), single, (int)(end - meshes), meshes, end);
+	model = rt_model("rt_draco_shared.gltf", shared);
+	RT_CHECK(model_node_visual_count(model) == 2, "primitives sharing one Draco view both load");
 	model_release(model);
 
 	log_info("[robust_test] Expected warning:");
@@ -415,6 +494,7 @@ int robust_tests_run() {
 	rt_animation      ();
 	rt_gltf           ();
 	rt_memory_ids     ();
+	rt_same_id_threads();
 	rt_draco          ();
 	rt_obj_stl_ply    ();
 	rt_texture        ();
