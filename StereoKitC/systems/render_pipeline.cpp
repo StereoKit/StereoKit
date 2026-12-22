@@ -154,8 +154,8 @@ void render_pipeline_draw() {
 			skr_vec3i_t dst = skr_tex_get_size(s->resolve_target);
 			material_set_vector2(s->present_mat, "uv_scale", vec2{ (float)width /  s->width, (float)height /  s->height });
 			material_set_vector2(s->present_mat, "uv_clamp", vec2{ (width-0.5f) / s->width, (height-0.5f) / s->height });
-			material_check_dirty(s->present_mat);
-			skr_renderer_blit(&s->present_mat->gpu_mat, s->resolve_target, skr_recti_t{ 0, 0, dst.x, dst.y });
+			skr_material_t* present_mat = material_resolve(s->present_mat, 0);
+			if (present_mat) skr_renderer_blit(present_mat, s->resolve_target, skr_recti_t{ 0, 0, dst.x, dst.y });
 		}
 	}
 
@@ -318,7 +318,7 @@ static void render_pipeline_surface_update_present(pipeline_surface_id surface_i
 		tex_set_address(surface->present_tex, tex_address_clamp);
 	}
 	// A resize swaps the GPU texture out from under the binding, but that
-	// changes the tex's meta hash, so material_check_dirty rebinds it.
+	// changes the tex's meta hash, so material_resolve rebinds it.
 	if (surface->present_tex->width != surface->width || surface->present_tex->height != surface->height)
 		tex_set_size(surface->present_tex, surface->width, surface->height, 1, surface->array_count, 1);
 	if (fresh)

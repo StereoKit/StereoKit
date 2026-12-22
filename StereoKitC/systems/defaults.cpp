@@ -5,6 +5,7 @@
 #include "../spherical_harmonics.h"
 #include "../shaders_builtin/shader_builtin.h"
 #include "../asset_types/font.h"
+#include "../asset_types/material.h"
 #include "../asset_types/texture_.h"
 #include "../libraries/default_controller_l.h"
 #include "../libraries/default_controller_r.h"
@@ -345,6 +346,9 @@ bool defaults_init() {
 	material_set_depth_write (sk_default_material_equirect, false);
 	material_set_depth_test  (sk_default_material_cubemap_downsample, depth_test_always);
 	material_set_depth_write (sk_default_material_cubemap_downsample, false);
+	// Holding these resolved keeps their pipelines compiled between conversions
+	material_resolve(sk_default_material_equirect,           0);
+	material_resolve(sk_default_material_cubemap_downsample, 0);
 
 	material_set_texture     (sk_default_material_font, "diffuse", sk_default_tex);
 	material_set_transparency(sk_default_material_font, transparency_blend);

@@ -2,6 +2,7 @@
 
 #include "skt_shadow.hlsl.h"
 #include "skt_shadow_caster.hlsl.h"
+#include "skt_shadow_caster_clip.hlsl.h"
 
 #include <stereokit.h>
 #include <stereokit_ui.h>
@@ -44,7 +45,8 @@ static tex_t                 old_reflection = {};
 ///////////////////////////////////////////
 
 static vec3 quantize_light_pos(vec3 pos, quat light_orientation, float texel_size);
-static model_t generate_shadow_model(material_t floor_mat, material_t material);
+static model_t generate_shadow_model(material_t floor_mat, material_t material, material_t leaf_mat);
+static tex_t   generate_leaves(int32_t size);
 
 ///////////////////////////////////////////
 
@@ -72,6 +74,24 @@ void demo_shadows_init() {
 	material_set_variant(shadow_mat, shadow_map_variant, caster_mat);
 	shader_release(shadow_shader);
 
+	// The leaf caster finds its texture on the leaf material. Only the caster's
+	// shader has a cutoff, but it's still set per material.
+	shader_t   leaf_caster_shader = shader_create_mem((void*)sks_skt_shadow_caster_clip_hlsl, sizeof(sks_skt_shadow_caster_clip_hlsl));
+	material_t leaf_caster_mat    = material_create(leaf_caster_shader);
+	material_set_cull       (leaf_caster_mat, cull_none);
+	material_set_depth_clamp(leaf_caster_mat, true);
+	shader_release(leaf_caster_shader);
+
+	material_t leaf_mat = material_copy(shadow_mat);
+	tex_t      leaf_tex = generate_leaves(512);
+	material_set_variant     (leaf_mat, shadow_map_variant, leaf_caster_mat);
+	material_set_cull        (leaf_mat, cull_none);
+	material_set_transparency(leaf_mat, transparency_msaa);
+	material_set_texture     (leaf_mat, "diffuse", leaf_tex);
+	material_set_float       (leaf_mat, "cutoff",  0.5f);
+	material_release(leaf_caster_mat);
+	tex_release     (leaf_tex);
+
 	// Create floor material (copy of shadow mat with texture)
 	material_t floor_mat = material_copy(shadow_mat);
 	tex_t floor_tex = tex_create_file("floor.png");
@@ -80,12 +100,13 @@ void demo_shadows_init() {
 	tex_release(floor_tex);
 
 	// Generate the model
-	shadow_model = generate_shadow_model(floor_mat, shadow_mat);
+	shadow_model = generate_shadow_model(floor_mat, shadow_mat, leaf_mat);
 
 	// Clean up materials (model keeps references)
 	material_release(caster_mat);
 	material_release(shadow_mat);
 	material_release(floor_mat);
+	material_release(leaf_mat);
 
 	// Set up initial pose
 	shadow_model_pose.position    = vec3{0, -0.5f, -0.5f};
@@ -191,7 +212,27 @@ void demo_shadows_shutdown() {
 
 ///////////////////////////////////////////
 
-static model_t generate_shadow_model(material_t floor_mat, material_t material) {
+// Round leaves with soft edges, 2 across and 5 down to suit a tall column
+static tex_t generate_leaves(int32_t size) {
+	color32* colors = (color32*)malloc(sizeof(color32) * size * size);
+	for (int32_t y = 0; y < size; y++) {
+		for (int32_t x = 0; x < size; x++) {
+			float cell_x = fmodf(x * 2.0f / size, 1) - 0.5f;
+			float cell_y = fmodf(y * 5.0f / size, 1) - 0.5f;
+			float alpha  = (0.42f - sqrtf(cell_x*cell_x + cell_y*cell_y)) * 40 + 0.5f;
+			alpha = fminf(1, fmaxf(0, alpha));
+			colors[x + y * size] = color32{ 90, 160, 70, (uint8_t)(alpha * 255) };
+		}
+	}
+	tex_t result = tex_create(tex_type_image, tex_format_rgba32);
+	tex_set_colors(result, size, size, colors);
+	free(colors);
+	return result;
+}
+
+///////////////////////////////////////////
+
+static model_t generate_shadow_model(material_t floor_mat, material_t material, material_t leaf_mat) {
 	const float width   = 0.5f;
 	const float height  = 0.5f;
 	vec3 size_min = {0.04f, 0.04f, 0.04f};
@@ -218,7 +259,7 @@ static model_t generate_shadow_model(material_t floor_mat, material_t material) 
 
 		char name[32];
 		snprintf(name, sizeof(name), "Cube%d", i);
-		model_node_add(model, name, matrix_ts(vec3{x, 0.01f + size.y/2, y}, size), cube_mesh, material);
+		model_node_add(model, name, matrix_ts(vec3{x, 0.01f + size.y/2, y}, size), cube_mesh, i % 2 == 0 ? material : leaf_mat);
 	}
 
 	mesh_release(cube_mesh);

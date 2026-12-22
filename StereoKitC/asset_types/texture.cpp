@@ -214,10 +214,15 @@ static_assert((int32_t)tex_format_r8      == (int32_t)skr_tex_fmt_r8,      "tex_
 static_assert((int32_t)tex_format_etc1_rgb== (int32_t)skr_tex_fmt_etc1_rgb,"tex_format_ is out of sync with skr_tex_fmt_");
 static_assert((int32_t)tex_format_yuv420p == (int32_t)skr_tex_fmt_yuv420p, "tex_format_ is out of sync with skr_tex_fmt_");
 
+int32_t tex_change_count = 0;
+
+///////////////////////////////////////////
+
 // Swaps in a new GPU image, so readers never see an invalid handle.
 static void tex_swap_gpu(tex_t tex, skr_tex_t gpu) {
 	skr_tex_t old = tex->gpu_tex;
 	tex->gpu_tex  = gpu;
+	atomic_increment(&tex_change_count);
 	if (skr_tex_is_valid(&old)) skr_tex_destroy(&old);
 }
 
@@ -638,6 +643,15 @@ static void* tex_flatten_layers(tex_format_ format, int32_t width, int32_t heigh
 
 ///////////////////////////////////////////
 
+// Uploads submit before they land, or another thread could draw an image that
+// hasn't been filled yet. Ending a nested scope doesn't submit, so that flushes.
+static void tex_upload_cmd_end(bool nested) {
+	if (nested) skr_cmd_flush();
+	skr_cmd_end();
+}
+
+///////////////////////////////////////////
+
 // Mips are generated on a staging copy in the source format, so they filter
 // at full precision, and then the encoded result is swapped in.
 static void tex_upload_compressed(tex_t tex, const tex_upload_t* upload) {
@@ -657,6 +671,7 @@ static void tex_upload_compressed(tex_t tex, const tex_upload_t* upload) {
 	tex_data.mip_count   = upload->mip_count;
 	tex_data.layer_count = upload->array_count;
 
+	bool nested = skr_cmd_is_active();
 	skr_cmd_begin();
 	skr_tex_t staging = {};
 	skr_tex_create((skr_tex_fmt_)upload->format, flags, sampler, { upload->width, upload->height, array ? upload->array_count : 1 }, 1, gen_mips ? 0 : upload->mip_count, &tex_data, &staging);
@@ -674,7 +689,7 @@ static void tex_upload_compressed(tex_t tex, const tex_upload_t* upload) {
 			result = staging;
 		}
 	}
-	skr_cmd_end();
+	tex_upload_cmd_end(nested);
 
 	tex_land(tex, result, upload->width, upload->height, 1, format);
 	// Same as _tex_set_color_flat, new content makes cached lighting stale.
@@ -1200,18 +1215,23 @@ tex_t tex_create_cubemap_file(const char *cubemap_file, tex_data_ flags, int32_t
 		skr_tex_t equirect;
 		skr_tex_create((skr_tex_fmt_)data->color_format, skr_tex_flags_readable, equirect_sampler, {data->color_width, data->color_height, 1}, 1, 0, &tex_data, &equirect);
 
-		// Make the material for converting equirect to cubemap. Copying the
-		// default material keeps this task's source private, while its
-		// pipeline stays compiled with the default. The source is a raw
-		// staging texture with no asset wrapper, so it binds at the skr level.
-		material_t convert_mat = material_copy(sk_default_material_equirect);
-		skr_material_set_tex(&convert_mat->gpu_mat, "source", &equirect);
+		// Shared GPU materials are main thread only, so this makes its own.
+		skr_material_t convert_mat = {};
+		if (!material_create_private(sk_default_material_equirect, &convert_mat)) {
+			skr_tex_destroy(&equirect);
+			skr_tex_destroy(&cube);
+			skr_cmd_end();
+			tex_write_end(tex);
+			data->error = asset_state_error;
+			return asset_action_fail;
+		}
+		skr_material_set_tex(&convert_mat, "source", &equirect);
 
 		// Convert the equirect into the cubemap's only mip level
 		skr_recti_t bounds = { 0, 0, size.x, size.y };
-		skr_renderer_blit(&convert_mat->gpu_mat, &cube, bounds);
+		skr_renderer_blit(&convert_mat, &cube, bounds);
 
-		material_release(convert_mat);
+		skr_material_destroy(&convert_mat);
 		skr_tex_destroy(&equirect);
 
 		skr_tex_t   result = cube;
@@ -1545,6 +1565,8 @@ void tex_set_fallback(tex_t texture, tex_t fallback) {
 	texture->meta_hash = fallback == nullptr
 		? tex_meta_hash(texture )
 		: tex_meta_hash(fallback);
+	// This also covers tex_set_surface, which always ends up here
+	atomic_increment(&tex_change_count);
 }
 
 ///////////////////////////////////////////
@@ -1768,6 +1790,8 @@ static void _tex_set_color_flat(tex_t texture, tex_format_ format, int32_t width
 	}
 
 	bool gen_mips = tex_gens_mips(texture->type, format) && mip_count <= 1;
+	bool nested   = skr_cmd_is_active();
+	skr_cmd_begin();
 	if (!valid || different_size || different_msaa || different_fmt || !dynamic) {
 		skr_tex_flags_    flags   = tex_type_to_skr_flags(texture->type, format);
 		skr_tex_sampler_t sampler = tex_get_skr_sampler(texture);
@@ -1787,16 +1811,18 @@ static void _tex_set_color_flat(tex_t texture, tex_format_ format, int32_t width
 		} else if (gen_mips && flat_data != nullptr) {
 			skr_tex_generate_mips(&new_tex, nullptr);
 		}
+		tex_upload_cmd_end(nested);
 		tex_land(texture, new_tex, width, height, depth, format);
 
 		if (texture->depth_buffer != nullptr) {
 			tex_set_size   (texture->depth_buffer, width, height, 1, texture->gpu_tex.layer_count, multisample);
 			tex_set_zbuffer(texture, texture->depth_buffer);
 		}
-	} else if (flat_data != nullptr) {
+	} else {
 		// Dynamic textures update in place
 		skr_tex_set_data(&texture->gpu_tex, &tex_data);
 		if (gen_mips) skr_tex_generate_mips(&texture->gpu_tex, nullptr);
+		tex_upload_cmd_end(nested);
 	}
 
 	// New content makes cached lighting stale, but the cache keeps answering
@@ -1895,17 +1921,11 @@ static void tex_upload_run(tex_t tex, tex_upload_t* upload) {
 
 // Between tex_write_begin and end, so uploads land in order.
 static void tex_upload_drain(tex_t tex) {
-	// Submit before returning, since the next drain may be on another thread
-	// and destroy what this one uploaded.
-	bool was_active = skr_cmd_is_active();
-	skr_cmd_begin();
 	tex_upload_t* upload;
 	while ((upload = (tex_upload_t*)atomic_exchange_ptr(&tex->upload_pending, nullptr)) != nullptr) {
 		if (tex_write_claim(tex, upload->write)) tex_upload_run (tex, upload);
 		else                                     tex_upload_free(upload);
 	}
-	if (was_active) skr_cmd_flush();
-	skr_cmd_end();
 }
 
 ///////////////////////////////////////////
@@ -2166,6 +2186,7 @@ void tex_set_options(tex_t texture, tex_sample_ sample, tex_address_ address_mod
 	texture->sample_comp  = compare;
 
 	_tex_set_options(&texture->gpu_tex, sample, address_mode, texture->sample_comp, anisotropy_level);
+	atomic_increment(&tex_change_count);
 	tex_update_label(texture);
 }
 
@@ -2372,7 +2393,9 @@ void tex_set_meta(tex_t texture, int32_t width, int32_t height, int32_t depth, i
 	texture->format      = format;
 
 	if (texture->fallback == nullptr) {
+		uint64_t prev = texture->meta_hash;
 		texture->meta_hash = tex_meta_hash(texture);
+		if (texture->meta_hash != prev) atomic_increment(&tex_change_count);
 	}
 
 	// Make sure the asset knows it now has meta values, but don't overwrite
@@ -2835,17 +2858,18 @@ static asset_action_result_ tex_reflection_generate(asset_task_t*, asset_header_
 
 	skr_cmd_begin();
 
-	// Fill the base level from the source, box filtered in one pass. Copying
-	// the default material keeps this task's parameters private, while its
-	// pipeline stays compiled with the default.
+	// Fill the base level from the source, box filtered in one pass.
+	// Shared GPU materials are main thread only, so this makes its own.
 	{
 		material_t downsample_mat = material_copy(sk_default_material_cubemap_downsample);
 		material_set_texture(downsample_mat, "source", source);
 		material_set_float  (downsample_mat, "size_ratio", (float)source->width / (float)size);
 
-		skr_recti_t bounds = { 0, 0, size, size };
-		skr_renderer_blit(&downsample_mat->gpu_mat, target, bounds);
-
+		skr_material_t gpu_mat = {};
+		if (material_create_private(downsample_mat, &gpu_mat)) {
+			skr_renderer_blit(&gpu_mat, target, skr_recti_t{ 0, 0, size, size });
+			skr_material_destroy(&gpu_mat);
+		}
 		material_release(downsample_mat);
 	}
 

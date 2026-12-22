@@ -361,6 +361,7 @@ target_sources(StereoKitC PRIVATE
   StereoKitC/asset_types/font.cpp
   StereoKitC/asset_types/material.h
   StereoKitC/asset_types/material.cpp
+  StereoKitC/asset_types/material_gpu.cpp
   StereoKitC/asset_types/mesh.h
   StereoKitC/asset_types/mesh_.h
   StereoKitC/asset_types/mesh.cpp
@@ -986,6 +987,7 @@ if (SK_BUILD_TESTS)
     Examples/StereoKitCTest/Shaders/skt_light_only.hlsl
     Examples/StereoKitCTest/Shaders/skt_shadow.hlsl
     Examples/StereoKitCTest/Shaders/skt_shadow_caster.hlsl
+    Examples/StereoKitCTest/Shaders/skt_shadow_caster_clip.hlsl
     Examples/StereoKitCTest/Shaders/skt_vert_custom.hlsl
     Examples/StereoKitCTest/Shaders/skt_postfx_vignette.hlsl
     Examples/StereoKitCTest/Shaders/skt_postfx_invert.hlsl
@@ -1037,6 +1039,8 @@ if (SK_BUILD_TESTS AND NOT ANDROID AND NOT SK_BUILD_SHARED_LIBS)
     tools/tests/frustum_tests.cpp
     tools/tests/robust_tests.h
     tools/tests/robust_tests.cpp
+    tools/tests/material_tests.h
+    tools/tests/material_tests.cpp
   )
 
   # See the StereoKitCTest note: pin the standard so u8 literals stay char.

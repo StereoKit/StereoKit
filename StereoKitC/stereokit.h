@@ -2221,7 +2221,7 @@ SK_API void              material_set_depth_write (material_t material, bool32_t
 SK_API void              material_set_depth_clamp (material_t material, bool32_t clamp_enabled);
 SK_API void              material_set_queue_offset(material_t material, int32_t offset);
 SK_API void              material_set_chain       (material_t material, material_t chain_material);
-SK_API void              material_set_variant     (material_t material, int32_t variant_idx, material_t variant_material);
+SK_API void              material_set_variant     (material_t material, int32_t variant_idx, material_t shared_variant);
 SK_API transparency_     material_get_transparency(material_t material);
 SK_API cull_             material_get_cull        (material_t material);
 SK_API bool32_t          material_get_wireframe   (material_t material);
@@ -2265,6 +2265,7 @@ SK_API void              material_set_param       (material_t material, const ch
 SK_API void              material_set_param_id    (material_t material, id_hash_t   id,   material_param_ type, const void *value);
 SK_API bool32_t          material_get_param       (material_t material, const char *name, material_param_ type, void *out_value);
 SK_API bool32_t          material_get_param_id    (material_t material, id_hash_t   id,   material_param_ type, void *out_value);
+SK_API void              material_reset_param     (material_t material, const char *name);
 SK_API void              material_get_param_info  (material_t material, int32_t index, char **out_name, material_param_ *out_type);
 SK_API int32_t           material_get_param_count (material_t material);
 SK_API void              material_set_shader      (material_t material, shader_t shader);

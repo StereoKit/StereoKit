@@ -122,6 +122,7 @@ void shader_release(shader_t shader) {
 ///////////////////////////////////////////
 
 void shader_destroy(shader_t shader) {
+	material_cache_drop_shader(shader);
 	skr_shader_destroy(&shader->gpu_shader);
 	*shader = {};
 }

@@ -711,6 +711,7 @@ void assets_shutdown() {
 	// Destroy in reverse, as assets_destroy will _remove_ the item from the
 	// assets array on destroy!
 	assets_alive = false;
+	material_cache_shutdown();
 	for (int32_t i = assets.count-1; i >= 0; i--) {
 		// mark as no refs, or assets_destroy will not be pleased.
 		assets[i]->refs = 0;
