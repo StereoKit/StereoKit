@@ -76,9 +76,6 @@ on:
         type: string
         required: false
         default: 'preview'
-    secrets:
-      NUGET_KEY:
-        required: true
 
 permissions:
   contents: write
@@ -273,6 +270,10 @@ jobs:
   build-package:
     runs-on: ubuntu-latest
     needs: [build-windows, build-linux, build-macos]
+    permissions:
+      contents: write
+      actions: write
+      id-token: write
 
     steps:
     - uses: actions/checkout@v4
@@ -301,10 +302,18 @@ jobs:
       shell: pwsh
       run: ./tools/Set-Version.ps1 -major ${{inputs.major}} -minor ${{inputs.minor}} -patch ${{inputs.patch}} -pre ${{inputs.pre}} -preName ${{inputs.preName}}
 
+    # The nuget.org trusted publishing policy must name this file, not its callers.
+    - name: NuGet Login
+      if: inputs.upload == true
+      id: nuget
+      uses: NuGet/login@v1
+      with:
+        user: StereoKit
+
     - name: Build Package and Upload
       if: inputs.upload == true
       shell: pwsh
-      run: ./tools/Build-Nuget.ps1 -nobuild -notest -upload -key ${{ secrets.NUGET_KEY }}
+      run: ./tools/Build-Nuget.ps1 -nobuild -notest -upload -key ${{ steps.nuget.outputs.NUGET_API_KEY }}
 
     - name: Build Package without Upload
       if: inputs.upload == false
