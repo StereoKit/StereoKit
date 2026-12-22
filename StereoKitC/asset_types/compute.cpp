@@ -460,8 +460,7 @@ void compute_get_param_info(compute_t compute, int32_t index, char **out_name, m
 	} else {
 		int32_t res_idx = index - buffer_ct;
 		if (out_type != nullptr) {
-			skr_register_ reg = (skr_register_)meta->resources[res_idx].bind.register_type;
-			*out_type = (reg == skr_register_readwrite || reg == skr_register_read_buffer)
+			*out_type = shader_register_is_buffer(meta->resources[res_idx].bind.register_type)
 				? material_param_buffer
 				: material_param_texture;
 		}

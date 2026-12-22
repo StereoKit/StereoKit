@@ -37,6 +37,13 @@ class TestSpecConstants : ITest
 		Tests.Test(() => _matOverride.GetBool ("USE_TINT")    == false);
 		Tests.Test(() => _matOverride.GetUInt ("BLUE_SCALE")  == 12);
 
+		// Raw data and un-setting reach spec constants too.
+		_matOverride.SetData("COLOR_STEPS", 6);
+		Tests.Test(() => _matOverride.GetInt("COLOR_STEPS") == 6);
+		_matOverride["COLOR_STEPS"] = null;
+		Tests.Test(() => _matOverride.GetInt("COLOR_STEPS") == 2);
+		_matOverride.SetInt("COLOR_STEPS", 4);
+
 		// Regression: overrides must survive an unrelated pipeline-state change
 		// (cull/transparency both rebuild the pipeline via material_build_info).
 		_matOverride.FaceCull     = Cull.Front;

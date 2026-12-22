@@ -3,24 +3,16 @@
 #include "texture.h"
 #include "compute_buffer.h"
 #include "../libraries/stref.h"
-#include "../libraries/array.h"
+#include "../libraries/atomic_util.h"
 #include "../sk_memory.h"
 #include "../systems/defaults.h"
 
-#include <stdio.h>
 #include <string.h>
-#include <math.h>
 
 namespace sk {
 
 ///////////////////////////////////////////
 // Shader declarations                   //
-///////////////////////////////////////////
-
-static bool shader_register_is_buffer(uint8_t register_type) {
-	return register_type == skr_register_read_buffer || register_type == skr_register_readwrite;
-}
-
 ///////////////////////////////////////////
 
 int32_t shader_find_decl(const shader_t shader, material_prop_ kind, id_hash_t name) {
@@ -121,55 +113,89 @@ static const sksc_shader_var_t* decl_var(material_decl_t decl) {
 // Properties                            //
 ///////////////////////////////////////////
 
-static int32_t material_prop_idx(const material_t material, material_prop_ kind, id_hash_t name) {
-	for (int32_t i = 0; i < material->props.count; i++)
-		if (material->props[i].name == name && material->props[i].kind == kind) return i;
-	return -1;
+static material_prop_t* material_skip_unset(material_prop_t *prop) {
+	while (prop != nullptr && !atomic_load_i32_acq(&prop->set)) prop = prop->next;
+	return prop;
+}
+
+///////////////////////////////////////////
+
+material_prop_t* material_first_prop(const material_t material) {
+	return material_skip_unset((material_prop_t*)atomic_load_ptr_acq(&material->props));
+}
+
+///////////////////////////////////////////
+
+material_prop_t* material_next_prop(const material_prop_t *prop) {
+	return material_skip_unset(prop->next);
+}
+
+///////////////////////////////////////////
+
+static material_prop_t* material_edit_prop(material_t material, material_prop_ kind, id_hash_t name) {
+	material_prop_t *prop = material_first_prop(material);
+	while (prop != nullptr && (prop->name != name || prop->kind != kind)) prop = material_next_prop(prop);
+	return prop;
 }
 
 ///////////////////////////////////////////
 
 const material_prop_t* material_find_prop(const material_t material, material_prop_ kind, id_hash_t name) {
-	int32_t idx = material_prop_idx(material, kind, name);
-	return idx < 0 ? nullptr : &material->props[idx];
+	return material_edit_prop(material, kind, name);
 }
 
 ///////////////////////////////////////////
 
 const uint8_t* material_prop_data(const material_prop_t *prop) {
-	return prop->size > sizeof(prop->small) ? prop->large : prop->small;
+	return (const uint8_t*)(prop + 1);
 }
 
 ///////////////////////////////////////////
 
-static void material_prop_free(material_prop_t *prop) {
-	if      (prop->kind & material_prop_asset)                                      assets_releaseref(prop->asset);
-	else if (prop->kind == material_prop_value && prop->size > sizeof(prop->small)) sk_free(prop->large);
-	*prop = {};
+// Un-set until it's published, so fill the content in first
+static material_prop_t* material_prop_alloc(material_t material, material_prop_ kind, id_hash_t name, uint16_t type, uint32_t size) {
+	material_prop_t *result = (material_prop_t*)sk_calloc(sizeof(material_prop_t) + size);
+	result->name = name;
+	result->kind = kind;
+	result->type = type;
+	result->size = size;
+	do    { result->next = (material_prop_t*)atomic_load_ptr_acq(&material->props); }
+	while (!atomic_cas_ptr(&material->props, result->next, result));
+	return result;
 }
 
 ///////////////////////////////////////////
 
-static void material_prop_remove(material_t material, int32_t idx) {
-	material_prop_free(&material->props[idx]);
-	material->props.remove(idx);
+// Same as alloc, but reuses a matching un-set property if there is one
+static material_prop_t* material_prop_claim(material_t material, material_prop_ kind, id_hash_t name, uint16_t type, uint32_t size) {
+	for (material_prop_t *prop = (material_prop_t*)atomic_load_ptr_acq(&material->props); prop != nullptr; prop = prop->next)
+		if (!prop->set && prop->name == name && prop->kind == kind && prop->type == type && prop->size == size) return prop;
+	return material_prop_alloc(material, kind, name, type, size);
 }
 
 ///////////////////////////////////////////
 
-static uint8_t* material_prop_add_value(material_t material, const sksc_shader_var_t *var, const uint8_t *opt_data) {
-	material_prop_t prop = {};
-	prop.name = var->name_hash;
-	prop.kind = material_prop_value;
-	prop.type = var->type;
-	prop.size = var->size;
-	if (prop.size > sizeof(prop.small)) prop.large = (uint8_t*)sk_malloc(prop.size);
+static void material_prop_publish(material_prop_t *prop) {
+	atomic_store_i32_rel(&prop->set, 1);
+}
 
-	int32_t  idx  = material->props.add(prop);
-	uint8_t *data = (uint8_t*)material_prop_data(&material->props[idx]);
-	if (opt_data != nullptr) memcpy(data, opt_data, prop.size);
-	else                     memset(data, 0,        prop.size);
-	return data;
+///////////////////////////////////////////
+
+static void material_prop_unset(material_prop_t *prop) {
+	atomic_store_i32_rel(&prop->set, 0);
+	if (prop->kind & material_prop_asset) assets_releaseref(prop->asset);
+}
+
+///////////////////////////////////////////
+
+// Starts from the declaration's default, then data covers the start of it
+static void material_prop_add_value(material_t material, const sksc_shader_var_t *var, const uint8_t *opt_default, const void *data, uint32_t data_size) {
+	material_prop_t *prop = material_prop_claim(material, material_prop_value, var->name_hash, var->type, var->size);
+	uint8_t         *dest = (uint8_t*)material_prop_data(prop);
+	if (opt_default != nullptr) memcpy(dest, opt_default, var->size);
+	else                        memset(dest, 0,           var->size);
+	memcpy(dest, data, data_size);
+	material_prop_publish(prop);
 }
 
 ///////////////////////////////////////////
@@ -200,21 +226,16 @@ static void material_write_value(material_t material, material_decl_t decl, uint
 	uint32_t                 size = shader_var_copy_size(var, count);
 	if (size == 0) return;
 
-	int32_t idx = material_prop_idx(material, material_prop_value, var->name_hash);
-	if (idx >= 0 && (material->props[idx].type != var->type || material->props[idx].size != var->size)) {
-		material_prop_remove(material, idx);
-		idx = -1;
-	}
-
-	uint8_t *dest;
-	if (idx >= 0) {
-		dest = (uint8_t*)material_prop_data(&material->props[idx]);
+	material_prop_t *prop = material_edit_prop(material, material_prop_value, var->name_hash);
+	if (prop != nullptr && prop->type == var->type && prop->size == var->size) {
+		uint8_t *dest = (uint8_t*)material_prop_data(prop);
 		if (memcmp(dest, data, size) == 0) return;
+		memcpy(dest, data, size);
 	} else {
-		dest = material_prop_add_value(material, var, shader_value_default(decl.shader, var));
+		if (prop != nullptr) material_prop_unset(prop);
+		material_prop_add_value(material, var, shader_value_default(decl.shader, var), data, size);
 	}
-	memcpy(dest, data, size);
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -223,42 +244,39 @@ static void material_write_spec(material_t material, material_decl_t decl, doubl
 	const sksc_shader_spec_constant_t *sc = &decl.shader->gpu_shader.meta.spec_constants[decl.idx];
 	value = spec_constant_value(sc, spec_constant_bits(sc, value));
 
-	int32_t idx = material_prop_idx(material, material_prop_spec, sc->name_hash);
-	if (idx < 0) {
-		material_prop_t prop = {};
-		prop.name = sc->name_hash;
-		prop.kind = material_prop_spec;
-		prop.spec = value;
-		material->props.add(prop);
+	material_prop_t *prop = material_edit_prop(material, material_prop_spec, sc->name_hash);
+	if (prop != nullptr) {
+		if (prop->spec == value) return;
+		prop->spec = value;
 	} else {
-		if (material->props[idx].spec == value) return;
-		material->props[idx].spec = value;
+		prop = material_prop_claim(material, material_prop_spec, sc->name_hash, 0, 0);
+		prop->spec = value;
+		material_prop_publish(prop);
 	}
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
 
 // Holds its own reference, null goes back to the shader default or a global
 static void material_write_asset(material_t material, material_prop_ kind, id_hash_t name, asset_header_t *opt_asset) {
-	int32_t idx = material_prop_idx(material, kind, name);
+	material_prop_t *prop = material_edit_prop(material, kind, name);
 	if (opt_asset == nullptr) {
-		if (idx < 0) return;
-		material_prop_remove(material, idx);
-	} else if (idx < 0) {
-		material_prop_t prop = {};
-		prop.name  = name;
-		prop.kind  = kind;
-		prop.asset = opt_asset;
+		if (prop == nullptr) return;
+		material_prop_unset(prop);
+	} else if (prop == nullptr) {
 		assets_addref(opt_asset);
-		material->props.add(prop);
+		prop = material_prop_claim(material, kind, name, 0, 0);
+		atomic_store_ptr(&prop->asset, opt_asset);
+		material_prop_publish(prop);
 	} else {
-		if (material->props[idx].asset == opt_asset) return;
+		asset_header_t *old = prop->asset;
+		if (old == opt_asset) return;
 		assets_addref    (opt_asset);
-		assets_releaseref(material->props[idx].asset);
-		material->props[idx].asset = opt_asset;
+		atomic_store_ptr (&prop->asset, opt_asset);
+		assets_releaseref(old);
 	}
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -320,13 +338,19 @@ static void material_get_value(const material_t material, const char *name, sksc
 
 ///////////////////////////////////////////
 
+static double material_read_spec(const material_t material, material_decl_t decl) {
+	const sksc_shader_spec_constant_t *sc   = &decl.shader->gpu_shader.meta.spec_constants[decl.idx];
+	const material_prop_t             *prop = material_find_prop(material, material_prop_spec, sc->name_hash);
+	return spec_constant_value(sc, prop ? spec_constant_bits(sc, prop->spec) : sc->default_value);
+}
+
+///////////////////////////////////////////
+
 static bool material_get_spec(const material_t material, const char *name, double *out_value) {
 	material_decl_t decl = material_find_decl(material, material_prop_value | material_prop_spec, hash_string(name));
 	if (decl.shader == nullptr || decl.kind != material_prop_spec) return false;
 
-	const sksc_shader_spec_constant_t *sc   = &decl.shader->gpu_shader.meta.spec_constants[decl.idx];
-	const material_prop_t             *prop = material_find_prop(material, material_prop_spec, sc->name_hash);
-	*out_value = spec_constant_value(sc, prop ? spec_constant_bits(sc, prop->spec) : sc->default_value);
+	*out_value = material_read_spec(material, decl);
 	return true;
 }
 
@@ -335,27 +359,26 @@ static bool material_get_spec(const material_t material, const char *name, doubl
 // Drops properties that no attached shader declares any more, and refits
 // values whose size changed.
 static void material_prune_props(material_t material) {
-	for (int32_t i = material->props.count - 1; i >= 0; i--) {
-		material_prop_t *prop = &material->props[i];
-		material_decl_t  decl = material_find_decl(material, prop->kind, prop->name);
+	for (material_prop_t *prop = material_first_prop(material); prop != nullptr; prop = material_next_prop(prop)) {
+		material_decl_t decl = material_find_decl(material, prop->kind, prop->name);
 
-		bool keep = decl.shader != nullptr;
+		bool keep   = decl.shader != nullptr;
+		bool resize = false;
 		if (keep && prop->kind == material_prop_value) {
 			const sksc_shader_var_t *var = decl_var(decl);
-			keep = var->type == prop->type;
-			if (keep && var->size != prop->size) {
-				material_prop_t old = *prop;
-				material->props.remove(i);
-				uint8_t *dest = material_prop_add_value(material, var, shader_value_default(decl.shader, var));
-				memcpy(dest, material_prop_data(&old), old.size < var->size ? old.size : var->size);
-				material_prop_free(&old);
-				continue;
-			}
+			keep   = var->type == prop->type && var->size == prop->size;
+			resize = var->type == prop->type && var->size != prop->size;
 		} else if (keep && prop->kind == material_prop_constant) {
 			const material_buffer_t buffer = (material_buffer_t)prop->asset;
 			keep = material_buffer_gpu_size(buffer->size) >= (int32_t)decl.shader->gpu_shader.meta.buffers[decl.idx].size;
 		}
-		if (!keep) material_prop_remove(material, i);
+		if (!keep) material_prop_unset(prop);
+
+		// Added after un-setting the old one, so a copy can't end up with both
+		if (resize) {
+			const sksc_shader_var_t *var = decl_var(decl);
+			material_prop_add_value(material, var, shader_value_default(decl.shader, var), material_prop_data(prop), prop->size < var->size ? prop->size : var->size);
+		}
 	}
 }
 
@@ -426,17 +449,6 @@ tex_t material_get_default_tex(material_t material, const char *name) {
 
 ///////////////////////////////////////////
 
-// Loads copy shared Materials on other threads, so properties get all their
-// room up front rather than reallocating during a copy.
-static void material_reserve_props(material_t material, int32_t min_count) {
-	const sksc_shader_meta_t *meta  = &material->shader->gpu_shader.meta;
-	int32_t                   count = sksc_shader_meta_get_var_count(meta) + (int32_t)(meta->resource_count + meta->buffer_count + meta->spec_constant_count);
-	if (count < min_count) count = min_count;
-	if (count > material->props.capacity) material->props.resize(count);
-}
-
-///////////////////////////////////////////
-
 material_t material_create(shader_t shader) {
 	material_t result = (material_t)assets_allocate(asset_type_material);
 	if (shader == nullptr) {
@@ -450,7 +462,6 @@ material_t material_create(shader_t shader) {
 	result->state.depth_test   = skr_compare_less;
 	result->state.transparency = transparency_none;
 	result->state.depth_write  = true;
-	material_reserve_props(result, 0);
 	return result;
 }
 
@@ -465,22 +476,24 @@ material_t material_copy(material_t material) {
 	result->chain  = material->chain;
 	shader_addref(result->shader);
 	if (result->chain != nullptr) material_addref(result->chain);
-	material_reserve_props(result, material->props.count);
 
-	for (int32_t i = 0; i < material->props.count; i++) {
-		material_prop_t prop = material->props[i];
-		if (prop.kind & material_prop_asset) {
-			assets_addref(prop.asset);
-		} else if (prop.kind == material_prop_value && prop.size > sizeof(prop.small)) {
-			prop.large = (uint8_t*)sk_malloc(prop.size);
-			memcpy(prop.large, material->props[i].large, prop.size);
+	for (const material_prop_t *src = material_first_prop(material); src != nullptr; src = material_next_prop(src)) {
+		asset_header_t *asset = nullptr;
+		if (src->kind & material_prop_asset) {
+			asset = (asset_header_t*)atomic_load_ptr(&src->asset);
+			if (!assets_try_addref(asset)) continue;
 		}
-		result->props.add(prop);
+		material_prop_t *prop = material_prop_alloc(result, src->kind, src->name, src->type, src->size);
+		if      (asset != nullptr)                prop->asset = asset;
+		else if (src->kind == material_prop_spec) prop->spec  = src->spec;
+		else                                      memcpy((uint8_t*)material_prop_data(prop), material_prop_data(src), src->size);
+		material_prop_publish(prop);
 	}
 	for (int32_t i = 0; i < MATERIAL_VARIANT_MAX; i++) {
-		if (material->variants[i].material == nullptr) continue;
-		result->variants[i].material = material->variants[i].material;
-		material_addref(result->variants[i].material);
+		material_t variant = material->variants[i].material;
+		if (variant == nullptr) continue;
+		material_addref(variant);
+		result->variants[i].material = variant;
 	}
 	return result;
 }
@@ -516,9 +529,12 @@ void material_destroy(material_t material) {
 		material_result_release(&material->variants[i].result);
 		material_release       ( material->variants[i].material);
 	}
-	for (int32_t i = 0; i < material->props.count; i++)
-		material_prop_free(&material->props[i]);
-	material->props.free();
+	for (material_prop_t *prop = material->props; prop != nullptr;) {
+		material_prop_t *next = prop->next;
+		if (prop->set) material_prop_unset(prop);
+		sk_free(prop);
+		prop = next;
+	}
 
 	material_release(material->chain);
 	shader_release  (material->shader);
@@ -539,26 +555,8 @@ void material_set_shader(material_t material, shader_t shader) {
 	shader_addref(shader);
 	material->shader = shader;
 
-	// Unset values keep looking the way they did, even if the defaults differ
-	const sksc_shader_meta_t *old_meta = &old_shader->gpu_shader.meta;
-	for (int32_t i = 0; i < sksc_shader_meta_get_var_count(old_meta); i++) {
-		const sksc_shader_var_t *old_var = sksc_shader_meta_get_var_info(old_meta, i);
-		int32_t                  new_idx = shader_find_decl(shader, material_prop_value, old_var->name_hash);
-		if (new_idx < 0 || material_find_prop(material, material_prop_value, old_var->name_hash) != nullptr) continue;
-
-		const sksc_shader_var_t *new_var   = sksc_shader_meta_get_var_info(&shader->gpu_shader.meta, new_idx);
-		const uint8_t           *old_value = shader_value_default(old_shader, old_var);
-		const uint8_t           *new_value = shader_value_default(shader,     new_var);
-		if (new_var->type != old_var->type) continue;
-
-		bool same = new_var->size == old_var->size;
-		for (uint32_t b = 0; same && b < old_var->size; b++)
-			same = (old_value ? old_value[b] : 0) == (new_value ? new_value[b] : 0);
-		if (!same) material_prop_add_value(material, old_var, old_value);
-	}
-
 	material_prune_props(material);
-	material->version += 1;
+	atomic_increment(&material->version);
 	shader_release(old_shader);
 }
 
@@ -574,7 +572,7 @@ shader_t material_get_shader(material_t material) {
 void material_set_transparency(material_t material, transparency_ mode) {
 	if (material->state.transparency == mode) return;
 	material->state.transparency = mode;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -589,7 +587,7 @@ void material_set_cull(material_t material, cull_ mode) {
 	}
 	if (material->state.cull == skr_mode) return;
 	material->state.cull = skr_mode;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -598,7 +596,7 @@ void material_set_wireframe(material_t material, bool32_t wireframe) {
 	wireframe = wireframe ? true : false;
 	if (material->state.wireframe == wireframe) return;
 	material->state.wireframe = wireframe;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -618,7 +616,7 @@ void material_set_depth_test(material_t material, depth_test_ depth_test_mode) {
 	}
 	if (material->state.depth_test == skr_mode) return;
 	material->state.depth_test = skr_mode;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -627,7 +625,7 @@ void material_set_depth_write(material_t material, bool32_t write_enabled) {
 	write_enabled = write_enabled ? true : false;
 	if (material->state.depth_write == write_enabled) return;
 	material->state.depth_write = write_enabled;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -636,7 +634,7 @@ void material_set_depth_clamp(material_t material, bool32_t clamp_enabled) {
 	clamp_enabled = clamp_enabled ? true : false;
 	if (material->state.depth_clamp == clamp_enabled) return;
 	material->state.depth_clamp = clamp_enabled;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -646,7 +644,7 @@ void material_set_queue_offset(material_t material, int32_t offset) {
 	offset = offset < -128 ? -128 : (offset > 127 ? 127 : offset);
 	if (material->state.queue_offset == offset) return;
 	material->state.queue_offset = offset;
-	material->version += 1;
+	atomic_increment(&material->version);
 }
 
 ///////////////////////////////////////////
@@ -691,7 +689,7 @@ void material_set_variant(material_t material, int32_t variant_idx, material_t s
 	if (prev != nullptr) {
 		material_release    (prev);
 		material_prune_props(material);
-		material->version += 1;
+		atomic_increment(&material->version);
 	}
 }
 
@@ -1012,14 +1010,35 @@ tex_t material_get_texture(material_t material, const char* name) {
 
 ///////////////////////////////////////////
 
-bool32_t material_has_param(material_t material, const char *name, material_param_ type) {
-	int32_t kinds;
+// Which kinds of property a type can refer to, spec constants are only scalars
+static int32_t material_param_kinds(material_param_ type) {
 	switch (type) {
-	case material_param_texture: kinds = material_prop_tex;                        break;
-	case material_param_buffer:  kinds = material_prop_storage;                    break;
-	default:                     kinds = material_prop_value | material_prop_spec; break;
+	case material_param_texture: return material_prop_tex;
+	case material_param_buffer:  return material_prop_storage;
+	case material_param_unknown:
+	case material_param_float:
+	case material_param_int:
+	case material_param_uint:    return material_prop_value | material_prop_spec;
+	default:                     return material_prop_value;
 	}
-	return material_find_decl(material, kinds, hash_string(name)).shader != nullptr;
+}
+
+///////////////////////////////////////////
+
+// Unknown data is already in the constant's own type
+static sksc_shader_var_ material_param_spec_type(material_param_ type, const sksc_shader_spec_constant_t *sc) {
+	switch (type) {
+	case material_param_float: return sksc_shader_var_float;
+	case material_param_int:   return sksc_shader_var_int;
+	case material_param_uint:  return sksc_shader_var_uint;
+	default:                   return (sksc_shader_var_)sc->type;
+	}
+}
+
+///////////////////////////////////////////
+
+bool32_t material_has_param(material_t material, const char *name, material_param_ type) {
+	return material_find_decl(material, material_param_kinds(type), hash_string(name)).shader != nullptr;
 }
 
 ///////////////////////////////////////////
@@ -1033,10 +1052,10 @@ void material_reset_param(material_t material, const char *name) {
 	}
 
 	// Different kinds can share a name
-	for (int32_t i = material->props.count - 1; i >= 0; i--) {
-		if (material->props[i].name != id) continue;
-		material_prop_remove(material, i);
-		material->version += 1;
+	for (material_prop_t *prop = material_first_prop(material); prop != nullptr; prop = material_next_prop(prop)) {
+		if (prop->name != id) continue;
+		material_prop_unset(prop);
+		atomic_increment(&material->version);
 	}
 }
 
@@ -1057,9 +1076,17 @@ void material_set_param_id(material_t material, id_hash_t id, material_param_ ty
 		material_set_texture_id(material, id, (tex_t)value);
 		return;
 	}
-	material_decl_t decl = material_find_decl(material, material_prop_value, id);
-	if (decl.shader != nullptr)
+	material_decl_t decl = material_find_decl(material, material_param_kinds(type), id);
+	if (decl.shader == nullptr) return;
+	if (decl.kind == material_prop_spec) {
+		sksc_shader_spec_constant_t source = decl.shader->gpu_shader.meta.spec_constants[decl.idx];
+		source.type = material_param_spec_type(type, &source);
+		uint32_t bits;
+		memcpy(&bits, value, sizeof(bits));
+		material_write_spec(material, decl, spec_constant_value(&source, bits));
+	} else if (decl.kind == material_prop_value) {
 		material_write_value(material, decl, decl_var(decl)->type_count, value);
+	}
 }
 
 ///////////////////////////////////////////
@@ -1077,8 +1104,16 @@ bool32_t material_get_param_id(material_t material, id_hash_t id, material_param
 		*(tex_t*)out_value = prop != nullptr ? (tex_t)prop->asset : nullptr;
 		return material_find_decl(material, material_prop_tex, id).shader != nullptr;
 	}
-	material_decl_t decl = material_find_decl(material, material_prop_value, id);
+	material_decl_t decl = material_find_decl(material, material_param_kinds(type), id);
 	if (decl.shader == nullptr) return false;
+	if (decl.kind == material_prop_spec) {
+		sksc_shader_spec_constant_t target = decl.shader->gpu_shader.meta.spec_constants[decl.idx];
+		target.type = material_param_spec_type(type, &target);
+		uint32_t bits = spec_constant_bits(&target, material_read_spec(material, decl));
+		memcpy(out_value, &bits, sizeof(bits));
+		return true;
+	}
+	if (decl.kind != material_prop_value) return false;
 	return material_read_value(material, decl, decl_var(decl)->type_count, out_value);
 }
 
@@ -1121,8 +1156,9 @@ void material_get_param_info(material_t material, int32_t index, char **out_name
 		}
 		if (out_name != nullptr) *out_name = info->name;
 	} else {
-		if (out_type != nullptr) *out_type = material_param_texture;
-		if (out_name != nullptr) *out_name = meta->resources[index-buffer_ct].name;
+		sksc_shader_resource_t *res = &meta->resources[index - buffer_ct];
+		if (out_type != nullptr) *out_type = shader_register_is_buffer(res->bind.register_type) ? material_param_buffer : material_param_texture;
+		if (out_name != nullptr) *out_name = res->name;
 	}
 }
 

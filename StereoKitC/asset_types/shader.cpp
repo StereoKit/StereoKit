@@ -134,8 +134,7 @@ int32_t shader_meta_storage_slot(const sksc_shader_meta_t* meta, const char* nam
 	for (uint32_t i = 0; i < meta->resource_count; i++) {
 		if (meta->resources[i].name_hash != hash) continue;
 
-		skr_register_ reg = (skr_register_)meta->resources[i].bind.register_type;
-		if (reg != skr_register_read_buffer && reg != skr_register_readwrite) {
+		if (!shader_register_is_buffer(meta->resources[i].bind.register_type)) {
 			log_warnf("'%s' is not a storage buffer.", name);
 			return -1;
 		}

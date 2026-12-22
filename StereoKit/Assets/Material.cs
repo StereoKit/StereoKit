@@ -206,7 +206,9 @@ namespace StereoKit
 		/// </summary>
 		public int ParamCount => NativeAPI.material_get_param_count(_inst);
 		/// <summary>Gets a link to the Shader that the Material is currently 
-		/// using, or overrides the Shader this material uses.</summary>
+		/// using, or overrides the Shader this material uses. Parameters that
+		/// have been set carry over by name if the new Shader has them, and
+		/// the rest use the new Shader's defaults.</summary>
 		public Shader Shader { 
 			get => new Shader(NativeAPI.material_get_shader(_inst));
 			set => NativeAPI.material_set_shader(_inst, value?._inst ?? IntPtr.Zero); }
@@ -278,7 +280,8 @@ namespace StereoKit
 		/// <summary>This array accessor allows for easy access to the shader's
 		/// parameters by their string name! If this is a more standard SK
 		/// shader that adheres to naming conventions, you may be able to use
-		/// a `MatParamName` for better safety.</summary>
+		/// a `MatParamName` for better safety. Assigning null un-sets the
+		/// parameter, same as `ResetParam`.</summary>
 		/// <param name="parameterName">The string name of the parameter listed
 		/// in the shader! This may vary from shader to shader, especially if
 		/// using custom shaders.</param>
@@ -296,12 +299,14 @@ namespace StereoKit
 				case bool    v:    SetBool   (parameterName, v); break;
 				case Matrix  m:    SetMatrix (parameterName, m); break;
 				case Tex     t:    SetTexture(parameterName, t); break;
+				case null:         ResetParam(parameterName); break;
 				default: Log.Err($"Invalid material parameter type: {value.GetType()}"); break;
 			}
 		} }
 		/// <summary>This array accessor allows for easy access to the more
 		/// common shader parameters using a predefined enum! Note that these
-		/// parameters are still not guaranteed to exist.</summary>
+		/// parameters are still not guaranteed to exist. Assigning null
+		/// un-sets the parameter, same as `ResetParam`.</summary>
 		/// <param name="parameter">The name of the parameter listed in the
 		/// shader! The presence of this parameter may vary from shader to
 		/// shader, especially if using custom shaders.</param>
@@ -314,8 +319,9 @@ namespace StereoKit
 				if (parameter == MatParamName.TexScale)
 				{
 					// Scale is tex_trans's zw, so the offset in xy stays
-					Vec4 trans = GetVector4("tex_trans");
-					this["tex_trans"] = new Vec4(trans.x, trans.y, (float)value, (float)value);
+					Vec4  trans = GetVector4("tex_trans");
+					float scale = value == null ? 1 : (float)value;
+					this["tex_trans"] = new Vec4(trans.x, trans.y, scale, scale);
 				}
 #pragma warning restore CS0618
 				else this[MaterialParamString(parameter)] = value;
@@ -650,7 +656,10 @@ namespace StereoKit
 		/// win over the Material's own.
 		/// - Values set on this Material apply only to this Material. This
 		/// works for parameters that only the variant's shader has too, once
-		/// the variant is attached.
+		/// the variant is attached. Removing the variant drops those values,
+		/// so set them again if you re-attach it.
+		/// - A value is only shared when both shaders declare it with the same
+		/// type and size, so a `float4` won't fill in a `float3`.
 		/// 
 		/// The variant is not copied! Changing it later affects every
 		/// Material that uses it. To give one Material its own, `Copy` the
@@ -659,9 +668,9 @@ namespace StereoKit
 		/// can be 1, 2 or 3, since 0 is reserved for this Material.
 		/// </param>
 		/// <param name="sharedVariant">The Material to use for the variant,
-		/// which can be shared by many Materials. Its own variants are
-		/// ignored, and null removes the variant, so nothing will be drawn
-		/// when using it.</param>
+		/// which can be shared by many Materials. Its own variants and Chain
+		/// are ignored, and null removes the variant, so nothing will be
+		/// drawn when using it.</param>
 		public void SetVariant(int variantIndex, Material sharedVariant)
 			=> NativeAPI.material_set_variant(_inst, variantIndex, sharedVariant?._inst ?? IntPtr.Zero);
 

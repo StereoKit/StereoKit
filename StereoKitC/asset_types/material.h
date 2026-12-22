@@ -1,7 +1,6 @@
 #pragma once
 
 #include "../stereokit.h"
-#include "../libraries/array.h"
 #include <sk_renderer.h>
 #include "assets.h"
 
@@ -31,17 +30,18 @@ enum material_prop_ {
 	material_prop_asset    = material_prop_tex | material_prop_storage | material_prop_constant,
 };
 
-// Only properties that have been set are stored
+// Loads copy shared Materials on other threads while they're being edited, so
+// a property never moves, and only its set flag and content ever change.
 struct material_prop_t {
-	id_hash_t      name;
-	material_prop_ kind;
-	uint16_t       type;     // sksc_shader_var_, for values
-	uint32_t       size;     // bytes, for values
+	material_prop_t *next;
+	id_hash_t        name;
+	material_prop_   kind;
+	uint16_t         type;  // sksc_shader_var_, for values
+	uint32_t         size;  // bytes, for values, which follow this struct
+	int32_t          set;   // atomic, content is only meaningful when true
 	union {
-		asset_header_t *asset;     // owned ref
+		asset_header_t *asset; // atomic, owned ref while set
 		double          spec;
-		uint8_t         small[16]; // values that fit
-		uint8_t        *large;     // values that don't
 	};
 };
 
@@ -66,8 +66,8 @@ struct _material_t {
 	asset_header_t           header;
 	shader_t                 shader;
 	material_state_t         state;
-	array_t<material_prop_t> props;
-	uint32_t                 version;  // bumped by every change that affects drawing
+	material_prop_t         *props;    // atomic, includes un-set ones
+	int32_t                  version;  // atomic, goes up after every change that affects drawing
 	material_result_t        result;
 	material_variant_t       variants[MATERIAL_VARIANT_MAX]; // variant 1 is at 0
 	material_t               chain;
@@ -84,12 +84,14 @@ void   material_destroy        (material_t material);
 tex_t  material_get_default_tex(material_t material, const char *name);
 size_t material_param_size     (material_param_ type);
 
-// Index of a shader's declaration, or -1. Buffers index meta->buffers, assets
-// and storage index meta->resources.
+// Index of a shader's declaration, or -1. Values index the global buffer's vars,
+// constants index meta->buffers, textures and storage index meta->resources.
 int32_t                shader_find_decl    (const shader_t shader, material_prop_ kind, id_hash_t name);
 const uint8_t*         shader_value_default(const shader_t shader, const sksc_shader_var_t *var); // null for zeros
 const material_prop_t* material_find_prop  (const material_t material, material_prop_ kind, id_hash_t name);
 const uint8_t*         material_prop_data  (const material_prop_t *prop);
+material_prop_t*       material_first_prop (const material_t material); // follow with material_next_prop, skips un-set ones
+material_prop_t*       material_next_prop  (const material_prop_t *prop);
 double                 spec_constant_value (const sksc_shader_spec_constant_t *sc, uint32_t bits);
 uint32_t               spec_constant_bits  (const sksc_shader_spec_constant_t *sc, double   value);
 

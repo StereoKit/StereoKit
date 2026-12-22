@@ -117,7 +117,7 @@ static void check_pending_skytex() {
 		local.sky_tex = tex;
 
 		// Custom sky materials need a 'source' cubemap parameter for this.
-		if (local.sky_mat != nullptr && !material_set_texture(local.sky_mat, "source", local.sky_tex))
+		if (local.sky_mat != nullptr && !material_set_texture_id(local.sky_mat, hash_string("source"), local.sky_tex))
 			log_warn("Skybox material has no 'source' texture parameter, the skybox texture was not applied.");
 	}
 }
@@ -366,7 +366,7 @@ void render_set_skybox_material(material_t skybox_material) {
 
 	// Apply the current sky texture, so texture and material can be set in
 	// either order.
-	if (local.sky_tex != nullptr && !material_set_texture(local.sky_mat, "source", local.sky_tex))
+	if (local.sky_tex != nullptr && !material_set_texture_id(local.sky_mat, hash_string("source"), local.sky_tex))
 		log_warn("Skybox material has no 'source' texture parameter, the skybox texture was not applied.");
 }
 

@@ -9,6 +9,9 @@
 #include <asset_types/shader.h>
 #include <asset_types/texture.h>
 #include <asset_types/texture_.h>
+#include <libraries/atomic_util.h>
+#include <libraries/ferr_thread.h>
+#include <spec_constant_test.hlsl.h>
 
 #include <string.h>
 
@@ -35,6 +38,12 @@ static material_t mt_create(const char* shader_id) {
 static float mt_gpu_float(skr_material_t* gpu, const char* name) {
 	float result = -1;
 	skr_material_get_param(gpu, name, sksc_shader_var_float, 1, &result);
+	return result;
+}
+
+static int32_t mt_prop_count(material_t material) {
+	int32_t result = 0;
+	for (material_prop_t* prop = material_first_prop(material); prop != nullptr; prop = material_next_prop(prop)) result += 1;
 	return result;
 }
 
@@ -83,7 +92,7 @@ static void mt_properties() {
 
 	MT_CHECK(!material_set_texture(mat, "not_declared", tex), "an undeclared texture is refused");
 	material_set_float(mat, "not_declared", 1);
-	MT_CHECK(mat->props.count == 3, "an undeclared float isn't kept");
+	MT_CHECK(mt_prop_count(mat) == 3, "an undeclared float isn't kept");
 
 	material_set_texture(mat, "diffuse", tex);
 	material_t copy = material_copy(mat);
@@ -95,13 +104,40 @@ static void mt_properties() {
 	MT_CHECK(got.x == 8 && got.w == 4,                       "a shader swap keeps shared values");
 	got_tex = material_get_texture(mat, "diffuse");
 	MT_CHECK(got_tex == tex,                                 "a shader swap keeps shared textures");
-	MT_CHECK(mat->props.count == 2,                          "a shader swap drops the rest");
+	MT_CHECK(mt_prop_count(mat) == 2,                          "a shader swap drops the rest");
 	MT_CHECK(material_get_float(copy, "roughness") == 0.25f, "a copy is independent of its source");
 	tex_release     (got_tex);
 	tex_release     (tex);
 	shader_release  (unlit);
 	material_release(mat);
 	material_release(copy);
+	sk_step(nullptr);
+}
+
+///////////////////////////////////////////
+
+static void mt_spec_params() {
+	shader_t   shader = shader_create_mem((void*)sks_spec_constant_test_hlsl, sizeof(sks_spec_constant_test_hlsl));
+	material_t mat    = material_create(shader);
+	shader_release(shader);
+
+	int32_t  i = 7,     got_i = 0;
+	float    f = 0.75f, got_f = 0;
+	uint32_t off = 0,   got_u = 1;
+	material_set_param(mat, "COLOR_STEPS", material_param_int,     &i);
+	material_set_param(mat, "BRIGHTNESS",  material_param_unknown, &f);
+	material_set_param(mat, "USE_TINT",    material_param_uint,    &off);
+	MT_CHECK(material_get_int(mat, "COLOR_STEPS") == 7 && material_get_float(mat, "BRIGHTNESS") == 0.75f && !material_get_bool(mat, "USE_TINT"), "set_param reaches spec constants");
+	bool found =
+		material_get_param(mat, "COLOR_STEPS", material_param_unknown, &got_i) &&
+		material_get_param(mat, "BRIGHTNESS",  material_param_float,   &got_f) &&
+		material_get_param(mat, "USE_TINT",    material_param_uint,    &got_u);
+	MT_CHECK(found && got_i == 7 && got_f == 0.75f && got_u == 0, "get_param reads spec constants");
+	material_set_param(mat, "COLOR_STEPS", material_param_float, &f);
+	MT_CHECK(material_get_int(mat, "COLOR_STEPS") == 0, "set_param converts to the constant's type");
+	MT_CHECK(!material_has_param(mat, "COLOR_STEPS", material_param_vector4), "a spec constant is never a vector");
+
+	material_release(mat);
 	sk_step(nullptr);
 }
 
@@ -198,7 +234,7 @@ static void mt_variants() {
 	material_set_variant(base, 0, caster);
 	MT_CHECK(material_get_variant(base, mt_shadow) == nullptr, "a Material can't be its own variant, or replace itself");
 	material_set_float(base, "cutoff", 0.9f);
-	MT_CHECK(base->props.count == 0, "a property is refused before its variant is attached");
+	MT_CHECK(mt_prop_count(base) == 0, "a property is refused before its variant is attached");
 
 	material_set_variant(base,  mt_shadow, caster);
 	material_set_variant(base2, mt_shadow, caster);
@@ -251,6 +287,17 @@ static void mt_variants() {
 	material_set_variant(rich, MATERIAL_VARIANT_MAX + 1, caster);
 	MT_CHECK(material_get_variant(rich, MATERIAL_VARIANT_MAX + 1) == nullptr, "a variant past the last is refused");
 	MT_CHECK(material_resolve    (rich, MATERIAL_VARIANT_MAX + 1) == nullptr, "a variant past the last doesn't draw");
+
+	// These shaders have different default colors
+	material_t swapped = mt_create(default_id_shader_ui_box);
+	shader_t   unlit   = shader_find(default_id_shader_unlit);
+	material_set_shader (swapped, unlit);
+	shader_release      (unlit);
+	material_set_variant(plain, mt_shadow, swapped);
+	material_set_vector4(plain, "color", vec4{ 0.25f,0,0,1 });
+	MT_CHECK(mt_prop_count(swapped) == 0 && material_get_vector4(swapped, "color").x == 1, "unset values take a new shader's defaults");
+	MT_CHECK(mt_gpu_float(material_resolve(plain, mt_shadow), "color") == 0.25f,         "a variant with a swapped shader still uses the base's value");
+	material_release(swapped);
 
 	material_set_variant(base, mt_shadow, nullptr);
 	MT_CHECK(material_resolve(base, mt_shadow) == nullptr, "a removed variant doesn't draw");
@@ -315,6 +362,96 @@ static void mt_texture_changes() {
 
 ///////////////////////////////////////////
 
+struct mt_thread_t {
+	material_t material;
+	tex_t      tex;
+	int32_t    stop;     // atomic
+	int32_t    done;     // atomic
+	int32_t    count;    // atomic, iterations so far
+	int32_t    limit;    // atomic, pauses here so released copies don't pile up
+	int32_t    bad;      // copies holding the wrong texture
+};
+
+// Adds and removes every kind of storage a property can have
+static void mt_edit(material_t material, tex_t tex, int32_t i) {
+	material_set_texture(material, "diffuse",   tex);
+	material_set_float  (material, "roughness", (i % 100) / 100.0f);
+	material_set_vector4(material, "tex_trans", vec4{ 1,2,3,4 });
+	material_set_texture(material, "metal",     tex);
+	material_reset_param(material, "diffuse");
+	material_reset_param(material, "roughness");
+	material_reset_param(material, "tex_trans");
+	material_set_texture(material, "metal",     nullptr);
+}
+
+static int32_t mt_copy_thread(void* arg) {
+	mt_thread_t* data = (mt_thread_t*)arg;
+	while (!atomic_load_i32(&data->stop)) {
+		if (atomic_load_i32(&data->count) >= atomic_load_i32(&data->limit)) { ft_yield(); continue; }
+		material_t copy = material_copy(data->material);
+		for (material_prop_t* prop = material_first_prop(copy); prop != nullptr; prop = material_next_prop(prop))
+			if (prop->kind == material_prop_tex && prop->asset != &data->tex->header) data->bad += 1;
+		material_release(copy);
+		atomic_increment(&data->count);
+	}
+	atomic_store_i32_rel(&data->done, 1);
+	return 0;
+}
+
+static int32_t mt_edit_thread(void* arg) {
+	mt_thread_t* data = (mt_thread_t*)arg;
+	while (!atomic_load_i32(&data->stop)) mt_edit(data->material, data->tex, atomic_increment(&data->count));
+	atomic_store_i32_rel(&data->done, 1);
+	return 0;
+}
+
+static void mt_threads() {
+	mt_thread_t data = {};
+	data.material = mt_create(default_id_shader_pbr);
+	data.tex      = mt_tex(4);
+	data.limit    = 500;
+
+	// Model loads copy the default Materials while an app may be editing them
+	ft_thread_create(mt_copy_thread, &data);
+	for (int32_t frame = 0; frame < 200; frame++) {
+		for (int32_t i = 0; i < 500; i++) mt_edit(data.material, data.tex, i);
+		sk_step(nullptr);
+		atomic_store_i32(&data.limit, atomic_load_i32(&data.count) + 500);
+	}
+	atomic_store_i32(&data.stop, 1);
+	while (!atomic_load_i32_acq(&data.done)) ft_yield();
+	MT_CHECK(data.count > 0 && data.bad == 0, "Materials can be copied while they're edited");
+
+	// Loading Models fill in Materials that may already be drawing
+	data.stop  = 0;
+	data.done  = 0;
+	data.count = 0;
+	ft_thread_create(mt_edit_thread, &data);
+	bool resolved = true;
+	for (int32_t frame = 0; frame < 200; frame++) {
+		for (int32_t i = 0; i < 100; i++) resolved = resolved && material_resolve(data.material, 0) != nullptr;
+		sk_step(nullptr);
+	}
+	atomic_store_i32(&data.stop, 1);
+	while (!atomic_load_i32_acq(&data.done)) ft_yield();
+	material_t fresh = mt_create(default_id_shader_pbr);
+	MT_CHECK(data.count > 0 && resolved && material_resolve(data.material, 0) == material_resolve(fresh, 0), "Materials can resolve while they're edited");
+
+	int32_t nodes = 0;
+	for (material_prop_t* prop = data.material->props; prop != nullptr; prop = prop->next) nodes += 1;
+	MT_CHECK(nodes == 4, "un-set properties get reused");
+
+	material_release(fresh);
+	material_release(data.material);
+	sk_step(nullptr);
+	sk_step(nullptr);
+	MT_CHECK(data.tex->header.refs == 1, "every texture reference is returned");
+	tex_release(data.tex);
+	sk_step(nullptr);
+}
+
+///////////////////////////////////////////
+
 int material_tests_run() {
 	mt_failures = 0;
 	log_info("[material_test] Running material tests");
@@ -329,9 +466,11 @@ int material_tests_run() {
 	}
 
 	mt_properties     ();
+	mt_spec_params    ();
 	mt_sharing        ();
 	mt_variants       ();
 	mt_texture_changes();
+	mt_threads        ();
 
 	sk_shutdown();
 

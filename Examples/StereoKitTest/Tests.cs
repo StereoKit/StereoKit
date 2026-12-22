@@ -106,6 +106,7 @@ public static class Tests
 				Input.HandVisible      (Handed.Max, false);
 				Input.HandClearOverride(Handed.Left);
 				Input.HandClearOverride(Handed.Right);
+				Input.FingerGlow = false;
 			}
 
 			nextScene.Initialize();

@@ -106,9 +106,9 @@ static tex_t tex_physical(tex_t tex) {
 
 // Textures swap out from under their Materials as they load or resize
 static uint64_t material_tex_state(const material_t material, uint64_t hash) {
-	for (int32_t i = 0; i < material->props.count; i++) {
-		if (material->props[i].kind != material_prop_tex) continue;
-		tex_t tex      = (tex_t)material->props[i].asset;
+	for (const material_prop_t *prop = material_first_prop(material); prop != nullptr; prop = material_next_prop(prop)) {
+		if (prop->kind != material_prop_tex) continue;
+		tex_t tex      = (tex_t)atomic_load_ptr(&prop->asset);
 		tex_t physical = tex_physical(tex);
 		hash = hash_mix(hash, tex->meta_hash);
 		hash = hash_mix(hash, (uint64_t)(uintptr_t)physical);
@@ -180,7 +180,7 @@ static void material_pack_key(const material_t material, const material_t opt_ba
 		if ((int32_t)i == meta->global_buffer_id) continue;
 		const material_prop_t *prop = material_find_input(material, opt_base, material_prop_constant, meta->buffers[i].name_hash);
 		if (prop == nullptr) continue;
-		material_buffer_t buffer = (material_buffer_t)prop->asset;
+		material_buffer_t buffer = (material_buffer_t)atomic_load_ptr(&prop->asset);
 		if (material_buffer_gpu_size(buffer->size) >= (int32_t)meta->buffers[i].size)
 			slots[i].ptr = (uint64_t)(uintptr_t)&buffer->buffer;
 	}
@@ -188,9 +188,9 @@ static void material_pack_key(const material_t material, const material_t opt_ba
 	for (uint32_t i = 0; i < meta->resource_count; i++) {
 		const sksc_shader_resource_t *resource = &meta->resources[i];
 		material_slot_t              *slot     = &slots[meta->buffer_count + i];
-		if (resource->bind.register_type == skr_register_read_buffer || resource->bind.register_type == skr_register_readwrite) {
+		if (shader_register_is_buffer(resource->bind.register_type)) {
 			const material_prop_t *prop = material_find_input(material, opt_base, material_prop_storage, resource->name_hash);
-			if (prop != nullptr) slot->ptr = (uint64_t)(uintptr_t)&((compute_buffer_t)prop->asset)->gpu_buffer;
+			if (prop != nullptr) slot->ptr = (uint64_t)(uintptr_t)&((compute_buffer_t)atomic_load_ptr(&prop->asset))->gpu_buffer;
 			continue;
 		}
 
@@ -202,7 +202,7 @@ static void material_pack_key(const material_t material, const material_t opt_ba
 				*slot = { (uint64_t)(uintptr_t)&sk_default_cubemap->gpu_tex, sk_default_cubemap->gpu_tex.bind_uid };
 			continue;
 		}
-		tex_t tex = tex_physical((tex_t)prop->asset);
+		tex_t tex = tex_physical((tex_t)atomic_load_ptr(&prop->asset));
 		slot->ptr = (uint64_t)(uintptr_t)&tex->gpu_tex;
 		slot->uid = tex->gpu_tex.bind_uid;
 
@@ -236,7 +236,7 @@ static void gpu_material_apply(skr_material_t *gpu, const uint8_t *key, const ui
 		int32_t res = i - (int32_t)meta->buffer_count;
 		if      (res < 0)
 			skr_material_set_buffer(gpu, meta->buffers  [i  ].name, (skr_buffer_t*)ptr);
-		else if (meta->resources[res].bind.register_type == skr_register_read_buffer || meta->resources[res].bind.register_type == skr_register_readwrite)
+		else if (shader_register_is_buffer(meta->resources[res].bind.register_type))
 			skr_material_set_buffer(gpu, meta->resources[res].name, (skr_buffer_t*)ptr);
 		else
 			skr_material_set_tex   (gpu, meta->resources[res].name, (skr_tex_t   *)ptr);
@@ -520,7 +520,7 @@ skr_material_t* material_resolve(material_t material, int32_t variant) {
 	// Read before the state they cover, so a change during this gets caught by
 	// the next one. Versions only go up, so a sum can't hide a change.
 	int32_t  tex_count = atomic_load_i32_acq(&tex_change_count);
-	uint32_t version   = material->version + draw->version;
+	uint32_t version   = (uint32_t)atomic_load_i32_acq(&material->version) + (uint32_t)atomic_load_i32_acq(&draw->version);
 	bool     current   = result->gpu != nullptr && result->version == version;
 	if (current && result->tex_count == tex_count)
 		return result->gpu->valid ? &result->gpu->gpu : nullptr;

@@ -148,4 +148,3 @@ jobs:
       branch: ${{ github.ref_name }}
       upload: true
       commitChanges: false
-    secrets: inherit

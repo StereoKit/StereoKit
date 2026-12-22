@@ -1046,6 +1046,12 @@ if (SK_BUILD_TESTS AND NOT ANDROID AND NOT SK_BUILD_SHARED_LIBS)
   # See the StereoKitCTest note: pin the standard so u8 literals stay char.
   set_target_properties(SKTests PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 
+  skshaderc_compile_headers( SKTests
+    ${CMAKE_BINARY_DIR}/shaders/
+    "-e -O3 -f ${SK_SHADER_VERBOSITY} -i ${CMAKE_CURRENT_SOURCE_DIR}/tools/include"
+    Examples/Assets/spec_constant_test.hlsl
+  )
+
   target_link_libraries( SKTests PRIVATE StereoKitC )
   if (SK_DYNAMIC_OPENXR)
     target_link_libraries( SKTests PRIVATE openxr_loader )
