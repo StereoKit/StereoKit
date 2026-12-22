@@ -2316,6 +2316,7 @@ SK_API matrix           compute_get_matrix       (compute_t compute, const char 
 SK_API bool32_t         compute_set_texture      (compute_t compute, const char *name, tex_t texture);
 SK_API bool32_t         compute_set_storage      (compute_t compute, const char *name, compute_buffer_t  buffer);
 SK_API bool32_t         compute_set_constant     (compute_t compute, const char *name, material_buffer_t buffer);
+SK_API void             compute_reset_param      (compute_t compute, const char *name);
 SK_API void             compute_dispatch         (compute_t compute, uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z);
 SK_API void             compute_dispatch_now     (compute_t compute, uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z);
 SK_API int32_t          compute_get_param_count  (compute_t compute);

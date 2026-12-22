@@ -72,6 +72,26 @@ class TestSpecConstants : ITest
 		Tests.Test(() => Near(_compute.GetFloat("SCALE"),    2.0f));
 		Tests.Test(() => _compute.GetInt("ADD_COUNT")     == 3);
 
+		// Un-setting goes back to the shader's default, for every kind.
+		_compute.SetInt("ADD_COUNT", 5);
+		_compute.SetFloat("SCALE", 4);
+		_compute["ADD_COUNT"] = null;
+		Tests.Test(() => _compute.GetInt("ADD_COUNT") == 3);
+		Tests.Test(() => Near(_compute.GetFloat("SCALE"), 4.0f));
+		_compute.ResetParam("SCALE");
+		Tests.Test(() => Near(_compute.GetFloat("SCALE"), 2.0f));
+
+		Compute reaction = new Compute(Shader.FromFile("Shaders/compute_reaction.hlsl"));
+		reaction.SetFloat("feed", 0.5f);
+		reaction["feed"] = null;
+		Tests.Test(() => reaction.GetFloat("feed") == 0);
+		reaction["out_tex"] = new Tex(TexType.ImageNomips | TexType.Compute, TexFormat.Rgba32Linear);
+		reaction["out_tex"] = null;
+		reaction.SetStorage("output", _computeBuf);
+		reaction.ResetParam("output");
+		Log.Info("Expected warning:");
+		reaction.ResetParam("not_declared");
+
 		// Give the compute dispatch/readback state machine room to run — reads
 		// happen several frames after each dispatch so the GPU work completes
 		// (skr_buffer_peek does no GPU sync, DispatchNow submits at frame end).

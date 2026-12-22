@@ -73,7 +73,8 @@ namespace StereoKit
 		/// <summary>This is the same as calling the type-specific Set
 		/// method, but the type is inferred from the value! This is
 		/// set-only, and works with float, int, uint, Color, Color32,
-		/// Vec2, Vec3, Vec4, bool, Matrix, and Tex.</summary>
+		/// Vec2, Vec3, Vec4, bool, Matrix, and Tex. Assigning null
+		/// un-sets the parameter, same as `ResetParam`.</summary>
 		/// <param name="parameterName">Name of the parameter in HLSL,
 		/// must match exactly!</param>
 		/// <returns>This is set only.</returns>
@@ -91,6 +92,7 @@ namespace StereoKit
 				case bool    b:   SetBool   (parameterName, b); break;
 				case Matrix  m:   SetMatrix (parameterName, m); break;
 				case Tex     t:   SetTexture(parameterName, t); break;
+				case null:        ResetParam(parameterName); break;
 				default: Log.Err($"Invalid compute parameter type: {value.GetType()}"); break;
 			}
 		} }
@@ -241,6 +243,15 @@ namespace StereoKit
 		/// and the buffer is large enough to fill it.</returns>
 		public bool SetConstant<T>(string name, MaterialBuffer<T> buffer) where T : struct
 			=> NativeAPI.compute_set_constant(_inst, name, buffer?._inst ?? IntPtr.Zero);
+
+		/// <summary>Un-sets a shader parameter, spec constant, texture, or
+		/// buffer on this Compute, as if it had never been set. It goes back
+		/// to the shader's default, or for textures and buffers, to a global
+		/// with the same name if there is one. If the name isn't found, a
+		/// warning is logged.</summary>
+		/// <param name="name">Name of the shader parameter.</param>
+		public void ResetParam(string name)
+			=> NativeAPI.compute_reset_param(_inst, name);
 
 		/// <summary>Queue this compute dispatch into the render pipeline.
 		/// Bindings and parameters are read when the dispatch runs, not when

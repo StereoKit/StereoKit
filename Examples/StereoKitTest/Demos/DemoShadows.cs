@@ -166,7 +166,8 @@ class DemoShadows : ITest
 				sizeMin.x + r.NextSingle() * (sizeMax.x - sizeMin.x),
 				sizeMin.y + r.NextSingle() * (sizeMax.y - sizeMin.y),
 				sizeMin.z + r.NextSingle() * (sizeMax.z - sizeMin.z));
-			model.AddNode("Cube"+i, Matrix.TS(x, 0.01f + size.y/2, y, size), Mesh.Cube, i % 2 == 0 ? material : leafMat);
+			// Sunk 5mm into the floor so the bottom faces don't z-fight with it
+			model.AddNode("Cube"+i, Matrix.TS(x, 0.005f + size.y/2, y, size), Mesh.Cube, i % 2 == 0 ? material : leafMat);
 		}
 
 		return model;
