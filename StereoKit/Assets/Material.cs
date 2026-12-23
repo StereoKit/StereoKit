@@ -119,9 +119,10 @@ namespace StereoKit
 	/// graphics card! It is typically composed of a Shader, and shader 
 	/// properties like colors, textures, transparency info, etc.
 	/// 
-	/// Items drawn with the same Material can be batched together into a 
-	/// single, fast operation on the graphics card, so re-using materials 
-	/// can be extremely beneficial for performance!</summary>
+	/// Items drawn with the same Material, or ones with identical settings,
+	/// can be batched together into a single, fast operation on the graphics
+	/// card, so re-using materials can be extremely beneficial for
+	/// performance!</summary>
 	public unsafe class Material : IAsset
 	{
 		internal IntPtr _inst;
@@ -193,7 +194,10 @@ namespace StereoKit
 			set => NativeAPI.material_set_queue_offset(_inst, value); }
 		/// <summary>Allows you to chain Materials together in a form of
 		/// multi-pass rendering! Any time the Material is used, the chained
-		/// Materials will also be used to draw the same item.</summary>
+		/// Materials will also be used to draw the same item.
+		/// 
+		/// The chained Material is shared, not copied, so changing it affects
+		/// every Material that chains to it.</summary>
 		public Material Chain {
 			get { IntPtr mat = NativeAPI.material_get_chain(_inst); return mat == IntPtr.Zero ? null : new Material(mat); }
 			set { NativeAPI.material_set_chain(_inst, value?._inst ?? IntPtr.Zero); } }
@@ -202,7 +206,9 @@ namespace StereoKit
 		/// </summary>
 		public int ParamCount => NativeAPI.material_get_param_count(_inst);
 		/// <summary>Gets a link to the Shader that the Material is currently 
-		/// using, or overrides the Shader this material uses.</summary>
+		/// using, or overrides the Shader this material uses. Parameters that
+		/// have been set carry over by name if the new Shader has them, and
+		/// the rest use the new Shader's defaults.</summary>
 		public Shader Shader { 
 			get => new Shader(NativeAPI.material_get_shader(_inst));
 			set => NativeAPI.material_set_shader(_inst, value?._inst ?? IntPtr.Zero); }
@@ -274,7 +280,8 @@ namespace StereoKit
 		/// <summary>This array accessor allows for easy access to the shader's
 		/// parameters by their string name! If this is a more standard SK
 		/// shader that adheres to naming conventions, you may be able to use
-		/// a `MatParamName` for better safety.</summary>
+		/// a `MatParamName` for better safety. Assigning null un-sets the
+		/// parameter, same as `ResetParam`.</summary>
 		/// <param name="parameterName">The string name of the parameter listed
 		/// in the shader! This may vary from shader to shader, especially if
 		/// using custom shaders.</param>
@@ -292,12 +299,14 @@ namespace StereoKit
 				case bool    v:    SetBool   (parameterName, v); break;
 				case Matrix  m:    SetMatrix (parameterName, m); break;
 				case Tex     t:    SetTexture(parameterName, t); break;
+				case null:         ResetParam(parameterName); break;
 				default: Log.Err($"Invalid material parameter type: {value.GetType()}"); break;
 			}
 		} }
 		/// <summary>This array accessor allows for easy access to the more
 		/// common shader parameters using a predefined enum! Note that these
-		/// parameters are still not guaranteed to exist.</summary>
+		/// parameters are still not guaranteed to exist. Assigning null
+		/// un-sets the parameter, same as `ResetParam`.</summary>
 		/// <param name="parameter">The name of the parameter listed in the
 		/// shader! The presence of this parameter may vary from shader to
 		/// shader, especially if using custom shaders.</param>
@@ -310,8 +319,9 @@ namespace StereoKit
 				if (parameter == MatParamName.TexScale)
 				{
 					// Scale is tex_trans's zw, so the offset in xy stays
-					Vec4 trans = GetVector4("tex_trans");
-					this["tex_trans"] = new Vec4(trans.x, trans.y, (float)value, (float)value);
+					Vec4  trans = GetVector4("tex_trans");
+					float scale = value == null ? 1 : (float)value;
+					this["tex_trans"] = new Vec4(trans.x, trans.y, scale, scale);
 				}
 #pragma warning restore CS0618
 				else this[MaterialParamString(parameter)] = value;
@@ -374,8 +384,13 @@ namespace StereoKit
 		}
 
 		/// <summary>Creates a new Material asset with the same shader and
-		/// properties! Draw calls with the new Material will not batch
-		/// together with this one.</summary>
+		/// properties! Draw calls with the new Material will batch together
+		/// with this one until either of them changes.
+		/// 
+		/// Textures, variants and the chained Material are shared with the
+		/// original, not copied. Changing a variant affects both, so to give
+		/// the copy its own, `Copy` the variant and `SetVariant` that.
+		/// </summary>
 		/// <returns>A new Material asset with the same shader and 
 		/// properties.</returns>
 		public Material Copy()
@@ -616,29 +631,58 @@ namespace StereoKit
 			Marshal.FreeHGlobal(memory);
 		}
 
-		/// <summary>Variants are used by special effects when a manual render
-		/// pass selects a variant to use for the whole pass! Variants default
-		/// to null, and null variants are not drawn.
+		/// <summary>Un-sets a shader parameter, texture, or buffer on this
+		/// Material, as if it had never been set. It goes back to the
+		/// shader's default, or for textures and buffers, to a global with
+		/// the same name if there is one.
 		/// 
-		/// For example, a shadow map render pass might use variant 1, and sets
-		/// it to a simplified Material that skips textures and only does
-		/// positional vertex transforms.</summary>
-		/// <param name="variantIndex">Which variant index should we set? 0 is
-		/// reserved for the primary material, and SK has a max of 4 total
-		/// variants, including the default.</param>
-		/// <param name="variantMaterial">The Material to use for the variant.
-		/// Sub-variants are ignored, and a null variant means nothing will be
-		/// drawn when using the variant.</param>
-		public void SetVariant(int variantIndex, Material variantMaterial)
-			=> NativeAPI.material_set_variant(_inst, variantIndex, variantMaterial?._inst ?? IntPtr.Zero);
+		/// This matters most for variants, which take anything they leave
+		/// unset from the Material being drawn. Setting a parameter to the
+		/// shader's default value isn't the same, since that still counts as
+		/// set! If the name isn't found, a warning is logged.</summary>
+		/// <param name="name">Name of the shader parameter.</param>
+		public void ResetParam(string name)
+			=> NativeAPI.material_reset_param(_inst, name);
 
-		/// <summary>This retreives the variant assigned to the specified
+		/// <summary>A variant is a shared Material that says how to draw this
+		/// one in a special render pass, like a shadow map. A pass picks a
+		/// variant index via `RenderSettings.materialVariant`, and Materials
+		/// with no variant at that index aren't drawn.
+		/// 
+		/// The variant always provides the shader and render state, like
+		/// culling and depth testing. Any parameters or textures the variant
+		/// leaves unset are filled in by the Material being drawn. This means:
+		/// - Values set on the variant apply to every Material using it, and
+		/// win over the Material's own.
+		/// - Values set on this Material apply only to this Material. This
+		/// works for parameters that only the variant's shader has too, once
+		/// the variant is attached. Removing the variant drops those values,
+		/// so set them again if you re-attach it.
+		/// - A value is only shared when both shaders declare it with the same
+		/// type and size, so a `float4` won't fill in a `float3`.
+		/// 
+		/// The variant is not copied! Changing it later affects every
+		/// Material that uses it. To give one Material its own, `Copy` the
+		/// variant first.</summary>
+		/// <param name="variantIndex">Which variant index should we set? This
+		/// can be 1, 2 or 3, since 0 is reserved for this Material.
+		/// </param>
+		/// <param name="sharedVariant">The Material to use for the variant,
+		/// which can be shared by many Materials. Its own variants and Chain
+		/// are ignored, and null removes the variant, so nothing will be
+		/// drawn when using it.</param>
+		public void SetVariant(int variantIndex, Material sharedVariant)
+			=> NativeAPI.material_set_variant(_inst, variantIndex, sharedVariant?._inst ?? IntPtr.Zero);
+
+		/// <summary>This retrieves the variant assigned to the specified
 		/// variant index. Null is the default value for variants, and it's not
 		/// valid to ask for variant 0 (already the current Material).
-		/// </summary>
-		/// <param name="variantIndex">The variant to retreive. 0 is already
-		/// the current material, and an invalid index here. SK has a max of 4
-		/// total variants, including the default.</param>
+		/// 
+		/// This is the same shared Material that was given to `SetVariant`,
+		/// so changing it affects every Material that uses it. `Copy` it and
+		/// use `SetVariant` if you only want to change this one.</summary>
+		/// <param name="variantIndex">The variant to retrieve, 1, 2 or 3. 0 is
+		/// already the current material, and an invalid index here.</param>
 		/// <returns>The Material variant, or null.</returns>
 		public Material GetVariant(int variantIndex)
 		{
@@ -746,8 +790,11 @@ namespace StereoKit
 			return material == IntPtr.Zero ? null : new Material(material);
 		}
 		/// <summary>Creates a new Material asset with the same shader and
-		/// properties! Draw calls with the new Material will not batch 
-		/// together with the source Material.</summary>
+		/// properties! Draw calls with the new Material will batch together
+		/// with the source Material until either of them changes.
+		/// 
+		/// Textures, variants and the chained Material are shared with the
+		/// original, not copied.</summary>
 		/// <param name="materialId">The id of the Material to copy.</param>
 		/// <returns>A new Material asset with the same shader and 
 		/// properties. Returns null if no materials are found with the given

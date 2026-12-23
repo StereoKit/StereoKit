@@ -37,11 +37,13 @@ class TestPerfTester : ITest
 		mats.Add(Material.PBR.Copy());
 		mats.Add(Material.PBRClip.Copy());
 		mats.Add(Material.UI.Copy());
-		mats.Add(Material.UIBox.Copy());
+		Material uiBox = Material.UIBox.Copy();
+		mats.Add(uiBox);
 
 		for (int i = 0; i < mats.Count; i++)
 		{
-			mats[i][MatParamName.DiffuseTex] = t;
+			// UIBox has no textures
+			if (mats[i] != uiBox) mats[i][MatParamName.DiffuseTex] = t;
 			mats[i].DepthTest = DepthTest.Always;
 		}
 		mat = mats.ToArray();

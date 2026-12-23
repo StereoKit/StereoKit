@@ -37,6 +37,13 @@ class TestSpecConstants : ITest
 		Tests.Test(() => _matOverride.GetBool ("USE_TINT")    == false);
 		Tests.Test(() => _matOverride.GetUInt ("BLUE_SCALE")  == 12);
 
+		// Raw data and un-setting reach spec constants too.
+		_matOverride.SetData("COLOR_STEPS", 6);
+		Tests.Test(() => _matOverride.GetInt("COLOR_STEPS") == 6);
+		_matOverride["COLOR_STEPS"] = null;
+		Tests.Test(() => _matOverride.GetInt("COLOR_STEPS") == 2);
+		_matOverride.SetInt("COLOR_STEPS", 4);
+
 		// Regression: overrides must survive an unrelated pipeline-state change
 		// (cull/transparency both rebuild the pipeline via material_build_info).
 		_matOverride.FaceCull     = Cull.Front;
@@ -64,6 +71,26 @@ class TestSpecConstants : ITest
 		_compute.SetStorage("output", _computeBuf);
 		Tests.Test(() => Near(_compute.GetFloat("SCALE"),    2.0f));
 		Tests.Test(() => _compute.GetInt("ADD_COUNT")     == 3);
+
+		// Un-setting goes back to the shader's default, for every kind.
+		_compute.SetInt("ADD_COUNT", 5);
+		_compute.SetFloat("SCALE", 4);
+		_compute["ADD_COUNT"] = null;
+		Tests.Test(() => _compute.GetInt("ADD_COUNT") == 3);
+		Tests.Test(() => Near(_compute.GetFloat("SCALE"), 4.0f));
+		_compute.ResetParam("SCALE");
+		Tests.Test(() => Near(_compute.GetFloat("SCALE"), 2.0f));
+
+		Compute reaction = new Compute(Shader.FromFile("Shaders/compute_reaction.hlsl"));
+		reaction.SetFloat("feed", 0.5f);
+		reaction["feed"] = null;
+		Tests.Test(() => reaction.GetFloat("feed") == 0);
+		reaction["out_tex"] = new Tex(TexType.ImageNomips | TexType.Compute, TexFormat.Rgba32Linear);
+		reaction["out_tex"] = null;
+		reaction.SetStorage("output", _computeBuf);
+		reaction.ResetParam("output");
+		Log.Info("Expected warning:");
+		reaction.ResetParam("not_declared");
 
 		// Give the compute dispatch/readback state machine room to run — reads
 		// happen several frames after each dispatch so the GPU work completes

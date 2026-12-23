@@ -51,10 +51,29 @@ class DemoShadows : ITest
 		Material shadowMat = new Material("Shaders/basic_shadow.hlsl");
 		shadowMat.SetVariant(ShadowMapVariant, casterMat);
 
+		/// :CodeSample: Material.SetVariant
+		/// ### A shadow variant for foliage
+		/// A variant brings its own shader and render state, and finds its
+		/// textures and parameters on the Material it's attached to. Here the
+		/// caster picks up `diffuse` from the leaves, so their shadow has the
+		/// right shape. Only the caster's shader has a `cutoff`, but it can
+		/// still be set per Material.
+		Material leafCaster = new Material("Shaders/basic_shadow_caster_clip.hlsl");
+		leafCaster.FaceCull   = Cull.None;
+		leafCaster.DepthClamp = true;
+
+		Material leafMat = new Material("Shaders/basic_shadow.hlsl");
+		leafMat.FaceCull     = Cull.None;
+		leafMat.Transparency = Transparency.MSAA;
+		leafMat.SetVariant(ShadowMapVariant, leafCaster);
+		leafMat[MatParamName.DiffuseTex] = GenerateLeaves(512);
+		leafMat["cutoff"] = 0.5f;
+		/// :End:
+
 		Material floorMat = shadowMat.Copy();
 		floorMat[MatParamName.DiffuseTex] = Tex.FromFile("floor.png");
 		floorMat[MatParamName.TexTransform] = new Vec4(0, 0, 2, 2);
-		model = GenerateModel(floorMat, shadowMat);
+		model = GenerateModel(floorMat, shadowMat, leafMat);
 
 		oldLighting   = Lighting.Ambient;
 		oldTex        = Renderer.SkyboxTex;
@@ -126,7 +145,7 @@ class DemoShadows : ITest
 		/// :End:
 	}
 
-	static Model GenerateModel(Material floorMat, Material material)
+	static Model GenerateModel(Material floorMat, Material material, Material leafMat)
 	{
 		
 		const float width  = 0.5f;
@@ -147,10 +166,25 @@ class DemoShadows : ITest
 				sizeMin.x + r.NextSingle() * (sizeMax.x - sizeMin.x),
 				sizeMin.y + r.NextSingle() * (sizeMax.y - sizeMin.y),
 				sizeMin.z + r.NextSingle() * (sizeMax.z - sizeMin.z));
-			model.AddNode("Cube"+i, Matrix.TS(x, 0.01f + size.y/2, y, size), Mesh.Cube, material);
+			// Sunk 5mm into the floor so the bottom faces don't z-fight with it
+			model.AddNode("Cube"+i, Matrix.TS(x, 0.005f + size.y/2, y, size), Mesh.Cube, i % 2 == 0 ? material : leafMat);
 		}
 
 		return model;
+	}
+
+	// Round leaves with soft edges, 2 across and 5 down to suit a tall column
+	static Tex GenerateLeaves(int size)
+	{
+		Color32[] colors = new Color32[size * size];
+		for (int y = 0; y < size; y++)
+		for (int x = 0; x < size; x++)
+		{
+			Vec2  cell  = new Vec2((x * 2.0f / size) % 1, (y * 5.0f / size) % 1) - new Vec2(0.5f, 0.5f);
+			float alpha = Math.Clamp((0.42f - cell.Length) * 40 + 0.5f, 0, 1);
+			colors[x + y * size] = new Color32(90, 160, 70, (byte)(alpha * 255));
+		}
+		return Tex.FromColors(colors, size, size);
 	}
 
 	static Vec3 QuantizeLightPos(Vec3 pos, Quat lightOrientation, float texelSize)

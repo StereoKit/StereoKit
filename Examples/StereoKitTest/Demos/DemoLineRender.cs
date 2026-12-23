@@ -29,7 +29,7 @@ class DemoLineRender : ITest
 	public void Initialize()
 	{
 		bodies   = new Body[5];
-		Random r = new Random();
+		Random r = new Random(1);
 		for (int i = 0; i < bodies.Length; i++)
 		{
 			bodies[i].position = center + V.XYZ((float)r.NextDouble()-0.5f, (float)r.NextDouble() - 0.5f, (float)r.NextDouble() - 0.5f);

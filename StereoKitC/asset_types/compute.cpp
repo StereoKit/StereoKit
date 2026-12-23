@@ -100,6 +100,19 @@ static void compute_set_spec_constant(compute_t compute, int32_t meta_idx, doubl
 	compute_recreate_gpu       (compute);
 }
 
+static void compute_reset_spec_constant(compute_t compute, int32_t meta_idx) {
+	const sksc_shader_spec_constant_t *sc = &compute->shader->gpu_shader.meta.spec_constants[meta_idx];
+	for (int32_t i = 0; i < compute->spec_override_count; i++) {
+		if (compute->spec_overrides[i].name != sc->name) continue;
+
+		bool changed = compute_resolved_spec_bits(compute, meta_idx) != sc->default_value;
+		compute->spec_override_count -= 1;
+		compute->spec_overrides[i] = compute->spec_overrides[compute->spec_override_count];
+		if (changed) compute_recreate_gpu(compute);
+		return;
+	}
+}
+
 // Effective (override or default) value of a spec constant, as a double.
 static double compute_get_spec_constant(compute_t compute, int32_t meta_idx) {
 	const sksc_shader_spec_constant_t *sc = &compute->shader->gpu_shader.meta.spec_constants[meta_idx];
@@ -382,6 +395,37 @@ bool32_t compute_set_constant(compute_t compute, const char *name, material_buff
 
 ///////////////////////////////////////////
 
+void compute_reset_param(compute_t compute, const char *name) {
+	// Different kinds can share a name
+	const shader_t  shader = compute->shader;
+	const id_hash_t id     = hash_string(name);
+	bool            found  = false;
+
+	int32_t spec_idx = compute_find_spec_constant(compute, name);
+	if (spec_idx >= 0) {
+		compute_reset_spec_constant(compute, spec_idx);
+		found = true;
+	}
+
+	int32_t var_idx = shader_find_decl(shader, material_prop_value, id);
+	if (var_idx >= 0) {
+		const sksc_shader_var_t *var           = sksc_shader_meta_get_var_info(&shader->gpu_shader.meta, var_idx);
+		const uint8_t           *default_value = shader_value_default(shader, var);
+		uint8_t                 *zeros         = default_value == nullptr ? (uint8_t*)sk_calloc(var->size) : nullptr;
+		skr_compute_set_param(&compute->gpu_compute, name, sksc_shader_var_uint8, var->size, default_value ? default_value : zeros);
+		sk_free(zeros);
+		found = true;
+	}
+
+	if (shader_find_decl(shader, material_prop_tex,      id) >= 0) { compute_set_texture (compute, name, nullptr); found = true; }
+	if (shader_find_decl(shader, material_prop_storage,  id) >= 0) { compute_set_storage (compute, name, nullptr); found = true; }
+	if (shader_find_decl(shader, material_prop_constant, id) >= 0) { compute_set_constant(compute, name, nullptr); found = true; }
+
+	if (!found) log_warnf("Compute parameter '%s' not found", name);
+}
+
+///////////////////////////////////////////
+
 void compute_dispatch(compute_t compute, uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z) {
 	render_queue_compute(compute, group_count_x, group_count_y, group_count_z);
 }
@@ -460,8 +504,7 @@ void compute_get_param_info(compute_t compute, int32_t index, char **out_name, m
 	} else {
 		int32_t res_idx = index - buffer_ct;
 		if (out_type != nullptr) {
-			skr_register_ reg = (skr_register_)meta->resources[res_idx].bind.register_type;
-			*out_type = (reg == skr_register_readwrite || reg == skr_register_read_buffer)
+			*out_type = shader_register_is_buffer(meta->resources[res_idx].bind.register_type)
 				? material_param_buffer
 				: material_param_texture;
 		}

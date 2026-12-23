@@ -51,6 +51,10 @@ struct _tex_t {
 	bool32_t         sh_dirty;   // content changed; queries kick a refresh
 };
 
+// Goes up after any texture changes what a Material binds or reads from it, so
+// Materials can skip checking their textures. Atomic.
+extern int32_t tex_change_count;
+
 void tex_destroy       (tex_t texture);
 // GPU writes bypass the upload path, so systems that render into a texture
 // call this to flag a cubemap's cached lighting for a background refresh.

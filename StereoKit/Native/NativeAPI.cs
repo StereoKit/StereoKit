@@ -410,7 +410,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_depth_clamp(IntPtr material, [MarshalAs(UnmanagedType.Bool)] bool clamp_enabled);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_queue_offset(IntPtr material, int offset);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_chain(IntPtr material, IntPtr chain_material);
-		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_variant(IntPtr material, int variant_idx, IntPtr variant_material);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_variant(IntPtr material, int variant_idx, IntPtr shared_variant);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Transparency material_get_transparency(IntPtr material);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern Cull         material_get_cull(IntPtr material);
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -465,6 +465,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         material_get_param(IntPtr material, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, MaterialParam type, IntPtr out_value);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         material_get_param_id(IntPtr material, IdHash id, MaterialParam type, IntPtr out_value);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_reset_param(IntPtr material, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_get_param_info(IntPtr material, int index, IntPtr* out_name, MaterialParam* out_type);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          material_get_param_count(IntPtr material);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         material_set_shader(IntPtr material, IntPtr shader);
@@ -521,6 +522,7 @@ namespace StereoKit
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         compute_set_storage(IntPtr compute, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, IntPtr buffer);
 		[return: MarshalAs(UnmanagedType.Bool)]
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern bool         compute_set_constant(IntPtr compute, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, IntPtr buffer);
+		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_reset_param(IntPtr compute, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_dispatch(IntPtr compute, uint group_count_x, uint group_count_y, uint group_count_z);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern void         compute_dispatch_now(IntPtr compute, uint group_count_x, uint group_count_y, uint group_count_z);
 		[DllImport(dll, CharSet = cSet, CallingConvention = call)] public static extern int          compute_get_param_count(IntPtr compute);

@@ -11,6 +11,7 @@ on:
 permissions:
   actions: write
   contents: write
+  id-token: write
 
 jobs:
   check:
@@ -147,4 +148,3 @@ jobs:
       branch: ${{ github.ref_name }}
       upload: true
       commitChanges: false
-    secrets: inherit

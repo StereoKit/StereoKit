@@ -98,6 +98,10 @@ class Program
 			UI  .EnableFarInteract = false;
 			Time.Scale             = 0;
 			WindowDemoShow         = false;
+
+			// Keeps the desktop's mouse out of the screenshots
+			if (settings.mode == AppMode.Simulator)
+				Interaction.DefaultInteractors = DefaultInteractors.None;
 		}
 		else
 		{

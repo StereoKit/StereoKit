@@ -1093,16 +1093,17 @@ static void render_pass_apply_post_process(skr_pass_t* pass, material_t* picked,
 			    strcmp(meta->resources[r].name, "color") == 0) { ms_color = true; break; }
 		}
 
-		material_check_dirty(mat);
+		skr_material_t* gpu_mat = material_resolve(mat, 0);
+		if (gpu_mat == nullptr) continue;
 		if (ms_color) {
 			if (has_resolve) {
 				log_errf("Post-process chain has more than one MSAA-resolve material (SubpassInputMS 'color') - skipping '%s'", mat->header.id_text);
 				continue;
 			}
-			skr_pass_add_resolve(pass, &mat->gpu_mat);
+			skr_pass_add_resolve(pass, gpu_mat);
 			has_resolve = true;
 		} else {
-			skr_pass_add_postfx(pass, &mat->gpu_mat);
+			skr_pass_add_postfx(pass, gpu_mat);
 		}
 	}
 }
@@ -1337,11 +1338,12 @@ void render_clear() {
 ///////////////////////////////////////////
 
 void render_blit(tex_t to, material_t material) {
-	material_check_dirty(material);
+	skr_material_t* gpu_mat = material_resolve(material, 0);
+	if (gpu_mat == nullptr) return;
 
 	skr_vec3i_t size = skr_tex_get_size(&to->gpu_tex);
 	skr_recti_t bounds = { 0, 0, size.x, size.y };
-	skr_renderer_blit(&material->gpu_mat, &to->gpu_tex, bounds);
+	skr_renderer_blit(gpu_mat, &to->gpu_tex, bounds);
 	tex_lighting_dirty(to);
 }
 
@@ -1548,16 +1550,13 @@ static void render_list_execute(render_list_t list, render_layer_ filter, int32_
 
 	if (list->queue.count == 0) return;
 
-	// Make sure all materials are up-to-date
+	// Resolve everything before adding any, since resolving can change a GPU
+	// material that's already in the list.
 	material_t curr = nullptr;
 	for (int32_t i = 0; i < list->queue.count; i++) {
-		if (curr == list->queue[i].material) continue;
+		if (curr == list->queue[i].material || (list->queue[i].layer & filter) == 0) continue;
 		curr = list->queue[i].material;
-
-		material_t check = material_variant == 0
-			? curr
-			: curr->variants[material_variant - 1];
-		if (check) material_check_dirty(check);
+		material_resolve(curr, material_variant);
 	}
 
 	for (int32_t i = 0; i < list->queue.count; i++) {
@@ -1566,13 +1565,9 @@ static void render_list_execute(render_list_t list, render_layer_ filter, int32_
 		// Skip this item if it's filtered out
 		if ((item->layer & filter) == 0) continue;
 
-		// Pick the right material according to the variant
-		material_t item_mat = material_variant == 0
-			? item->material
-			: item->material->variants[material_variant - 1];
-
-		// Skip if the material variant is null
-		if (item_mat == nullptr) continue;
+		// No assigned variant means it doesn't draw
+		skr_material_t *gpu_mat = material_resolved(item->material, material_variant);
+		if (gpu_mat == nullptr) continue;
 
 		// Prepare instance data - transpose the matrix for GPU
 		XMMATRIX transpose = XMMatrixTranspose(item->transform);
@@ -1581,7 +1576,7 @@ static void render_list_execute(render_list_t list, render_layer_ filter, int32_
 		// Add to sk_renderer's render list - it handles sorting and batching
 		skr_render_list_add_indexed(gpu_list,
 			&item->mesh->gpu_mesh,
-			&item_mat->gpu_mat,
+			gpu_mat,
 			0, item->mesh_inds, 0,
 			&inst, sizeof(inst), 1);
 	}

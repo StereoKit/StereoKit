@@ -33,6 +33,7 @@ public static class Tests
 	static int             failures    = 0;
 	static int             shutdownFrames = 0;
 	static HashSet<string> screenshots = new HashSet<string>();
+	static Model           sharedModel = null;
 
 	private static Type   ActiveScene        { set { nextScene = (ITest)Activator.CreateInstance(value); } }
 	public  static bool   IsTesting          { get; set; }
@@ -74,6 +75,8 @@ public static class Tests
 	{
 		if (IsTesting && !TestSingle) {
 			nextScene = null;
+			// Many scenes use this, and it's slow to reload for each of them.
+			sharedModel = Model.FromFile("DamagedHelmet.gltf");
 		}
 		if (nextScene == null)
 			nextScene = (ITest)Activator.CreateInstance(allScenes[sceneIndex]);
@@ -103,6 +106,7 @@ public static class Tests
 				Input.HandVisible      (Handed.Max, false);
 				Input.HandClearOverride(Handed.Left);
 				Input.HandClearOverride(Handed.Right);
+				Input.FingerGlow = false;
 			}
 
 			nextScene.Initialize();
@@ -141,6 +145,7 @@ public static class Tests
 	{
 		activeScene?.Shutdown();
 		activeScene = null;
+		sharedModel = null;
 		GC.Collect(int.MaxValue, GCCollectionMode.Forced);
 
 		if (IsTesting) {

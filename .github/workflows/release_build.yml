@@ -5,6 +5,7 @@ on:
 permissions:
   contents: write
   actions: write
+  id-token: write
   
 jobs:
   check:
@@ -36,4 +37,3 @@ jobs:
       commitChanges: true
       upload: true
       branch: ${{ github.head_ref || github.ref_name }} 
-    secrets: inherit
