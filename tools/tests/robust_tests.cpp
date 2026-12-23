@@ -417,6 +417,14 @@ static void rt_texture() {
 	rt_finish_loads();
 	RT_CHECK(tex_asset_state(tex) < 0, "a truncated .hdr fails to load");
 	tex_release(tex);
+
+	// 20000x1, with all of its pixels, so only the size limit can reject it.
+	static uint8_t tga[18 + 20000*4] = { 0,0,2, 0,0,0,0,0, 0,0,0,0, 20000 & 0xFF,20000 >> 8, 1,0, 32,8 };
+	log_info("[robust_test] Expected warning:");
+	tex = tex_create_mem("rt_wide.tga", tga, sizeof(tga), tex_data_none);
+	rt_finish_loads();
+	RT_CHECK(tex_asset_state(tex) < 0, "an image over the size limit fails to load");
+	tex_release(tex);
 }
 
 ///////////////////////////////////////////

@@ -6,7 +6,7 @@ namespace StereoKit
 {
 	/// <summary>This is the texture asset class! This encapsulates 2D images,
 	/// texture arrays, cubemaps, and rendertargets! It can load jpg, png,
-	/// tga, bmp, psd, gif (first frame only), hdr, pic, qoi, and ktx2 files,
+	/// tga, bmp, psd, gif (first frame only), hdr, qoi, and ktx2 files,
 	/// and you can also create textures procedurally.
 	///
 	/// Loading from a file or from memory gives you a Tex right away, and
