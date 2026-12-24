@@ -279,6 +279,15 @@ static void vt_skin() {
 
 	bounds_t bounds = mesh_get_bounds(mesh);
 	VT_CHECK(fabsf(bounds.center.y - 2) < 0.0001f && fabsf(bounds.dimensions.x - 4) < 0.0001f, "skinned bounds follow the bone");
+
+	// Skinning again replaces the old skin, here with more bones
+	uint16_t second_ids [12] = { 1,0,0,0, 1,0,0,0, 1,0,0,0 };
+	matrix   second_rest[2]  = { matrix_identity, matrix_identity };
+	matrix   second_pose[2]  = { matrix_identity, matrix_trs({ 0, 5, 0 }, quat_identity, vec3_one) };
+	mesh_set_skin   (mesh, second_ids, 3, weights, 3, second_rest, 2);
+	mesh_update_skin(mesh, second_pose, 2);
+	bounds = mesh_get_bounds(mesh);
+	VT_CHECK(fabsf(bounds.center.y - 5) < 0.0001f && fabsf(bounds.dimensions.x - 1) < 0.0001f, "a second skin replaces the first");
 	mesh_release(mesh);
 }
 

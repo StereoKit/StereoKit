@@ -5,6 +5,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
 #define STBI_NO_PNM
+#define STBI_MAX_DIMENSIONS 16384
 #define STBI_MALLOC sk::sk_malloc
 #define STBI_REALLOC sk::sk_realloc
 #define STBI_FREE sk::_sk_free

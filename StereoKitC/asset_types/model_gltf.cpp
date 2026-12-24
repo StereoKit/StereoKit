@@ -1571,7 +1571,8 @@ bool modelfmt_gltf_meshes(model_t model, const char *filename, shader_t shader, 
 			model_node_id target_node = node_id + (model_node_id)p;
 			model_node_set_mesh(model, target_node, mesh);
 
-			if (node->skin)
+			// Cached meshes may already be skinned, and in use on other threads.
+			if (node->skin && !mesh_has_skin(mesh))
 				gltf_parseskin(mesh, node, (int)p, filename);
 
 			mesh_release(mesh);

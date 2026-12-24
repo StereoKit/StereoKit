@@ -308,7 +308,7 @@ jobs:
       id: nuget
       uses: NuGet/login@v1
       with:
-        user: StereoKit
+        user: koujaku
 
     - name: Build Package and Upload
       if: inputs.upload == true

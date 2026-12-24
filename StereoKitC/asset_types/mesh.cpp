@@ -925,6 +925,11 @@ bool _mesh_set_skin(mesh_t mesh, const bone_weight_t *bone_weights, uint32_t bon
 		return false;
 	}
 
+	sk_free(mesh->skin_data.bone_data);
+	sk_free(mesh->skin_data.bone_inverse_transforms);
+	sk_free(mesh->skin_data.bone_transforms);
+	sk_free(mesh->skin_data.deformed_verts);
+
 	mesh->skin_data.bone_data      = sk_malloc_t(bone_weight_t, bone_weight_count);
 	mesh->skin_data.deformed_verts = sk_malloc(mesh->vert_count * mesh->vert_stride);
 	memcpy(mesh->skin_data.deformed_verts, mesh->verts, mesh->vert_count * mesh->vert_stride);
