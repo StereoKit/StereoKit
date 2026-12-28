@@ -70,10 +70,11 @@ min16float4 sk_pbr_shade(min16float4 albedo, min16float3 irradiance, min16float 
 	rough = sqrt(saturate(rough * rough + kernelRoughness));
 
 	min16float3 F0 = lerp(0.04h, albedo.rgb, metal);
-	min16float3 F  = sk_pbr_fresnel_schlick_roughness(ndotv, F0, rough);
 
 	min16float2 envBRDF  = sk_pbr_brdf_appx(rough, ndotv);
-	min16float3 specular = prefilteredColor * (F * envBRDF.x + envBRDF.y);
+	// F0 goes in as it is: the fit already integrates Schlick's Fresnel over the lobe,
+	// so a Fresnel term here would count it twice and over-brighten grazing angles.
+	min16float3 specular = prefilteredColor * (F0 * envBRDF.x + envBRDF.y);
 
 	// Multi-scattering energy compensation: recovers energy lost to
 	// inter-reflections at high roughness, brightening rough metals.
