@@ -79,8 +79,9 @@ void _xr_ext_interaction_render_model_draw(xr_render_model_t *model) {
 	XrSpaceLocation loc = { XR_TYPE_SPACE_LOCATION };
 	if (XR_FAILED(xrLocateSpace(model->space, xr_app_space, xr_time, &loc)))
 		return;
-	if ((loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)    != 0 &&
-		(loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0) {
+	// The spec uses TRACKED as the model's visibility flag, VALID isn't enough.
+	if ((loc.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT)    != 0 &&
+		(loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT) != 0) {
 		XrVector3f    p = loc.pose.position;
 		XrQuaternionf r = loc.pose.orientation;
 		model_draw(model->model, matrix_trs({ p.x, p.y, p.z }, { r.x, r.y, r.z, r.w }) * render_get_cam_final());
