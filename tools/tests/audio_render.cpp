@@ -85,7 +85,7 @@ static void ar_render_orbit(const char* path, sound_t sound, float radius, bool 
 	FILE* file = ar_wav_open(path, total);
 	if (file == nullptr) return;
 
-	sound_play_t settings = {}; settings.flags = sound_flags_loop;
+	sound_play_t settings = {}; settings.flags = sound_flag_loop;
 	sound_inst_t inst     = sound_play(sound, vec3{0, 0, -radius}, &settings);
 
 	static float block[AR_BLOCK * 2];
@@ -123,7 +123,7 @@ static void ar_render_env(const char* path, sound_t sound, audio_env_t env) {
 	if (file == nullptr) return;
 
 	audio_set_env(env);
-	sound_play_t settings = {}; settings.flags = sound_flags_loop;
+	sound_play_t settings = {}; settings.flags = sound_flag_loop;
 	sound_inst_t inst     = sound_play(sound, vec3{0, 0, -3}, &settings);
 
 	static float block[AR_BLOCK * 2];
@@ -152,7 +152,7 @@ static void ar_render_ambi(const char* path, sound_t bed) {
 	FILE* file = ar_wav_open(path, total);
 	if (file == nullptr) return;
 
-	sound_play_t settings = {}; settings.flags = sound_flags_loop;
+	sound_play_t settings = {}; settings.flags = sound_flag_loop;
 	sound_inst_t inst     = sound_play(bed, vec3{0, 0, 0}, &settings);
 
 	const uint32_t hold = AU_SAMPLE_RATE * 2;

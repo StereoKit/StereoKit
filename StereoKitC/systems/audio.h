@@ -57,7 +57,7 @@ struct au_voice_params_t {
 	float    pitch;    // Playback rate, AU_PITCH_MIN..AU_PITCH_MAX
 	float    spread;   // 0 = point source, 1 = fully diffuse
 	float    cutoff;   // Low-pass Hz override, 0 = automatic model
-	int32_t  flags;    // sound_flags_
+	int32_t  flags;    // sound_flag_
 	int32_t  paused;
 	int32_t  stop_request;
 	uint64_t seek_request; // Target frame, AU_SEEK_NONE when empty

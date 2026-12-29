@@ -712,7 +712,7 @@ namespace StereoKit
 		public float      delay;
 		public float      cutoff;
 		public SoundBus   bus;
-		public SoundFlags flags;
+		public SoundFlag  flags;
 		public IntPtr     shape_points;
 		public int        shape_point_count;
 		public float      shape_radius;
@@ -738,7 +738,7 @@ namespace StereoKit
 		/// width smears their attack.</summary>
 		public float spread;
 		/// <summary>Seconds before the sound actually starts playing,
-		/// sample accurate. SoundFlags.PropagationDelay adds
+		/// sample accurate. SoundFlag.PropagationDelay adds
 		/// distance/343m/s on top of this.</summary>
 		public float delay;
 		/// <summary>Low-pass filter cutoff override in Hz for this voice.
@@ -747,8 +747,8 @@ namespace StereoKit
 		/// <summary>The volume category this sound belongs to,
 		/// SoundBus.Sfx when zeroed.</summary>
 		public SoundBus bus;
-		/// <summary>See SoundFlags!</summary>
-		public SoundFlags flags;
+		/// <summary>See SoundFlag!</summary>
+		public SoundFlag flags;
 		/// <summary>Optional emitter shape, where 1 point is a sphere, and 2
 		/// or more is a rounded polyline. The emitter follows the listener
 		/// along the shape, so its position becomes the closest point, and

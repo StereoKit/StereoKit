@@ -14,7 +14,7 @@ class DocSoundInst : ITest
 	public void Step    () => HumStep();
 	public void Shutdown() => hum.Stop();
 
-	/// :CodeSample: SoundInst Sound.Play SoundPlay SoundFlags SoundInst.Position SoundInst.Pitch SoundInst.Volume SoundInst.IsPlaying SoundInst.Stop
+	/// :CodeSample: SoundInst Sound.Play SoundPlay SoundFlag SoundInst.Position SoundInst.Pitch SoundInst.Volume SoundInst.IsPlaying SoundInst.Stop
 	/// ### Adjusting a sound while it plays
 	/// `Sound.Play` hands back a SoundInst, a handle to that one playback,
 	/// so you can keep adjusting it as it goes! Here a looping hum circles
@@ -27,7 +27,7 @@ class DocSoundInst : ITest
 	{
 		// A 1 second, 220Hz tone loops seamlessly.
 		Sound tone = Sound.Generate(t => SKMath.Sin(t * 220 * SKMath.Tau) * 0.2f, 1);
-		hum     = tone.Play(Vec3.Zero, new SoundPlay { flags = SoundFlags.Loop });
+		hum     = tone.Play(Vec3.Zero, new SoundPlay { flags = SoundFlag.Loop });
 		humTime = 0;
 	}
 

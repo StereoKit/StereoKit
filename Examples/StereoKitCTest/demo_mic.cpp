@@ -30,7 +30,7 @@ size_t sample_count    = 0;
 
 void start_mic(const char *device_name) {
 	sound_t stream = nullptr;
-	if (mic_start(device_name, sound_sample_rate_default, &stream)) {
+	if (mic_start(device_name, sound_sample_rate_default, mic_flag_none, &stream)) {
 		sound_release(mic_input);
 		mic_input = stream;
 	}

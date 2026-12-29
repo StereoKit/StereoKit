@@ -58,7 +58,7 @@ class TestAudioAim : ITest
 			MathF.Sin(el),
 			MathF.Cos(el) * MathF.Cos(az));
 		target      = Input.Head.position + dir * 2.5f;
-		inst        = clicks.Play(target, new SoundPlay { flags = SoundFlags.Loop });
+		inst        = clicks.Play(target, new SoundPlay { flags = SoundFlag.Loop });
 		roundActive = true;
 	}
 

@@ -22,6 +22,7 @@ ma_device         au_device         = {};
 ma_device         au_mic_device     = {};
 sound_t           au_mic_sound      = {};
 char             *au_mic_name       = nullptr;
+mic_flag_         au_mic_flags      = mic_flag_none;
 bool              au_recording      = false;
 bool              au_paused         = false;
 pose_t            au_listener_override     = {};
@@ -86,7 +87,7 @@ void mic_callback(ma_device*, void*, const void* input, ma_uint32 frame_count) {
 
 static sound_t mic_stream_ensure(int32_t sample_rate);
 
-bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, sound_t *opt_out_stream) {
+bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, mic_flag_ flags, sound_t *opt_out_stream) {
 	if (opt_out_stream) *opt_out_stream = nullptr;
 	if (au_offline) return false;
 
@@ -115,13 +116,14 @@ bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, soun
 		bool same_device = device_name == nullptr
 			? au_mic_name == nullptr
 			: au_mic_name != nullptr && strcmp(device_name, au_mic_name) == 0;
-		if (same_device && au_mic_sound->sample_rate == rate) {
+		if (same_device && au_mic_sound->sample_rate == rate && au_mic_flags == flags) {
 			if (opt_out_stream) { sound_addref(au_mic_sound); *opt_out_stream = au_mic_sound; }
 			return true;
 		}
 		mic_stop();
 	}
-	au_mic_name = device_name == nullptr
+	au_mic_flags = flags;
+	au_mic_name  = device_name == nullptr
 		? nullptr
 		: string_copy(device_name);
 
@@ -159,6 +161,10 @@ bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, soun
 	config.sampleRate         = (ma_uint32)stream->sample_rate;
 	config.dataCallback       = mic_callback;
 	config.pUserData          = nullptr;
+	if (flags & mic_flag_voice_chat) {
+		config.aaudio.inputPreset     = ma_aaudio_input_preset_voice_communication;
+		config.opensl.recordingPreset = ma_opensl_recording_preset_voice_communication;
+	}
 	ma_result result = ma_device_init(&au_context, &config, &au_mic_device);
 	if (result != MA_SUCCESS) {
 		log_warnf("Mic start failed, '%s'", ma_result_description(result));
