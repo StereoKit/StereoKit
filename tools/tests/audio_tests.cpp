@@ -155,7 +155,7 @@ static void at_test_stop() {
 static void at_test_stop_declick() {
 	sound_t sound = at_generate(at_dc, 2.0f);
 
-	sound_play_t play = {}; play.flags = sound_flags_head_locked;
+	sound_play_t play = {}; play.flags = sound_flag_head_locked;
 	sound_inst_t inst = sound_play(sound, vec3{0,0,0}, &play);
 	at_render(AT_BLOCK * 2, nullptr, nullptr);
 
@@ -225,7 +225,7 @@ static void at_zipper_measure(sound_inst_t* insts, int32_t count, float* out_lev
 // elevation exercises them, bounded by the sine's own per-sample delta.
 static void at_test_voicing_zipper_measure(float* out_level, float* out_delta) {
 	sound_t      sound = at_generate(at_sine, 2.0f);
-	sound_play_t loop  = {}; loop.flags = sound_flags_loop;
+	sound_play_t loop  = {}; loop.flags = sound_flag_loop;
 	sound_inst_t inst  = sound_play(sound, vec3{0, 0, -0.3f}, &loop);
 	at_render(AT_BLOCK * 4, nullptr, nullptr);
 
@@ -258,7 +258,7 @@ static void at_test_voicing_zipper_measure(float* out_level, float* out_delta) {
 // Flat DC content makes any step show as a sample-to-sample delta.
 static void at_test_gain_zipper() {
 	sound_t      sound = at_generate(at_dc, 2.0f);
-	sound_play_t loop  = {}; loop.flags = sound_flags_loop;
+	sound_play_t loop  = {}; loop.flags = sound_flag_loop;
 	float        level, delta;
 
 	// One voice takes the scalar direct path.
@@ -338,9 +338,9 @@ static void at_test_virtual_voices() {
 	sound_t bed_snd     = sound_generate(at_gen_ambi_w, 0.5f, sound_channels_ambisonic1);
 	sound_set_decibels(bed_snd, AT_UNIT_GAIN_DB);
 
-	sound_play_t loop = {}; loop.flags = sound_flags_loop; loop.volume = 0.3f;
+	sound_play_t loop = {}; loop.flags = sound_flag_loop; loop.volume = 0.3f;
 	sound_inst_t cricket = sound_play(cricket_snd, vec3{0,0,-30}, &loop);
-	sound_play_t bedloop = {}; bedloop.flags = sound_flags_loop;
+	sound_play_t bedloop = {}; bedloop.flags = sound_flag_loop;
 	sound_inst_t bed     = sound_play(bed_snd, vec3{0,0,0}, &bedloop);
 	at_render(AT_BLOCK * 2, nullptr, nullptr);
 	AT_CHECK(sound_inst_is_playing(cricket) && sound_inst_is_playing(bed), "distant loop and ambisonic bed play");
@@ -675,7 +675,7 @@ static void at_test_deferred_play() {
 	at_write_wav(path, 0.25f, 0.5f);
 	sound = sound_create(path);
 	sound_set_decibels(sound, AT_UNIT_GAIN_DB);
-	sound_play_t loop_play = {}; loop_play.flags = sound_flags_loop;
+	sound_play_t loop_play = {}; loop_play.flags = sound_flag_loop;
 	inst = sound_play(sound, vec3{0,0,-1}, &loop_play);
 	audio_test_advance(3);
 	for (int32_t i = 0; i < 500 && sound_duration(sound) == 0; i++) at_sleep_ms(10);
@@ -740,7 +740,7 @@ static void at_test_pitch() {
 static void at_test_loop() {
 	sound_t sound = at_generate(at_sine, 0.25f);
 
-	sound_play_t looped = {}; looped.flags = sound_flags_loop;
+	sound_play_t looped = {}; looped.flags = sound_flag_loop;
 	sound_inst_t inst = sound_play(sound, vec3{0,0,-1}, &looped);
 
 	// A 0.25s sound with loop still has energy in every quarter of a
@@ -857,7 +857,7 @@ static void at_test_delay() {
 	at_render(AT_BLOCK*2, nullptr, nullptr);
 
 	// Propagation delay adds round(dist/343*48000) on top: at 2m, 280.
-	sound_play_t prop = {}; prop.delay = 0.1f; prop.flags = sound_flags_propagation_delay;
+	sound_play_t prop = {}; prop.delay = 0.1f; prop.flags = sound_flag_propagation_delay;
 	inst  = sound_play(sound, vec3{0,0,-2}, &prop);
 	first = at_first_audible(AU_SAMPLE_RATE/2);
 	AT_CHECK(first == 4800 + 280, "propagation delay is sample exact");
@@ -919,7 +919,7 @@ static void at_test_normalization() {
 	// Head-locked pins the pure gain path; the spatial decode gets a looser
 	// check, ITD phase interference costs ~1dB (real ears comb too).
 	sound_set_decibels(hot, 83);
-	sound_play_t locked = {}; locked.flags = sound_flags_head_locked;
+	sound_play_t locked = {}; locked.flags = sound_flag_head_locked;
 	sound_play(hot, vec3{0,0,-1}, &locked);
 	double e_l = 0, e_r = 0;
 	at_render(AU_SAMPLE_RATE, &e_l, &e_r);
@@ -1113,7 +1113,7 @@ static void at_test_headlocked() {
 
 	// Way off to the right, but head-locked: both ears equal, and no
 	// distance attenuation at all.
-	sound_play_t locked = {}; locked.flags = sound_flags_head_locked;
+	sound_play_t locked = {}; locked.flags = sound_flag_head_locked;
 	sound_play(sound, vec3{50,0,0}, &locked);
 	double l = 0, r = 0;
 	at_render(AU_SAMPLE_RATE/2, &l, &r);
@@ -1163,7 +1163,7 @@ static void at_test_shapes() {
 	// A sphere emitter's spread is its subtended angle, evaluated
 	// synchronously at play: r=1 at 2m is asin(0.5) -> ~0.33.
 	vec3 center = {0, 0, -2};
-	sound_play_t ball = {}; ball.flags = sound_flags_loop;
+	sound_play_t ball = {}; ball.flags = sound_flag_loop;
 	ball.shape_points = &center; ball.shape_point_count = 1; ball.shape_radius = 1;
 	sound_inst_t sphere = sound_play(sound, vec3{0,0,0}, &ball);
 	float sphere_spread = sound_inst_get_spread(sphere);
@@ -1173,7 +1173,7 @@ static void at_test_shapes() {
 
 	// A stream: polyline along X, 3m in front, half meter radius.
 	vec3 line[2] = {{-10, 0, -3}, {10, 0, -3}};
-	sound_play_t shaped = {}; shaped.flags = sound_flags_loop;
+	sound_play_t shaped = {}; shaped.flags = sound_flag_loop;
 	shaped.shape_points = line; shaped.shape_point_count = 2; shaped.shape_radius = 0.5f;
 	sound_inst_t inst = sound_play(sound, vec3{0,0,0}, &shaped);
 
@@ -1489,7 +1489,7 @@ static void at_test_direct_itd() {
 static void at_test_direct_batch() {
 	sound_t      sine = at_generate(at_sine8k, 0.25f);
 	vec3         pos  = vec3{-2, 0.3f, -1};
-	sound_play_t loop = {}; loop.flags = sound_flags_loop;
+	sound_play_t loop = {}; loop.flags = sound_flag_loop;
 
 	sound_inst_t one = sound_play(sine, pos, &loop);
 	double       e1  = at_render_energy(AT_BLOCK * 4);
@@ -1535,7 +1535,7 @@ static void at_gen_pink(float* out, uint64_t start, uint64_t frames) {
 // Steady-state energy of a looping play, after the decode's diffuseness
 // estimate has settled on it.
 static double at_spread_energy(sound_t sound, vec3 pos, float spread) {
-	sound_play_t play = {}; play.flags = sound_flags_loop; play.spread = spread;
+	sound_play_t play = {}; play.flags = sound_flag_loop; play.spread = spread;
 	sound_inst_t inst = sound_play(sound, pos, &play);
 	at_render(AT_BLOCK * 4, nullptr, nullptr);
 	double energy = at_render_energy(AT_BLOCK * 8);
@@ -1594,7 +1594,7 @@ static void at_test_near_field() {
 	// Within ~4.5m the air filter fades to a true bypass - a bright close
 	// source keeps its top octave, within ~1dB of head-locked.
 	sound_t bright = at_generate(at_sine18k, 0.25f);
-	sound_play_t locked = {}; locked.flags = sound_flags_head_locked;
+	sound_play_t locked = {}; locked.flags = sound_flag_head_locked;
 	sound_play(bright, vec3{0, 0, -1}, &locked);
 	double locked_e  = at_render_energy(AU_SAMPLE_RATE / 2);
 	sound_play(bright, vec3{0, 0, -1});
@@ -1758,9 +1758,9 @@ int audio_bench_run() {
 	sound_set_decibels(ambi,   AT_UNIT_GAIN_DB);
 	sound_set_decibels(stereo, AT_UNIT_GAIN_DB);
 
-	sound_play_t loop    = {}; loop.flags    = sound_flags_loop;
-	sound_play_t pitched = {}; pitched.flags = sound_flags_loop; pitched.pitch = 1.31f;
-	sound_play_t locked  = {}; locked.flags  = (sound_flags_)(sound_flags_loop | sound_flags_head_locked);
+	sound_play_t loop    = {}; loop.flags    = sound_flag_loop;
+	sound_play_t pitched = {}; pitched.flags = sound_flag_loop; pitched.pitch = 1.31f;
+	sound_play_t locked  = {}; locked.flags  = (sound_flag_)(sound_flag_loop | sound_flag_head_locked);
 
 	sound_inst_t insts[AU_VOICE_COUNT] = {};
 	log_infof("[audio_bench] %d blocks of %d frames, %d voice budget",
@@ -1778,7 +1778,7 @@ int audio_bench_run() {
 	at_bench_stop(insts, 64);
 
 	// Full-spread voices skip the direct path and render through the bus.
-	sound_play_t wide = {}; wide.flags = sound_flags_loop; wide.spread = 1.0f;
+	sound_play_t wide = {}; wide.flags = sound_flag_loop; wide.spread = 1.0f;
 	for (int32_t i = 0; i < 64; i++) insts[i] = sound_play(mono, at_bench_pos(i), &wide);
 	at_bench("64 diffuse voices, bus");
 	at_bench_stop(insts, 64);

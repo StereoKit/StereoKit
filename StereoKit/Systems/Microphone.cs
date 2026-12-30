@@ -48,8 +48,8 @@ namespace StereoKit
 		/// <summary>This begins recording audio from the Microphone! Audio
 		/// goes into a Sound stream, which Start hands back for you to read.
 		/// If the Microphone is already recording with a different
-		/// device or rate, it will stop the previous recording and start
-		/// again.
+		/// device, rate, or flags, it will stop the previous recording and
+		/// start again.
 		/// 
 		/// If null is provided as the device, then the system's default
 		/// input device will be used. Some systems may not provide access
@@ -72,6 +72,9 @@ namespace StereoKit
 		/// resampled as needed. Each rate gets its own stream, so starting at
 		/// a new rate makes a new stream, and an older one stops filling.
 		/// </param>
+		/// <param name="flags">Options for how the audio is processed. Use
+		/// MicFlag.VoiceChat for talking with other people (Android only),
+		/// and None for everything else.</param>
 		/// <param name="stream">The stream the Microphone records into, at
 		/// `sampleRate`. Read it with `Sound.ReadSamples`. This is null if
 		/// Start fails. Its read cursor is shared with every other holder of
@@ -81,34 +84,48 @@ namespace StereoKit
 		/// This could fail if the app does not have mic permissions. Note that
 		/// a deviceName that doesn't match any current device falls back to the
 		/// default device, rather than failing.</returns>
-		public static bool Start(string deviceName, SoundSampleRate sampleRate, out Sound stream)
+		public static bool Start(string deviceName, SoundSampleRate sampleRate, MicFlag flags, out Sound stream)
 		{
 			IntPtr inst;
-			bool   result = NativeAPI.mic_start(deviceName, sampleRate, &inst);
+			bool   result = NativeAPI.mic_start(deviceName, sampleRate, flags, &inst);
 			stream = inst == IntPtr.Zero ? null : new Sound(inst);
 			return result;
 		}
 
+		/// <summary>Starts recording with the platform's default audio
+		/// processing, see `Start(deviceName, sampleRate, flags, out stream)`
+		/// for details.</summary>
+		/// <param name="deviceName">The name of the microphone device to
+		/// use, or null for the system's default.</param>
+		/// <param name="sampleRate">Requested capture rate.</param>
+		/// <param name="stream">The stream the Microphone records into. Read
+		/// it with `Sound.ReadSamples`. This is null if Start fails.</param>
+		/// <returns>True if recording started successfully, false for
+		/// failure, such as missing mic permissions.</returns>
+		public static bool Start(string deviceName, SoundSampleRate sampleRate, out Sound stream)
+			=> Start(deviceName, sampleRate, MicFlag.None, out stream);
+
 		/// <summary>Starts recording from the system's default Microphone at
 		/// StereoKit's native 48kHz, see
-		/// `Start(deviceName, sampleRate, out stream)` for details.</summary>
+		/// `Start(deviceName, sampleRate, flags, out stream)` for details.
+		/// </summary>
 		/// <param name="stream">The stream the Microphone records into. Read
 		/// it with `Sound.ReadSamples`. This is null if Start fails.</param>
 		/// <returns>True if recording started successfully, false for
 		/// failure, such as missing mic permissions.</returns>
 		public static bool Start(out Sound stream)
-			=> Start(null, SoundSampleRate.Default, out stream);
+			=> Start(null, SoundSampleRate.Default, MicFlag.None, out stream);
 
 		/// <summary>Starts recording without handing back the stream, so
 		/// there's nothing to read the Microphone with. See
-		/// `Start(deviceName, sampleRate, out stream)`.</summary>
+		/// `Start(deviceName, sampleRate, flags, out stream)`.</summary>
 		/// <param name="deviceName">The name of the microphone device to
 		/// use, or null for the system's default.</param>
 		/// <param name="sampleRate">Requested capture rate.</param>
 		/// <returns>True if recording started successfully.</returns>
 		[Obsolete("Use Start(out stream) or Start(deviceName, sampleRate, out stream), the stream is how you read the Microphone.")]
 		public static bool Start(string deviceName = null, SoundSampleRate sampleRate = SoundSampleRate.Default)
-			=> NativeAPI.mic_start(deviceName, sampleRate, null);
+			=> NativeAPI.mic_start(deviceName, sampleRate, MicFlag.None, null);
 
 		/// <summary>If the Microphone is recording, this will stop it.
 		/// </summary>

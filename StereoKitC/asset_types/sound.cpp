@@ -571,7 +571,7 @@ static bool sound_voice_stream_attach(au_voice_t* voice, sound_t sound, uint64_t
 // command. The sound must be loaded. On failure the voice frees itself.
 static bool sound_voice_submit_ready(au_voice_t* voice, int16_t slot, uint64_t cursor) {
 	sound_t sound = voice->pending_sound;
-	bool    loop  = (atomic_load_i32(&voice->params.flags) & sound_flags_loop) != 0;
+	bool    loop  = (atomic_load_i32(&voice->params.flags) & sound_flag_loop) != 0;
 
 	voice->pending_cursor = cursor;
 	if (sound->data_type == sound_data_ring) {
@@ -644,7 +644,7 @@ static sound_inst_t sound_play_settings(sound_t sound, vec3 at, float volume_tri
 	}
 
 	uint64_t delay_frames = (uint64_t)(fmaxf(0, settings->delay) * AU_SAMPLE_RATE + 0.5f);
-	if (settings->flags & sound_flags_propagation_delay) {
+	if (settings->flags & sound_flag_propagation_delay) {
 		float dist = vec3_magnitude(audio_listener_get().position - emit_at);
 		delay_frames += (uint64_t)((dist / 343.0f) * AU_SAMPLE_RATE + 0.5f);
 	}
@@ -736,7 +736,7 @@ void sound_play_pending_step() {
 				cursor = (uint64_t)((double)over * pitch);
 
 				uint64_t total = sound->data_type == sound_data_pcm ? sound->pcm_count : sound->file_frames;
-				bool     loop  = (atomic_load_i32(&voice->params.flags) & sound_flags_loop) != 0;
+				bool     loop  = (atomic_load_i32(&voice->params.flags) & sound_flag_loop) != 0;
 				if (loop) {
 					if (total > 0) cursor %= total;
 				} else if (total > 0 && cursor >= total) {

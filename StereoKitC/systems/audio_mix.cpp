@@ -863,7 +863,7 @@ static float voice_audibility(const au_voice_t* voice, vec3 listener_pos) {
 	if (snd == nullptr) return 0;
 
 	int32_t flags = atomic_load_i32(&voice->params.flags);
-	if (snd->channels != sound_channels_mono || (flags & sound_flags_head_locked) != 0)
+	if (snd->channels != sound_channels_mono || (flags & sound_flag_head_locked) != 0)
 		return 1e30f;
 
 	vec3 pos = {
@@ -1333,7 +1333,7 @@ static ma_uint32 voice_mix(au_voice_t* voice, pose_t head, float* output, ma_uin
 	float   volume = atomic_load_f32(&voice->params.volume);
 	float   pitch  = atomic_load_f32(&voice->params.pitch);
 	pitch = pitch <= 0 ? 1 : fminf(AU_PITCH_MAX, fmaxf(AU_PITCH_MIN, pitch));
-	bool loop = (flags & sound_flags_loop) != 0;
+	bool loop = (flags & sound_flag_loop) != 0;
 
 	// The sound declares real-world loudness at 1m, attenuated -6dB per
 	// distance doubling. Normalization makes declared decibels truthful, and
@@ -1400,7 +1400,7 @@ static ma_uint32 voice_mix(au_voice_t* voice, pose_t head, float* output, ma_uin
 
 	// Head-locked voices skip spatialization entirely: no attenuation, no
 	// panning, no filtering, both ears get the sound as-is.
-	if (flags & sound_flags_head_locked) {
+	if (flags & sound_flag_head_locked) {
 		float     gain = decibels_to_signal(decibels) * trim_gain;
 		ma_uint64 read = voice_read(voice, au_mix_temp, frame_count, rate, loop);
 		float     peak = 0;
@@ -1686,7 +1686,7 @@ static ma_uint32 voice_mix(au_voice_t* voice, pose_t head, float* output, ma_uin
 // all take the direct binaural path, so they can render 4-wide.
 static bool voice_is_direct(const au_voice_t* voice, vec3 listener_pos) {
 	if (voice->sound->channels != sound_channels_mono)         return false;
-	if (atomic_load_i32(&voice->params.flags) & sound_flags_head_locked) return false;
+	if (atomic_load_i32(&voice->params.flags) & sound_flag_head_locked) return false;
 	if (atomic_load_f32(&voice->params.spread) > 0)            return false;
 	vec3 d = vec3{
 		atomic_load_f32(&voice->params.pos_x),
@@ -1716,7 +1716,7 @@ static void voice_mix_direct4(au_voice_t** vs, pose_t head, const ma_uint32* off
 		float       volume = atomic_load_f32(&voice->params.volume);
 		float       pitch  = atomic_load_f32(&voice->params.pitch);
 		pitch = pitch <= 0 ? 1 : fminf(AU_PITCH_MAX, fmaxf(AU_PITCH_MIN, pitch));
-		bool  loop = (atomic_load_i32(&voice->params.flags) & sound_flags_loop) != 0;
+		bool  loop = (atomic_load_i32(&voice->params.flags) & sound_flag_loop) != 0;
 		float rate = pitch * ((float)voice->sound->sample_rate / (float)AU_SAMPLE_RATE);
 
 		float decibels  = atomic_load_f32(&voice->sound->decibels);
@@ -2405,7 +2405,7 @@ void audio_voice_prefetch() {
 			if (result != MA_SUCCESS || decoded < request) {
 				// Looping streams rewind the decoder and keep filling, the
 				// ring never sees an eof.
-				if ((atomic_load_i32(&voice->params.flags) & sound_flags_loop) != 0 && !rewound &&
+				if ((atomic_load_i32(&voice->params.flags) & sound_flag_loop) != 0 && !rewound &&
 				    ma_decoder_seek_to_pcm_frame(voice->stream_decoder, 0) == MA_SUCCESS) {
 					rewound = true;
 					continue;

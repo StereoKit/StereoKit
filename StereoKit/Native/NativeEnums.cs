@@ -1495,7 +1495,7 @@ namespace StereoKit
 
 	/// <summary>Option flags for playing a sound, see sound_play_t.</summary>
 	[Flags]
-	public enum SoundFlags {
+	public enum SoundFlag {
 		/// <summary>No special behavior, the default.</summary>
 		None         = 0,
 		/// <summary>The sound restarts from the beginning when it reaches the end of its
@@ -1572,6 +1572,17 @@ namespace StereoKit
 		/// <summary>192kHz, the extreme end of pro audio interfaces. Almost never a real
 		/// microphone rate, and heavily oversampled for StereoKit's purposes.</summary>
 		Ultra        = 192000,
+	}
+
+	/// <summary>Options for how the microphone processes what it records.</summary>
+	[Flags]
+	public enum MicFlag {
+		/// <summary>Record with the platform's default processing.</summary>
+		None         = 0,
+		/// <summary>Android only, ignored elsewhere. Process the audio for talking with
+		/// someone, as a voice call would. This can include echo cancellation, gain
+		/// control, and noise suppression, depending on the device.</summary>
+		VoiceChat    = 1 << 0,
 	}
 
 	/// <summary>When opening the Platform.FilePicker, this enum describes

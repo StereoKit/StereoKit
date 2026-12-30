@@ -2946,23 +2946,23 @@ typedef struct sound_inst_t {
 } sound_inst_t;
 
 /*Option flags for playing a sound, see sound_play_t.*/
-typedef enum sound_flags_ {
+typedef enum sound_flag_ {
 	/*No special behavior, the default.*/
-	sound_flags_none              = 0,
+	sound_flag_none              = 0,
 	/*The sound restarts from the beginning when it reaches the end of its
 	  data, and plays until stopped. Live streams ignore this, they already
 	  wait for data forever.*/
-	sound_flags_loop              = 1 << 0,
+	sound_flag_loop              = 1 << 0,
 	/*Skip spatialization entirely, so there's no distance attenuation,
 	  panning, or filtering. The sound follows the head, good for music, UI,
 	  or pre-rendered binaural content.*/
-	sound_flags_head_locked       = 1 << 1,
+	sound_flag_head_locked       = 1 << 1,
 	/*Delay the sound's onset by its distance from the listener divided by
 	  the speed of sound (343m/s), computed once when playback starts. Great
 	  for thunder, explosions, and other far away events.*/
-	sound_flags_propagation_delay = 1 << 2,
-} sound_flags_;
-SK_MakeFlag(sound_flags_);
+	sound_flag_propagation_delay = 1 << 2,
+} sound_flag_;
+SK_MakeFlag(sound_flag_);
 
 /*A category a playing sound belongs to. Each bus is just a volume control
   that affects every sound tagged with it, handy for separate sfx/music/ui
@@ -3012,15 +3012,15 @@ typedef struct sound_play_t {
 	  keep transients like impacts at 0, since width smears their attack.*/
 	float        spread;
 	/*Seconds before the sound actually starts playing, sample accurate.
-	  sound_flags_propagation_delay adds distance/343m/s on top of this.*/
+	  sound_flag_propagation_delay adds distance/343m/s on top of this.*/
 	float        delay;
 	/*Low-pass filter cutoff override in Hz for this voice. 0 uses the
 	  automatic distance/direction model.*/
 	float        cutoff;
 	/*The volume category this sound belongs to, sound_bus_sfx when zeroed.*/
 	sound_bus_   bus;
-	/*See sound_flags_.*/
-	sound_flags_ flags;
+	/*See sound_flag_.*/
+	sound_flag_  flags;
 	/*Optional emitter shape, where 1 point is a sphere, and 2 or more is a
 	  rounded polyline. The emitter follows the listener along the shape, so
 	  its position becomes the closest point, and its apparent size grows as
@@ -3149,9 +3149,20 @@ SK_API audio_env_t  audio_get_env           (void);
 
 ///////////////////////////////////////////
 
+/*Options for how the microphone processes what it records.*/
+typedef enum mic_flag_ {
+	/*Record with the platform's default processing.*/
+	mic_flag_none       = 0,
+	/*Android only, ignored elsewhere. Process the audio for talking with
+	  someone, as a voice call would. This can include echo cancellation, gain
+	  control, and noise suppression, depending on the device.*/
+	mic_flag_voice_chat = 1 << 0,
+} mic_flag_;
+SK_MakeFlag(mic_flag_);
+
 SK_API int32_t      mic_device_count     (void);
 SK_API const char*  mic_device_name      (int32_t index);
-SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default), sound_t *opt_out_stream sk_default(nullptr));
+SK_API bool32_t     mic_start            (const char *device_name sk_default(nullptr), sound_sample_rate_ sample_rate sk_default(sound_sample_rate_default), mic_flag_ flags sk_default(mic_flag_none), sound_t *opt_out_stream sk_default(nullptr));
 SK_API void         mic_stop             (void);
 SK_API SK_DEPRECATED sound_t mic_get_stream(void);
 SK_API bool32_t     mic_is_recording     (void);
@@ -4071,6 +4082,7 @@ typedef enum input_haptic_caps_ {
 	  XR_FB_haptic_amplitude_envelope OpenXR extension.*/
 	input_haptic_caps_curve    = 1 << 2,
 } input_haptic_caps_;
+SK_MakeFlag(input_haptic_caps_);
 
 /*A bit-flag describing the tracking state of a pose, with separate
   bits for position and orientation. The PosAny, RotAny, and Any
@@ -4107,6 +4119,7 @@ typedef enum pose_state_ {
 	  with no overlap with this is fully lost.*/
 	pose_state_any     = pose_state_pos_inferred | pose_state_pos_known | pose_state_rot_inferred | pose_state_rot_known,
 } pose_state_;
+SK_MakeFlag(pose_state_);
 
 /*An id for a simulated hand pose from `input_hand_sim_pose_add`. Valid
   ids start at 1, so 0 is never a valid pose.*/

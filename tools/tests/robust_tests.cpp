@@ -438,7 +438,7 @@ static void rt_sound() {
 	rt_finish_loads();
 	RT_CHECK(sound_asset_state(sound) < 0, "a sound with no frames fails to load");
 	sound_play_t play = {};
-	play.flags = sound_flags_loop;
+	play.flags = sound_flag_loop;
 	sound_play(sound, vec3_zero, &play);
 	RT_CHECK(true, "playing an empty sound with Loop doesn't hang");
 	sound_release(sound);

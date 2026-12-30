@@ -50,7 +50,7 @@ class DemoSound : ITest
 		UI.WindowBegin("sphereOptions", ref optionsPose, UIWin.Body, UIMove.None);
 		if (UI.Toggle("Loop", ref sphereLoop, Sprite.ToggleOff, Sprite.ToggleOn, UIBtnLayout.CenterNoText))
 		{
-			if (sphereLoop) sphereInst = sphereSound.Play(spherePose.position, new SoundPlay { flags = SoundFlags.Loop, volume = FileTrim() });
+			if (sphereLoop) sphereInst = sphereSound.Play(spherePose.position, new SoundPlay { flags = SoundFlag.Loop, volume = FileTrim() });
 			else            sphereInst.Stop();
 		}
 		UI.SameLine();
@@ -180,7 +180,7 @@ class DemoSound : ITest
 				fileName     = Path.GetFileName(file);
 				fileDecibels = sphereSound.Decibels;
 				if (sphereLoop)
-					sphereInst = sphereSound.Play(spherePose.position, new SoundPlay { flags = SoundFlags.Loop, volume = FileTrim() });
+					sphereInst = sphereSound.Play(spherePose.position, new SoundPlay { flags = SoundFlag.Loop, volume = FileTrim() });
 			}, null, ".wav", ".mp3");
 		UI.SameLine();
 		UI.Label(fileName);

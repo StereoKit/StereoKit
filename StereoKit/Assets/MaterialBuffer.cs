@@ -105,7 +105,7 @@ namespace StereoKit
 		/// <param name="data">The data you wish to upload to the GPU.</param>
 		public void Set(in T data)
 		{
-			Marshal.StructureToPtr(data, _localMemory, false);
+			StructCopy<T>.Write(data, _localMemory);
 			NativeAPI.material_buffer_set_data(_inst, _localMemory);
 		}
 	}

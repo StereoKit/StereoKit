@@ -68,23 +68,29 @@ xr_system_ xr_ext_interaction_render_model_initialize(void*) {
 ///////////////////////////////////////////
 
 void xr_ext_interaction_render_model_shutdown(void*) {
+	for (uint32_t i = 0; i < local.model_count; i++)
+		xr_ext_render_model_destroy(&local.models[i]);
+	sk_free(local.models);
 	OPENXR_CLEAR_FN(XR_EXT_FUNCTIONS);
+	local = {};
 }
 
 ///////////////////////////////////////////
 
 void _xr_ext_interaction_render_model_draw(xr_render_model_t *model) {
-	xr_ext_render_model_update(model);
-
 	XrSpaceLocation loc = { XR_TYPE_SPACE_LOCATION };
 	if (XR_FAILED(xrLocateSpace(model->space, xr_app_space, xr_time, &loc)))
 		return;
-	if ((loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)    != 0 &&
-		(loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0) {
-		XrVector3f    p = loc.pose.position;
-		XrQuaternionf r = loc.pose.orientation;
-		model_draw(model->model, matrix_trs({ p.x, p.y, p.z }, { r.x, r.y, r.z, r.w }) * render_get_cam_final());
-	}
+	// The spec uses TRACKED as the model's visibility flag, VALID isn't enough.
+	if ((loc.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT)    == 0 ||
+		(loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT) == 0)
+		return;
+
+	xr_ext_render_model_update(model);
+
+	XrVector3f    p = loc.pose.position;
+	XrQuaternionf r = loc.pose.orientation;
+	model_draw(model->model, matrix_trs({ p.x, p.y, p.z }, { r.x, r.y, r.z, r.w }) * render_get_cam_final());
 }
 
 ///////////////////////////////////////////
@@ -133,7 +139,7 @@ void xr_ext_interaction_render_model_poll(void*, XrEventDataBuffer* event) {
 	if (XR_FAILED(r)) { log_warnf("%s [%s]", "xrEnumerateInteractionRenderModelIdsEXT", openxr_string(r)); return; }
 	XrRenderModelIdEXT* model_ids = sk_malloc_t(XrRenderModelIdEXT, count);
 	r = xrEnumerateInteractionRenderModelIdsEXT(xr_session, &get_info, count, &count, model_ids);
-	if (XR_FAILED(r)) { log_warnf("%s [%s]", "xrEnumerateInteractionRenderModelIdsEXT", openxr_string(r)); return; }
+	if (XR_FAILED(r)) { log_warnf("%s [%s]", "xrEnumerateInteractionRenderModelIdsEXT", openxr_string(r)); sk_free(model_ids); return; }
 
 	// Get the new models
 	uint32_t           new_count = count;
@@ -141,6 +147,7 @@ void xr_ext_interaction_render_model_poll(void*, XrEventDataBuffer* event) {
 	for (uint32_t i = 0; i < count; i++) {
 		if (!xr_ext_render_model_get(model_ids[i], &new_list[i])) {
 			for (uint32_t m = 0; m < i; m++) xr_ext_render_model_destroy(&new_list[m]);
+			sk_free(new_list);
 			sk_free(model_ids);
 			return;
 		}

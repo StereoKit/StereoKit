@@ -486,7 +486,7 @@ class DemoRainThunder : ITest
 			/// listener is inside it. So a big rain bed around the listener
 			/// surrounds them completely.
 			washFarInst = washFar.Play(Vec3.Zero, new SoundPlay {
-				flags       = SoundFlags.Loop,
+				flags       = SoundFlag.Loop,
 				shape       = new Vec3[] { new Vec3(0, 0, 0) },
 				shapeRadius = 12,
 			});
@@ -560,11 +560,11 @@ class DemoRainThunder : ITest
 		// diffuse field, and the decode's ear paths do the rest.
 		GenAsync(4 * 48000 * 4, samples => BedFill(samples, 48, 1.5f), buf => {
 			washBright     = Sound.FromSamples(buf, SoundChannels.Ambisonic1);
-			washBrightInst = washBright.Play(Vec3.Zero, new SoundPlay { flags = SoundFlags.Loop });
+			washBrightInst = washBright.Play(Vec3.Zero, new SoundPlay { flags = SoundFlag.Loop });
 		});
 		GenAsync(4 * 48000 * 4, samples => BedFill(samples, 49, 0.6f), buf => {
 			washDark     = Sound.FromSamples(buf, SoundChannels.Ambisonic1);
-			washDarkInst = washDark.Play(Vec3.Zero, new SoundPlay { flags = SoundFlags.Loop });
+			washDarkInst = washDark.Play(Vec3.Zero, new SoundPlay { flags = SoundFlag.Loop });
 		});
 
 		// All the work is queued - the generation threads start last so the
@@ -678,9 +678,9 @@ class DemoRainThunder : ITest
 			return;
 		}
 
-		/// :CodeSample: Sound.Play SoundPlay SoundFlags SoundInst.Spread
+		/// :CodeSample: Sound.Play SoundPlay SoundFlag SoundInst.Spread
 		/// ### Thunder along a lightning bolt
-		/// `SoundFlags.PropagationDelay` delays each voice's start by its
+		/// `SoundFlag.PropagationDelay` delays each voice's start by its
 		/// distance at the speed of sound, so a thunder boom and its rumble
 		/// arrive along the bolt just like the real thing! Energy sets the
 		/// pitch here, so bigger strikes boom deeper.
@@ -693,7 +693,7 @@ class DemoRainThunder : ITest
 		float pitch = 1.35f - thunderEnergy * 0.7f;
 
 		boomInst = boomSound.Play(near, new SoundPlay {
-			flags = SoundFlags.PropagationDelay,
+			flags = SoundFlag.PropagationDelay,
 			pitch = pitch,
 		});
 
@@ -702,7 +702,7 @@ class DemoRainThunder : ITest
 			float t  = (i + 1) / (float)rumbleInsts.Length;
 			Vec3  at = Vec3.Lerp(near, far, t);
 			rumbleInsts[i] = rumbleSound.Play(at, new SoundPlay {
-				flags  = SoundFlags.PropagationDelay,
+				flags  = SoundFlag.PropagationDelay,
 				delay  = t * 0.5f,
 				pitch  = pitch * (1.0f - t * 0.25f),
 				volume = 1.0f - t * 0.3f,

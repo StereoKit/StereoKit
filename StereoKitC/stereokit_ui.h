@@ -217,6 +217,7 @@ typedef enum ui_btn_flag_ {
 	an interactor well outside the button's bounds.*/
 	ui_btn_flag_no_cancel = 1 << 0,
 } ui_btn_flag_;
+SK_MakeFlag(ui_btn_flag_)
 
 /*This describes how a layout should be cut up! Used with `UI.LayoutPushCut`.*/
 typedef enum ui_cut_ {

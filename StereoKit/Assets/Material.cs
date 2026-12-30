@@ -617,18 +617,14 @@ namespace StereoKit
 		/// copying.</typeparam>
 		/// <param name="name">Name of the shader parameter.</param>
 		/// <param name="serializableData">New value for the parameter.</param>
-		public void SetData<T>(string name, in T serializableData) where T : struct
+		public unsafe void SetData<T>(string name, in T serializableData) where T : struct
 		{
 			if (!(typeof(T).IsLayoutSequential || typeof(T).IsExplicitLayout))
 				throw new NotSupportedException("Material.SetData's data type must have a '[StructLayout(LayoutKind.Sequential)]' attribute for proper copying! Explicit would work too.");
 
-			int    size   = Marshal.SizeOf(typeof(T));
-			IntPtr memory = Marshal.AllocHGlobal(size);
-			Marshal.StructureToPtr(serializableData, memory, false);
-
-			NativeAPI.material_set_param(_inst, name, MaterialParam.Unknown, memory);
-
-			Marshal.FreeHGlobal(memory);
+			byte* memory = stackalloc byte[Marshal.SizeOf(typeof(T))];
+			StructCopy<T>.Write(serializableData, (IntPtr)memory);
+			NativeAPI.material_set_param(_inst, name, MaterialParam.Unknown, (IntPtr)memory);
 		}
 
 		/// <summary>Un-sets a shader parameter, texture, or buffer on this
