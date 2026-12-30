@@ -34,9 +34,21 @@ class TestMaterialBuffer : ITest
 		return true;
 	}
 
+	bool SetDoesNotAllocate()
+	{
+		MaterialBuffer<MaterialBufferStruct> buffer = new MaterialBuffer<MaterialBufferStruct>();
+		MaterialBufferStruct                 data   = new MaterialBufferStruct { point = Vec3.One, scale = 2 };
+		buffer.Set(data); // The first call does some one-time setup
+
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		for (int i = 0; i < 10; i++) buffer.Set(data);
+		return GC.GetAllocatedBytesForCurrentThread() == before;
+	}
+
 	public void Initialize()
 	{
 		Tests.Test(MaterialBufferTest);
+		Tests.Test(SetDoesNotAllocate);
 	}
 
 	public void Shutdown() {

@@ -5,16 +5,6 @@
 
 ///////////////////////////////////////////
 
-min16float3 sk_pbr_fresnel_schlick_roughness(min16float ndotv, min16float3 F0, min16float roughness) {
-	// Exact pow(1 - ndotv, 5) by squaring, like Filament's pow5. Three half muls
-	// beat the classic exp2 fit now that transcendentals don't co-issue for free.
-	min16float f  = 1.0h - ndotv;
-	min16float f2 = f * f;
-	return F0 + max(1.0h - roughness - F0, 0.0h) * (f2 * f2 * f);
-}
-
-///////////////////////////////////////////
-
 // Karis, "Real Shading in Unreal Engine 4" (SIGGRAPH 2013)
 // See: https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile
 min16float2 sk_pbr_brdf_appx(min16float roughness, min16float ndotv) {
@@ -72,8 +62,7 @@ min16float4 sk_pbr_shade(min16float4 albedo, min16float3 irradiance, min16float 
 	min16float3 F0 = lerp(0.04h, albedo.rgb, metal);
 
 	min16float2 envBRDF  = sk_pbr_brdf_appx(rough, ndotv);
-	// F0 goes in as it is: the fit already integrates Schlick's Fresnel over the lobe,
-	// so a Fresnel term here would count it twice and over-brighten grazing angles.
+	// The fit already includes Schlick's Fresnel, applying it to F0 here would count it twice.
 	min16float3 specular = prefilteredColor * (F0 * envBRDF.x + envBRDF.y);
 
 	// Multi-scattering energy compensation: recovers energy lost to

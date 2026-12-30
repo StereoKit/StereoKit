@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace StereoKit
@@ -49,27 +48,6 @@ namespace StereoKit
 	{
 		internal IntPtr _inst;
 		private  IntPtr _localMemory;
-
-		// StructureToPtr boxes on every call, but bool and char need its conversions.
-		private static readonly bool _directCopy = CanCopyDirect();
-
-		private static unsafe bool CanCopyDirect()
-		{
-			int size = Unsafe.SizeOf<T>();
-			if (RuntimeHelpers.IsReferenceOrContainsReferences<T>() || size != Marshal.SizeOf(typeof(T)))
-				return false;
-
-			// Filled in while boxed, since copying a T can drop its padding bytes.
-			object     pattern = default(T);
-			Span<byte> src     = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref Unsafe.Unbox<T>(pattern), 1));
-			// No 0s or 1s, those would survive as a bool.
-			for (int i = 0; i < size; i++) src[i] = (byte)(2 + i % 251);
-
-			byte* dst = stackalloc byte[size];
-			new Span<byte>(dst, size).Clear();
-			Marshal.StructureToPtr<object>(pattern, (IntPtr)dst, false);
-			return src.SequenceEqual(new Span<byte>(dst, size));
-		}
 
 		/// <summary>Gets or sets the unique identifier of this asset resource!
 		/// This can be helpful for debugging, managing your assets, or finding
@@ -125,10 +103,9 @@ namespace StereoKit
 		/// <summary>This will upload your data to the GPU for shaders to use.
 		/// </summary>
 		/// <param name="data">The data you wish to upload to the GPU.</param>
-		public unsafe void Set(in T data)
+		public void Set(in T data)
 		{
-			if (_directCopy) Unsafe.Write((void*)_localMemory, data);
-			else             Marshal.StructureToPtr(data, _localMemory, false);
+			StructCopy<T>.Write(data, _localMemory);
 			NativeAPI.material_buffer_set_data(_inst, _localMemory);
 		}
 	}

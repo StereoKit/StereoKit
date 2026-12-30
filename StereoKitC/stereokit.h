@@ -3153,9 +3153,9 @@ SK_API audio_env_t  audio_get_env           (void);
 typedef enum mic_flag_ {
 	/*Record with the platform's default processing.*/
 	mic_flag_none       = 0,
-	/*Process the audio for talking with someone, as a voice call would. This
-	  can include echo cancellation, gain control, and noise suppression,
-	  depending on the device. Only affects Android, ignored elsewhere.*/
+	/*Android only, ignored elsewhere. Process the audio for talking with
+	  someone, as a voice call would. This can include echo cancellation, gain
+	  control, and noise suppression, depending on the device.*/
 	mic_flag_voice_chat = 1 << 0,
 } mic_flag_;
 SK_MakeFlag(mic_flag_);
@@ -4082,6 +4082,7 @@ typedef enum input_haptic_caps_ {
 	  XR_FB_haptic_amplitude_envelope OpenXR extension.*/
 	input_haptic_caps_curve    = 1 << 2,
 } input_haptic_caps_;
+SK_MakeFlag(input_haptic_caps_);
 
 /*A bit-flag describing the tracking state of a pose, with separate
   bits for position and orientation. The PosAny, RotAny, and Any
@@ -4118,6 +4119,7 @@ typedef enum pose_state_ {
 	  with no overlap with this is fully lost.*/
 	pose_state_any     = pose_state_pos_inferred | pose_state_pos_known | pose_state_rot_inferred | pose_state_rot_known,
 } pose_state_;
+SK_MakeFlag(pose_state_);
 
 /*An id for a simulated hand pose from `input_hand_sim_pose_add`. Valid
   ids start at 1, so 0 is never a valid pose.*/

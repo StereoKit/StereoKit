@@ -166,6 +166,10 @@ bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, mic_
 		config.opensl.recordingPreset = ma_opensl_recording_preset_voice_communication;
 	}
 	ma_result result = ma_device_init(&au_context, &config, &au_mic_device);
+	if (result == MA_SUCCESS) {
+		result = ma_device_start(&au_mic_device);
+		if (result != MA_SUCCESS) ma_device_uninit(&au_mic_device);
+	}
 	if (result != MA_SUCCESS) {
 		log_warnf("Mic start failed, '%s'", ma_result_description(result));
 		sound_release(au_mic_sound);
@@ -173,7 +177,6 @@ bool32_t mic_start(const char *device_name, sound_sample_rate_ sample_rate, mic_
 		au_mic_name = nullptr;
 		return false;
 	}
-	ma_device_start(&au_mic_device);
 
 	au_recording = true;
 	if (opt_out_stream) { sound_addref(stream); *opt_out_stream = stream; }

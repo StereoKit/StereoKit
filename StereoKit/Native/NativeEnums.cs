@@ -1579,9 +1579,9 @@ namespace StereoKit
 	public enum MicFlag {
 		/// <summary>Record with the platform's default processing.</summary>
 		None         = 0,
-		/// <summary>Process the audio for talking with someone, as a voice call would. This
-		/// can include echo cancellation, gain control, and noise suppression,
-		/// depending on the device. Only affects Android, ignored elsewhere.</summary>
+		/// <summary>Android only, ignored elsewhere. Process the audio for talking with
+		/// someone, as a voice call would. This can include echo cancellation, gain
+		/// control, and noise suppression, depending on the device.</summary>
 		VoiceChat    = 1 << 0,
 	}
 

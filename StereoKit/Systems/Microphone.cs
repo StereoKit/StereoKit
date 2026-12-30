@@ -73,8 +73,8 @@ namespace StereoKit
 		/// a new rate makes a new stream, and an older one stops filling.
 		/// </param>
 		/// <param name="flags">Options for how the audio is processed. Use
-		/// MicFlag.VoiceChat for talking with other people, and None for
-		/// everything else.</param>
+		/// MicFlag.VoiceChat for talking with other people (Android only),
+		/// and None for everything else.</param>
 		/// <param name="stream">The stream the Microphone records into, at
 		/// `sampleRate`. Read it with `Sound.ReadSamples`. This is null if
 		/// Start fails. Its read cursor is shared with every other holder of
